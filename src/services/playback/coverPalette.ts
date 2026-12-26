@@ -22,6 +22,12 @@ interface Hsl {
   l: number;
 }
 
+/** Convert an opaque #rrggbb palette entry into 8-bit channels. */
+export function hexToRgb(hex: string): Rgb {
+  const n = parseInt(hex.slice(1), 16);
+  return { r: n >> 16, g: (n >> 8) & 255, b: n & 255 };
+}
+
 export function rgbToHsl({ r, g, b }: Rgb): Hsl {
   const rn = r / 255;
   const gn = g / 255;
@@ -96,6 +102,23 @@ export function resolveAccentForeground(hex: string): '#0f172a' | '#ffffff' {
   return computeRelativeLuminance(hex) > 0.36 ? '#0f172a' : '#ffffff';
 }
 
+function hueDistance(a: number, b: number) {
+  return Math.abs((a - b + 540) % 360 - 180);
+}
+
+// The first sample in each group is the most vibrant. Rank groups by coverage
+// so a small patch of saturated lettering cannot overwhelm the artwork.
+function artworkColors(samples: { hsl: Hsl; score: number }[]) {
+  const groups: { hsl: Hsl; weight: number }[] = [];
+  for (const { hsl, score } of samples) {
+    if (hsl.s < .14 || hsl.l < .06 || hsl.l > .94) continue;
+    const group = groups.find(item => hueDistance(item.hsl.h, hsl.h) < 24);
+    if (group) group.weight += score;
+    else groups.push({ hsl, weight: score });
+  }
+  return groups.sort((a, b) => b.weight - a.weight).slice(0, 4).map(item => hslToHex(item.hsl));
+}
+
 /**
  * Clamp extracted dominant RGB into readable light-mode accent, dark-mode OLED accent,
  * and 4 rich deep ambient mesh colors for the Apple Music fluid full-screen backdrop.
@@ -163,6 +186,7 @@ export function buildPaletteFromSamples(samples: Rgb[]): CoverPalette {
     accentLight,
     accentDark,
     fluidColors: fluid,
+    artworkColors: artworkColors(scored),
     hasCoverColor: !isMonochrome,
   };
 }

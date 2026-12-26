@@ -93,7 +93,7 @@ describe('Desktop macOS Ink & Rouge / 粉墨登场 Stage Mode', () => {
     expect(code).toContain('data-stage-theater-view');
     expect(code).toContain('dt-theater-bg-veil');
     expect(code).toContain('<DesktopTheaterLine');
-    expect(code).toContain("v-if=\"desktop.immersiveMode === 'solo' || desktop.immersiveMode === 'theater'\"");
+    expect(code).toContain("v-if=\"desktop.immersiveMode === 'solo' || desktop.immersiveMode === 'theater' || isKtv\"");
     expect(code).toContain('data-stage-theater-controls');
     expect(code).not.toContain('v-html');
   });

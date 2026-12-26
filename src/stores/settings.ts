@@ -67,6 +67,9 @@ export type LyricLineSpacing = 'compact' | 'normal' | 'relaxed';
 export type LyricAlignMode = 'auto' | 'center' | 'left';
 export type LyricRenderMode = 'karaoke' | 'line';
 export type PoemStyle = 'quill' | 'classic';
+export const KTV_COLORS = { blue: '#20b6ff', gold: '#ffd320', pink: '#ff488a' };
+export type KtvHighlight = keyof typeof KTV_COLORS;
+export type KtvSignStyle = 'retro' | 'script';
 export type TrackTransitionFadeMs = 0 | 1500 | 3000 | 5000;
 export type { OutputGainDb, TransitionModeId };
 export type DesktopLyricsColorPreset = 'dynamic' | 'white' | 'gold' | 'cyan';
@@ -92,6 +95,8 @@ export interface PersistedSettings {
   lyricAlign?: LyricAlignMode;
   lyricRenderMode: LyricRenderMode;
   poemStyle?: PoemStyle;
+  ktvHighlight?: KtvHighlight;
+  ktvSignStyle?: KtvSignStyle;
   quality: AudioQuality;
   songEffectId: SongEffectId;
   eqPreset: EqPresetId;
@@ -177,6 +182,8 @@ const DEFAULTS: PersistedSettings = {
   lyricAlign: 'auto',
   lyricRenderMode: 'karaoke',
   poemStyle: 'quill',
+  ktvHighlight: 'blue',
+  ktvSignStyle: 'retro',
   quality: 'flac',
   songEffectId: 'off',
   eqPreset: 'flat',
@@ -401,6 +408,14 @@ function sanitizePoemStyle(raw: unknown): PoemStyle {
   return raw === 'classic' ? 'classic' : 'quill';
 }
 
+function ktvHighlightOf(raw: unknown): KtvHighlight {
+  return raw === 'gold' || raw === 'pink' ? raw : 'blue';
+}
+
+function ktvSignStyleOf(raw: unknown): KtvSignStyle {
+  return raw === 'script' ? 'script' : 'retro';
+}
+
 export function sanitizeDefaultPlaylistSort(raw: unknown): PlaylistSortMode {
   if (raw === 'newest' || raw === 'oldest' || raw === 'title' || raw === 'artist' || raw === 'default') {
     return raw;
@@ -481,6 +496,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const lyricAlign = ref<LyricAlignMode>(DEFAULTS.lyricAlign ?? 'auto');
   const lyricRenderMode = ref<LyricRenderMode>(DEFAULTS.lyricRenderMode);
   const poemStyle = ref<PoemStyle>(sanitizePoemStyle(DEFAULTS.poemStyle));
+  const ktvHighlight = ref(ktvHighlightOf(DEFAULTS.ktvHighlight));
+  const ktvSignStyle = ref(ktvSignStyleOf(DEFAULTS.ktvSignStyle));
   const quality = ref<AudioQuality>(DEFAULTS.quality);
   const songEffectId = ref<SongEffectId>(DEFAULTS.songEffectId);
   const eqPreset = ref<EqPresetId>(DEFAULTS.eqPreset);
@@ -830,6 +847,8 @@ export const useSettingsStore = defineStore('settings', () => {
     lyricAlign.value = sanitizeLyricAlign(saved.lyricAlign);
     lyricRenderMode.value = sanitizeLyricRenderMode(saved.lyricRenderMode);
     poemStyle.value = sanitizePoemStyle(saved.poemStyle);
+    ktvHighlight.value = ktvHighlightOf(saved.ktvHighlight);
+    ktvSignStyle.value = ktvSignStyleOf(saved.ktvSignStyle);
     quality.value = sanitizeQuality(saved.quality);
     // Always cold-start in original vocal mix ('off') so a previous track's accompaniment session
     // never traps subsequent launches in track 0 accompaniment.
@@ -1015,6 +1034,8 @@ export const useSettingsStore = defineStore('settings', () => {
       lyricAlign,
       lyricRenderMode,
       poemStyle,
+      ktvHighlight,
+      ktvSignStyle,
       quality,
       songEffectId,
       eqPreset,
@@ -1143,6 +1164,8 @@ export const useSettingsStore = defineStore('settings', () => {
       lyricAlign: sanitizeLyricAlign(lyricAlign.value),
       lyricRenderMode: lyricRenderMode.value,
       poemStyle: sanitizePoemStyle(poemStyle.value),
+      ktvHighlight: ktvHighlightOf(ktvHighlight.value),
+      ktvSignStyle: ktvSignStyleOf(ktvSignStyle.value),
       quality: quality.value,
       songEffectId: sanitizeSongEffectId(songEffectId.value),
       eqPreset: eqPreset.value,
@@ -1236,6 +1259,8 @@ export const useSettingsStore = defineStore('settings', () => {
     if (saved.lyricAlign !== undefined) lyricAlign.value = sanitizeLyricAlign(saved.lyricAlign);
     if (saved.lyricRenderMode) lyricRenderMode.value = sanitizeLyricRenderMode(saved.lyricRenderMode);
     if (saved.poemStyle !== undefined) poemStyle.value = sanitizePoemStyle(saved.poemStyle);
+    if (saved.ktvHighlight !== undefined) ktvHighlight.value = ktvHighlightOf(saved.ktvHighlight);
+    if (saved.ktvSignStyle !== undefined) ktvSignStyle.value = ktvSignStyleOf(saved.ktvSignStyle);
     if (saved.quality) quality.value = sanitizeQuality(saved.quality);
     if (saved.songEffectId !== undefined) songEffectId.value = sanitizeSongEffectId(saved.songEffectId);
     if (saved.eqPreset) eqPreset.value = sanitizeEqPreset(saved.eqPreset);
@@ -1563,6 +1588,8 @@ export const useSettingsStore = defineStore('settings', () => {
     lyricAlign,
     lyricRenderMode,
     poemStyle,
+    ktvHighlight,
+    ktvSignStyle,
     quality,
     songEffectId,
     eqPreset,

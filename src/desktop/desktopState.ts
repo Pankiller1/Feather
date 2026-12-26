@@ -13,7 +13,7 @@ import {
 import type { BoxRect } from '@/utils/heroMorph';
 
 export type DesktopInspectorTab = 'lyrics' | 'queue' | 'comments' | 'similar';
-export type DesktopImmersiveMode = 'studio' | 'centered' | 'vinyl' | 'covers' | 'solo' | 'theater';
+export type DesktopImmersiveMode = 'studio' | 'centered' | 'vinyl' | 'covers' | 'solo' | 'theater' | 'ktv';
 export type DesktopDockPopover = 'none' | 'audioFx' | 'playbackOptions' | 'connect' | 'more';
 
 export function sanitizeDesktopImmersiveMode(mode: unknown): DesktopImmersiveMode {
@@ -22,6 +22,7 @@ export function sanitizeDesktopImmersiveMode(mode: unknown): DesktopImmersiveMod
   if (mode === 'covers') return 'covers';
   if (mode === 'solo') return 'solo';
   if (mode === 'theater') return 'theater';
+  if (mode === 'ktv') return 'ktv';
   return 'studio';
 }
 

@@ -4,6 +4,9 @@ import iconRotateClockwise from '@iconify/icons-tabler/rotate-clockwise';
 import iconX from '@iconify/icons-tabler/x';
 import {
   useSettingsStore,
+  KTV_COLORS,
+  type KtvHighlight,
+  type KtvSignStyle,
   type LyricAlignMode,
   type LyricFontFamily,
   type LyricFontSize,
@@ -18,6 +21,7 @@ const props = withDefaults(
   defineProps<{
     open: boolean;
     poem?: boolean;
+    ktv?: boolean;
     /** 'stage' = dark translucent Apple Music glass popover; 'sheet' = mobile sheet overlay */
     variant?: 'stage' | 'mobile';
   }>(),
@@ -59,6 +63,17 @@ const colorOptions: Array<{ id: LyricHighlightColor; label: I18nKey; swatch: str
   { id: 'cyan', label: 'lyrics.cyan', swatch: '#64d2ff' },
 ];
 
+const signOptions: Array<{ id: KtvSignStyle; label: I18nKey }> = [
+  { id: 'retro', label: 'desktop.stage.ktvSignRetro' },
+  { id: 'script', label: 'desktop.stage.ktvSignScript' },
+];
+
+const ktvOptions: Array<{ id: KtvHighlight; label: I18nKey }> = [
+  { id: 'blue', label: 'desktop.stage.ktvBlue' },
+  { id: 'gold', label: 'desktop.stage.ktvGold' },
+  { id: 'pink', label: 'desktop.stage.ktvPink' },
+];
+
 const spacingOptions: Array<{ id: LyricLineSpacing; label: I18nKey }> = [
   { id: 'compact', label: 'lyrics.tight' },
   { id: 'normal', label: 'lyrics.normal' },
@@ -82,6 +97,11 @@ function resetAppearance() {
   // Quill owns its typeface. Switching styles must preserve the shared font.
   if (props.poem) settings.poemStyle = 'quill';
   else settings.lyricFontFamily = 'system';
+  if (props.ktv) {
+    settings.ktvHighlight = 'blue';
+    settings.ktvSignStyle = 'retro';
+    return;
+  }
   settings.lyricHighlightColor = 'white';
   settings.lyricLineSpacing = 'normal';
   settings.lyricAlign = 'auto';
@@ -100,6 +120,7 @@ function resetAppearance() {
       "
       data-lyric-appearance-popover
       :data-poem-appearance="props.poem ? settings.poemStyle : undefined"
+      :data-ktv-appearance="props.ktv ? settings.ktvHighlight : undefined"
       @click.stop
       @mousedown.stop
       @touchstart.stop
@@ -131,6 +152,26 @@ function resetAppearance() {
       </div>
 
       <div class="space-y-3">
+        <div v-if="props.ktv" class="space-y-1.5" role="group" :aria-label="t('desktop.stage.ktvSignStyle')">
+          <div class="text-[11px] font-semibold text-white/70">{{ t('desktop.stage.ktvSignStyle') }}</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              v-for="opt in signOptions"
+              :key="opt.id"
+              type="button"
+              class="flex flex-col items-center gap-1 py-2 rounded-xl border cursor-pointer transition-colors text-xs font-semibold"
+              :class="settings.ktvSignStyle === opt.id
+                ? 'border-white/75 bg-white/12 text-white'
+                : 'border-white/12 bg-black/25 text-white/70 hover:bg-white/8'"
+              :aria-pressed="settings.ktvSignStyle === opt.id"
+              :data-ktv-sign-option="opt.id"
+              @click="pick((v) => (settings.ktvSignStyle = v), opt.id)"
+            >
+              <slot name="sign-preview" :variant="opt.id" />
+              {{ t(opt.label) }}
+            </button>
+          </div>
+        </div>
         <div
           v-if="props.poem"
           class="space-y-1.5"
@@ -207,7 +248,24 @@ function resetAppearance() {
         </div>
 
         <!-- Highlight Color -->
-        <div class="space-y-1.5">
+        <div v-if="props.ktv" class="space-y-1.5">
+          <div class="text-[11px] font-semibold text-white/70">{{ t('desktop.stage.ktvHighlight') }}</div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button
+              v-for="opt in ktvOptions"
+              :key="opt.id"
+              type="button"
+              class="h-8 rounded-xl border text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
+              :class="settings.ktvHighlight === opt.id ? 'border-white/40 bg-white/22' : 'border-white/10 bg-white/8 hover:bg-white/14'"
+              :aria-pressed="settings.ktvHighlight === opt.id"
+              @click="pick((v) => (settings.ktvHighlight = v), opt.id)"
+            >
+              <span class="w-2.5 h-2.5 rounded-full" :style="{ background: KTV_COLORS[opt.id] }" />
+              {{ t(opt.label) }}
+            </button>
+          </div>
+        </div>
+        <div v-else class="space-y-1.5">
           <div class="text-[11px] font-semibold text-white/62">{{ t('lyrics.highlight') }}</div>
           <div class="grid grid-cols-4 gap-1.5">
             <button
@@ -233,7 +291,7 @@ function resetAppearance() {
         </div>
 
         <!-- Line Spacing & Alignment -->
-        <div class="grid gap-2.5" :class="effectiveLocale === 'en' ? 'grid-cols-1' : 'grid-cols-2'">
+        <div v-if="!props.ktv" class="grid gap-2.5" :class="effectiveLocale === 'en' ? 'grid-cols-1' : 'grid-cols-2'">
           <div class="space-y-1.5">
             <div class="text-[11px] font-semibold text-white/62">{{ t('lyrics.spacing') }}</div>
             <div class="grid grid-cols-3 gap-1">
@@ -282,7 +340,7 @@ function resetAppearance() {
 </template>
 
 <style scoped>
-[data-poem-appearance] {
+[data-poem-appearance], [data-ktv-appearance] {
   background-color: rgb(18 22 35 / 96%);
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 84px);
@@ -290,8 +348,13 @@ function resetAppearance() {
   overscroll-behavior: contain;
 }
 
+/* The central sign spans at most 36% of the window. Keep both styles visible while choosing. */
+[data-ktv-appearance] {
+  max-width: min(100vw - 24px, max(260px, 32vw - 32px));
+}
+
 @container stage-hud (max-width: 560px) {
-  [data-poem-appearance] {
+  [data-poem-appearance], [data-ktv-appearance] {
     position: fixed;
     top: 60px;
     right: 12px;

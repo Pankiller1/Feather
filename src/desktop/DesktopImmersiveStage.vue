@@ -37,6 +37,8 @@ import DesktopCoverRailStage from './DesktopCoverRailStage.vue';
 import { isMacDesktopRuntime } from '@/platform/runtime';
 import { getSoloLyricState, prepareSoloLyrics } from '@/utils/soloLyrics';
 import { advanceMonotonicLyricTime } from '@/utils/lyricClock';
+import DesktopKtvStage from './components/DesktopKtvStage.vue';
+import KtvNeonSign from './components/KtvNeonSign.vue';
 import DesktopTheaterLine from './components/DesktopTheaterLine.vue';
 import { useDesktopStore, type DesktopImmersiveMode } from './desktopState';
 
@@ -62,9 +64,10 @@ const stageAudioFxOpen = ref(false);
 const stageLyricAppearanceOpen = ref(false);
 const stageModeMenuOpen = ref(false);
 const vinylLyricsOpen = ref(false);
+const isKtv = computed(() => desktop.immersiveMode === 'ktv');
 const motionPreference = typeof window === 'undefined' ? null : window.matchMedia?.('(prefers-reduced-motion: reduce)');
-const reducePoemMotion = ref(Boolean(motionPreference?.matches));
-const poemMotion = computed(() => settings.desktopImmersiveMotion && !reducePoemMotion.value);
+const reduceStageMotion = ref(Boolean(motionPreference?.matches));
+const stageMotion = computed(() => settings.desktopImmersiveMotion && !reduceStageMotion.value);
 const poemHasLyrics = computed(() => player.lyrics.lines.some((line) => line.text.trim()));
 const poemArtFailed = ref(false);
 const poemCoverUrl = computed(() => poemArtFailed.value ? '' : displayedCoverUrl.value);
@@ -77,7 +80,7 @@ function onPoemCoverError(event: Event) {
 }
 
 function onMotionPreference() {
-  reducePoemMotion.value = Boolean(motionPreference?.matches);
+  reduceStageMotion.value = Boolean(motionPreference?.matches);
 }
 motionPreference?.addEventListener('change', onMotionPreference);
 onUnmounted(() => motionPreference?.removeEventListener('change', onMotionPreference));
@@ -92,7 +95,8 @@ const smoothTimeMs = ref(player.currentTimeMs);
 let rafId: number | null = null;
 let postSeekLockUntil = 0;
 let postSeekTargetMs = 0;
-let theaterResume: { at: number; positionMs: number } | null = null;
+const useLyricClock = computed(() => desktop.immersiveMode === 'theater' || isKtv.value);
+let lyricResume: { at: number; positionMs: number } | null = null;
 
 function clearIdleTimer() {
   if (idleTimer !== null) {
@@ -139,17 +143,16 @@ function syncClockNow() {
   const maxMs = durationMs.value;
   // The player anchors its interpolated clock at the seek target immediately.
   // Freezing that clock also freezes per-character fades while the audio moves on.
-  const theater = desktop.immersiveMode === 'theater';
-  if (!theater && now < postSeekLockUntil) {
+  if (!useLyricClock.value && now < postSeekLockUntil) {
     smoothTimeMs.value = maxMs > 0 ? Math.min(maxMs, postSeekTargetMs) : postSeekTargetMs;
     return;
   }
   let raw = player.getInterpolatedTimeMs();
   // Until the first fresh sample, the interpolator may include time spent paused.
-  if (theater && theaterResume) {
-    raw = Math.min(raw, theaterResume.positionMs + (now - theaterResume.at) * player.playbackSpeed);
+  if (useLyricClock.value && lyricResume) {
+    raw = Math.min(raw, lyricResume.positionMs + (now - lyricResume.at) * player.playbackSpeed);
   }
-  const interp = theater
+  const interp = useLyricClock.value
     ? advanceMonotonicLyricTime(smoothTimeMs.value, raw, player.isPlaying && !player.isBuffering)
     : raw;
   smoothTimeMs.value = maxMs > 0 ? Math.max(0, Math.min(maxMs, interp)) : Math.max(0, interp);
@@ -157,7 +160,7 @@ function syncClockNow() {
 
 function tickClock() {
   rafId = null;
-  if (!scrubbing.value || desktop.immersiveMode === 'theater') {
+  if (!scrubbing.value || useLyricClock.value) {
     syncClockNow();
   }
   if (desktop.immersiveOpen && player.isPlaying && !player.isBuffering) {
@@ -180,15 +183,15 @@ function stopClockLoop() {
 watch(
   () => [desktop.immersiveOpen, player.isPlaying, player.isBuffering] as const,
   ([open, playing, buffering], previous) => {
-    theaterResume = null;
+    lyricResume = null;
     if (open) {
       wakeHud();
-      const continuingTheater = desktop.immersiveMode === 'theater' && previous?.[0];
-      if (continuingTheater && playing && !buffering) {
-        theaterResume = { at: performance.now(), positionMs: smoothTimeMs.value };
+      const continuingLyrics = useLyricClock.value && previous?.[0];
+      if (continuingLyrics && playing && !buffering) {
+        lyricResume = { at: performance.now(), positionMs: smoothTimeMs.value };
       }
       // Keep the current fade on pause instead of reverting to the last native tick.
-      if (!continuingTheater || (playing && !buffering)) syncClockNow();
+      if (!continuingLyrics || (playing && !buffering)) syncClockNow();
       if (playing && !buffering) {
         startClockLoop();
       } else {
@@ -211,7 +214,7 @@ watch(
 watch(
   () => player.currentTimeMs,
   () => {
-    theaterResume = null;
+    lyricResume = null;
     if (desktop.immersiveOpen && !scrubbing.value) {
       syncClockNow();
     }
@@ -285,6 +288,7 @@ const stageModes = computed<Array<{ id: DesktopImmersiveMode; label: string }>>(
   { id: 'covers', label: t('desktop.stage.modeCovers') },
   { id: 'solo', label: t('desktop.stage.modeSolo') },
   { id: 'theater', label: t('desktop.stage.modeTheater') },
+  { id: 'ktv', label: t('desktop.stage.modeKtv') },
 ]);
 const activeStageModeLabel = computed(
   () => stageModes.value.find((mode) => mode.id === desktop.immersiveMode)?.label || stageModes.value[0]?.label || '',
@@ -674,8 +678,8 @@ function seekStage(ms: number) {
   if (durationMs.value <= 0) return;
   const targetMs = Math.max(0, Math.min(durationMs.value, ms));
   postSeekTargetMs = targetMs;
-  theaterResume = null;
-  postSeekLockUntil = desktop.immersiveMode === 'theater' ? 0 : performance.now() + 360;
+  lyricResume = null;
+  postSeekLockUntil = useLyricClock.value ? 0 : performance.now() + 360;
   smoothTimeMs.value = targetMs;
   void player.seek(targetMs);
   wakeHud();
@@ -713,7 +717,7 @@ function onScrubCancel() {
         aria-hidden="true"
         data-poem-background
       >
-        <Transition name="dt-poem-dissolve" :css="poemMotion">
+        <Transition name="dt-poem-dissolve" :css="stageMotion">
           <img
             v-if="poemCoverUrl"
             :key="poemCoverUrl"
@@ -726,7 +730,7 @@ function onScrubCancel() {
         </Transition>
       </div>
       <FluidCoverBackground
-        v-else-if="desktop.immersiveMode !== 'vinyl'"
+        v-else-if="desktop.immersiveMode !== 'vinyl' && !isKtv"
         :class="{ 'dt-gallery-background': desktop.immersiveMode === 'covers' }"
         :colors="stagePalette.fluidColors"
         :palette="stagePalette"
@@ -734,7 +738,7 @@ function onScrubCancel() {
         :static-mode="!stageContentReady"
       />
 
-      <div v-else class="dt-vinyl-room" aria-hidden="true" />
+      <div v-else-if="desktop.immersiveMode === 'vinyl'" class="dt-vinyl-room" aria-hidden="true" />
 
       <!-- Theater mode: deep ink stage over the shared cover-extracted fluid background -->
       <div
@@ -750,7 +754,7 @@ function onScrubCancel() {
         :class="[
           hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none',
           needsMacTrafficInset ? 'pl-[96px]' : 'pl-7',
-          { 'dt-compact-hud': ['covers', 'studio', 'vinyl', 'centered'].includes(desktop.immersiveMode) },
+          { 'dt-compact-hud': ['covers', 'studio', 'vinyl', 'centered', 'ktv'].includes(desktop.immersiveMode) },
         ]"
         data-stage-hud
         data-tauri-drag-region
@@ -853,7 +857,7 @@ function onScrubCancel() {
             </button>
           </div>
 
-          <div class="relative">
+          <div :class="{ relative: !isKtv }">
             <button
               v-if="player.currentSong"
               type="button"
@@ -863,7 +867,7 @@ function onScrubCancel() {
                   ? 'border-white/35 bg-white/24 text-white'
                   : 'border-white/16 bg-white/10 hover:bg-white/18 text-white'
               "
-              title="歌词外观（字号 / 字体 / 配色 / 行距 / 对齐）"
+              :title="isKtv ? t('lyrics.appearance') : '歌词外观（字号 / 字体 / 配色 / 行距 / 对齐）'"
               data-lyric-appearance-btn
               @mousedown.stop
               @click.stop="
@@ -875,13 +879,18 @@ function onScrubCancel() {
             >
               Aa
             </button>
-            <div class="absolute right-0 top-[46px] z-[40]">
+            <div class="absolute z-[40]" :class="isKtv ? 'right-5 top-[60px]' : 'right-0 top-[46px]'">
               <LyricAppearancePopover
                 :open="stageLyricAppearanceOpen"
+                :ktv="isKtv"
                 :poem="desktop.immersiveMode === 'centered'"
                 variant="stage"
                 @close="stageLyricAppearanceOpen = false; wakeHud()"
-              />
+              >
+                <template #sign-preview="{ variant }">
+                  <KtvNeonSign :variant="variant" preview />
+                </template>
+              </LyricAppearancePopover>
             </div>
           </div>
 
@@ -896,7 +905,7 @@ function onScrubCancel() {
             <Icon :icon="iconPhoto" class="w-4 h-4" />
           </button>
           <button
-            v-if="player.lyrics.hasRomanization"
+            v-if="!isKtv && player.lyrics.hasRomanization"
             type="button"
             class="w-9 h-9 rounded-full border backdrop-blur-xl flex items-center justify-center cursor-pointer transition-colors text-[12px] font-bold"
             :class="
@@ -911,6 +920,7 @@ function onScrubCancel() {
             音
           </button>
           <button
+            v-if="!isKtv"
             type="button"
             class="w-9 h-9 rounded-full border backdrop-blur-xl flex items-center justify-center cursor-pointer transition-colors"
             :class="
@@ -1276,7 +1286,7 @@ function onScrubCancel() {
         <div
           v-else-if="desktop.immersiveMode === 'centered'"
           class="dt-poem"
-          :class="{ 'is-idle': !hudVisible && !scrubbing, 'is-still': !poemMotion, 'is-quill': settings.poemStyle === 'quill' }"
+          :class="{ 'is-idle': !hudVisible && !scrubbing, 'is-still': !stageMotion, 'is-quill': settings.poemStyle === 'quill' }"
           data-stage-poem
         >
           <div
@@ -1309,7 +1319,7 @@ function onScrubCancel() {
               poem
               :preview-time-ms="scrubbing && settings.poemStyle === 'quill' ? displayedCurrentMs : undefined"
               :hide-hover="!hudVisible"
-              :motion="poemMotion"
+              :motion="stageMotion"
               theme="dark"
               @user-scroll="wakeHud"
               @tap-blank="wakeHud"
@@ -1443,6 +1453,12 @@ function onScrubCancel() {
           </Transition>
         </div>
 
+        <DesktopKtvStage
+          v-else-if="isKtv"
+          :position-ms="displayedCurrentMs + currentLyricOffsetMs"
+          :motion="stageMotion"
+        />
+
         <!-- Mode 4: Horizontal Subtle-3D Cover Gallery (Swipe to pick from current queue) -->
         <div
           v-else
@@ -1458,12 +1474,13 @@ function onScrubCancel() {
         </div>
       </div>
 
-      <!-- Shared minimal track info + playback controls for Solo / Theater (hidden completely on idle) -->
+      <!-- Shared minimal track info + playback controls for Solo / Theater / KTV (hidden completely on idle) -->
       <div
-        v-if="desktop.immersiveMode === 'solo' || desktop.immersiveMode === 'theater'"
+        v-if="desktop.immersiveMode === 'solo' || desktop.immersiveMode === 'theater' || isKtv"
         class="dt-solo-controls absolute bottom-5 left-1/2 -translate-x-1/2 z-30 w-[min(880px,calc(100vw-80px))] flex items-center gap-4 transition-opacity duration-500"
         :class="hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'"
         data-stage-solo-controls
+        :data-stage-ktv-controls="isKtv ? '' : undefined"
         :data-stage-theater-controls="desktop.immersiveMode === 'theater' ? '' : undefined"
       >
         <div class="dt-solo-track-meta min-w-0 shrink-0 text-left" data-stage-solo-meta>

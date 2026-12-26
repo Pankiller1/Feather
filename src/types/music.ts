@@ -206,6 +206,8 @@ export interface CoverPalette {
   accentLight: string;
   accentDark: string;
   fluidColors: [string, string, string, string];
+  /** Up to four distinct sampled colors, ranked by area and vibrance. */
+  artworkColors?: string[];
   /** False when the cover is missing or too desaturated to supply a hue. */
   hasCoverColor?: boolean;
 }
