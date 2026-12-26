@@ -108,7 +108,7 @@ impl SensitiveKvCipher {
     }
 
     pub fn is_sensitive_key(key: &str) -> bool {
-        SENSITIVE_KEYS.contains(&key)
+        SENSITIVE_KEYS.contains(&key) || key.starts_with("replay.lan.pair.v1:")
     }
 
     pub fn encrypt(&self, plaintext: &str) -> Result<String, String> {
@@ -397,6 +397,23 @@ mod tests {
 
         let decoded = store.kv_get("accounts.v1").expect("get").expect("some");
         assert_eq!(decoded, secret);
+    }
+
+    #[test]
+    fn replay_pair_is_encrypted_per_account() {
+        let store = test_storage();
+        let key = "replay.lan.pair.v1:123";
+        store.kv_set(key, "test-pair-secret").unwrap();
+        let raw: String = store
+            .conn
+            .lock()
+            .unwrap()
+            .query_row("SELECT v FROM kv_store WHERE k = ?1", [key], |row| row.get(0))
+            .unwrap();
+        assert!(raw.starts_with(ENC_PREFIX));
+        assert!(!raw.contains("test-pair-secret"));
+        assert_eq!(store.kv_get(key).unwrap().as_deref(), Some("test-pair-secret"));
+        assert!(store.kv_get("replay.lan.pair.v1:456").unwrap().is_none());
     }
 
     #[test]

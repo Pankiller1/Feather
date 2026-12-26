@@ -2,13 +2,24 @@ import CryptoJS from 'crypto-js';
 import type { PeerListeningShard, StatBucket } from '@/stores/stats';
 import { normalizeMonthlyBucket, pruneMonthlyBuckets } from '@/utils/monthlyReport';
 
-// A public user ID alone must never enable a transfer. Both installations need
-// the same private roster from KuGou. No tokens, MIDs or account IDs go on LAN.
+// Automatic sync requires the private roster. No tokens, MIDs or account IDs go on LAN.
 export function replayAccountKey(uid: string, devices: { mid: string; dfid: string }[]): string {
   const ids = devices.map(d => [d.mid, d.dfid].map(v => (v || '').trim().toLowerCase())
     .find(id => /^[a-z0-9_-]{12,128}$/.test(id) && !/^0+$/.test(id))).filter(Boolean);
   if (!uid || !ids.length) return '';
   return CryptoJS.SHA256(JSON.stringify(['melune-replay-v1', uid, [...new Set(ids)].sort()])).toString();
+}
+
+// Some roster views can omit the requesting device. Only supplement a valid
+// private list, never use a local identifier alone or remove other devices.
+export function replayRosterWithSelf(uid: string, result: {
+  devices: { mid: string; dfid: string; isCurrent?: boolean }[];
+  currentMid: string;
+  currentDfid: string;
+}): string {
+  const { devices, currentMid: mid, currentDfid: dfid } = result;
+  if (devices.some(d => d.isCurrent) || !replayAccountKey(uid, devices)) return '';
+  return replayAccountKey(uid, [...devices, { mid, dfid }]);
 }
 
 function counter(value: unknown) {

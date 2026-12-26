@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue';
-import { computed } from 'vue';
+import { computed, onDeactivated, ref, watch } from 'vue';
 import iconDevices from '@iconify/icons-tabler/devices';
+import iconLink from '@iconify/icons-tabler/link';
+import iconRefresh from '@iconify/icons-tabler/refresh';
 import { isDesktopRuntime } from '@/platform/runtime';
 import { useReplayLanStore } from '@/stores/replayLan';
 import { useAccountsStore } from '@/stores/accounts';
@@ -9,10 +11,15 @@ import iconBell from '@iconify/icons-tabler/bell';
 import iconBellOff from '@iconify/icons-tabler/bell-off';
 import { useI18n } from '@/i18n';
 import { useMonthlyReplayStore } from '@/stores/monthlyReplay';
+import ReplayLanPairing from './ReplayLanPairing.vue';
 
 const { t, effectiveLocale } = useI18n();
 const accounts = useAccountsStore();
 const lan = isDesktopRuntime() ? useReplayLanStore() : null;
+const pairingOpen = ref(false);
+function closePairing() { pairingOpen.value = false; }
+watch([() => accounts.activeAccount?.userid, () => accounts.isLoggedIn, () => lan?.enabled], closePairing);
+onDeactivated(closePairing);
 const detail = computed(() => {
   if (!lan?.enabled) return t('monthly.lanOff');
   if (lan.status === 'synced') {
@@ -24,6 +31,9 @@ const detail = computed(() => {
   if (lan.status === 'offline') return t('monthly.lanOffline');
   if (lan.status === 'blocked') return t('monthly.lanBlocked');
   if (lan.status === 'checking') return t('monthly.lanChecking');
+  if (lan.status === 'discovering') return t('monthly.lanDiscovering');
+  if (lan.status === 'unmatched') return t(lan.paired ? 'monthly.pairMissing' : 'monthly.lanUnmatched');
+  if (lan.status === 'transfer-failed') return t('monthly.lanTransferFailed');
   return t('monthly.lanWaiting');
 });
 const replay = useMonthlyReplayStore();
@@ -52,13 +62,31 @@ const replay = useMonthlyReplayStore();
     <Icon :icon="iconDevices" class="shrink-0 w-4 h-4" />
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1 flex-1">
       <strong>{{ t('monthly.lan') }}</strong>
-      <span>{{ detail }}</span>
+      <span role="status">{{ detail }}</span>
+      <div v-if="lan.enabled" class="flex items-center gap-3">
+        <button
+          type="button" class="lan-action am-tap"
+          :disabled="!lan.canSyncNow" :aria-busy="lan.checking"
+          @click="lan.syncNow()"
+        >
+          <Icon :icon="iconRefresh" :class="{ 'animate-spin': lan.checking }" aria-hidden="true" />
+          {{ t('monthly.lanSyncNow') }}
+        </button>
+        <button
+          type="button" class="lan-action am-tap" aria-haspopup="dialog"
+          :aria-expanded="pairingOpen" @click="pairingOpen = true"
+        >
+          <Icon :icon="iconLink" aria-hidden="true" />
+          {{ t(lan.paired ? 'monthly.lanPaired' : 'monthly.lanPair') }}
+        </button>
+      </div>
     </div>
     <button
       type="button" role="switch" class="reminder-switch"
       :aria-label="t('monthly.lan')" :aria-checked="lan.enabled"
       @click="lan.setEnabled(!lan.enabled)"
     ><span /></button>
+    <ReplayLanPairing v-if="pairingOpen && lan.enabled" @close="closePairing" />
   </div>
 </template>
 
@@ -72,6 +100,19 @@ const replay = useMonthlyReplayStore();
   line-height: 1.4;
 }
 .reminder strong { color: var(--text-primary); font-weight: 600; }
+.lan-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  white-space: nowrap;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lan-action:disabled { opacity: .55; cursor: default; }
 .reminder-switch {
   flex: none;
   cursor: pointer;

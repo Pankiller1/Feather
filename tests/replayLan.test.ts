@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { echoSystem } from '@/native/echoSystem';
 import { __setMeluneRuntimeForTest } from '@/platform/runtime';
 import { kugouApi } from '@/services/kugou/kugouEngine';
-import { parseReplayPayload, replayAccountKey, replayPayload } from '@/services/sync/replayPayload';
+import { parseReplayPayload, replayAccountKey, replayPayload, replayRosterWithSelf } from '@/services/sync/replayPayload';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
 import { useAccountsStore, type AccountProfile } from '@/stores/accounts';
 import { useMonthlyReplayStore } from '@/stores/monthlyReplay';
@@ -127,6 +127,54 @@ describe('Desktop Replay LAN', () => {
     expect(replayAccountKey('123', [{ mid: '0', dfid: '-' }])).toBe('');
   });
 
+  it('can reconcile lists omitting the requesting desktop without trusting a local ID alone', async () => {
+    const macView = { devices: [roster[1]], currentMid: roster[0].mid, currentDfid: '' };
+    const winView = { devices: [roster[0]], currentMid: roster[1].mid, currentDfid: '' };
+    const complete = replayAccountKey('111', roster);
+    expect(replayRosterWithSelf('111', macView)).toBe(complete);
+    expect(replayRosterWithSelf('111', winView)).toBe(complete);
+    expect(replayRosterWithSelf('222', winView)).not.toBe(complete);
+    expect(replayRosterWithSelf('111', { ...macView, devices: [] })).toBe('');
+    expect(replayRosterWithSelf('111', { ...macView, devices: [{ ...roster[1], isCurrent: true }] })).toBe('');
+
+    useAccountsStore().accounts = [{ userid: '111', token: 'secret' } as AccountProfile];
+    const lan = useReplayLanStore();
+    vi.spyOn(kugouApi, 'getLoginDevices').mockResolvedValue({
+      ok: true, ...macView,
+    } as Awaited<ReturnType<typeof kugouApi.getLoginDevices>>);
+    await lan.start();
+    await lan.syncNow();
+    const { session, key } = messages.at(-1)!;
+    expect(key).toBe(replayAccountKey('111', macView.devices));
+    const event = { session, kind: 'nearby', data: 'unmatched' };
+    emit(event);
+    await vi.advanceTimersByTimeAsync(6_000);
+    emit(event);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(messages.at(-1)?.key).toBe(complete);
+    await lan.syncNow();
+    expect(messages.at(-1)?.key).toBe(complete);
+    lan.stop();
+  });
+
+  it('does not start pairing if the dialog closes during account verification', async () => {
+    useAccountsStore().accounts = [{ userid: '111', token: 'secret' } as AccountProfile];
+    const lan = useReplayLanStore();
+    vi.spyOn(kugouApi, 'getLoginDevices').mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      return { ok: true, devices: roster, currentMid: '', currentDfid: '' } as Awaited<ReturnType<typeof kugouApi.getLoginDevices>>;
+    });
+    await lan.start();
+    const request = lan.createPairCode();
+    lan.cancelPairing();
+    await vi.advanceTimersByTimeAsync(600);
+    await request;
+    expect(lan.pairing).toBe(false);
+    expect(lan.pairCode).toBe('');
+    expect(messages.at(-1)?.key).toBe(replayAccountKey('111', roster));
+    lan.stop();
+  });
+
   it('keeps the original archive on the first account, flushes pending plays, and isolates guests and reminders', async () => {
     const stats = useStatsStore();
     const replay = useMonthlyReplayStore();
@@ -248,6 +296,109 @@ describe('Desktop Replay LAN', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(lan.status).toBe('offline');
     expect(messages.at(-1)?.key).toBe('');
+    lan.stop();
+  });
+
+  it('distinguishes discovery, a persistent account mismatch and a failed transfer', async () => {
+    const accounts = useAccountsStore();
+    accounts.accounts = [{ userid: '111', token: 'secret' } as AccountProfile];
+    const lan = useReplayLanStore();
+    const devices = vi.spyOn(kugouApi, 'getLoginDevices').mockResolvedValue({
+      ok: true, devices: roster, currentMid: roster[0].mid, currentDfid: '',
+    } as Awaited<ReturnType<typeof kugouApi.getLoginDevices>>);
+    await lan.start();
+    const { session } = messages[0];
+    expect(lan.status).toBe('waiting');
+    emit({ session, kind: 'nearby', data: 'discovering' });
+    emit({ session, kind: 'listening' });
+    expect(lan.status).toBe('checking');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(lan.status).toBe('discovering');
+    const unmatched = { session, kind: 'nearby', data: 'unmatched' };
+    emit(unmatched);
+    await vi.advanceTimersByTimeAsync(3_000);
+    emit(unmatched);
+    expect(lan.status).toBe('discovering');
+    await vi.advanceTimersByTimeAsync(3_000);
+    emit(unmatched);
+    emit({ session, kind: 'listening' });
+    expect(lan.status).toBe('unmatched');
+    expect(devices).toHaveBeenCalledTimes(1);
+    emit({ session, kind: 'transfer-failed' });
+    emit(unmatched);
+    expect(lan.status).toBe('transfer-failed');
+    await vi.advanceTimersByTimeAsync(24_000);
+    expect(lan.status).toBe('waiting');
+    const payload = device('windows').snapshot();
+    emit({ session, kind: 'snapshot', data: JSON.stringify(payload) });
+    await vi.advanceTimersByTimeAsync(1);
+    emit({ session, kind: 'transfer-failed' });
+    emit({ session, kind: 'listening' });
+    emit(unmatched);
+    expect(lan.status).toBe('synced');
+    lan.stop();
+  });
+
+  it('manually checks the account without a beacon, then republishes even with no changes', async () => {
+    const accounts = useAccountsStore();
+    accounts.accounts = [{ userid: '111', token: 'secret' } as AccountProfile];
+    const lan = useReplayLanStore();
+    const devices = vi.spyOn(kugouApi, 'getLoginDevices').mockResolvedValue({
+      ok: true, devices: roster, currentMid: roster[0].mid, currentDfid: '',
+    } as Awaited<ReturnType<typeof kugouApi.getLoginDevices>>);
+    await lan.start();
+    const { session } = messages[0];
+    expect(lan.canSyncNow).toBe(true);
+    await Promise.all([lan.syncNow(), lan.syncNow()]);
+    expect(lan.canSyncNow).toBe(false);
+    expect(lan.status).toBe('waiting');
+    expect(messages).toHaveLength(2);
+    expect(messages[1].key).toBe(replayAccountKey('111', roster));
+    await lan.syncNow();
+    expect(devices).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(lan.canSyncNow).toBe(true);
+    await lan.syncNow();
+    expect(devices).toHaveBeenCalledTimes(2);
+    expect(messages).toHaveLength(3);
+    expect(messages[2].session).toBe(session);
+    expect(messages[2].key).toBe(messages[1].key);
+    await vi.advanceTimersByTimeAsync(5_000);
+    devices.mockRejectedValueOnce(new Error('offline'));
+    await lan.syncNow();
+    emit({ session, kind: 'listening' });
+    expect(lan.status).toBe('offline');
+    expect(messages[3].key).toBe(messages[1].key);
+    lan.setEnabled(false);
+    await lan.syncNow();
+    expect(lan.canSyncNow).toBe(false);
+    expect(devices).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps one check in flight across beacons and ignores its result after switching accounts', async () => {
+    const accounts = useAccountsStore();
+    accounts.accounts = [{ userid: '111', token: 'secret' } as AccountProfile];
+    const lan = useReplayLanStore();
+    const devices = vi.spyOn(kugouApi, 'getLoginDevices').mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 65_000));
+      return { ok: true, devices: roster, currentMid: '', currentDfid: '' } as Awaited<ReturnType<typeof kugouApi.getLoginDevices>>;
+    });
+    await lan.start();
+    const session = messages[0].session;
+    const pending = lan.syncNow();
+    await vi.advanceTimersByTimeAsync(60_000);
+    emit({ session, kind: 'nearby', data: 'unmatched' });
+    expect(lan.canSyncNow).toBe(false);
+    await lan.syncNow();
+    expect(devices).toHaveBeenCalledTimes(1);
+    accounts.accounts = [{ userid: '222', token: 'different' } as AccountProfile];
+    await lan.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await pending;
+    expect(lan.status).toBe('waiting');
+    expect(lan.canSyncNow).toBe(true);
+    expect(messages.some(message => message.key)).toBe(false);
+    expect(kv.has('replay.lan.credential.v1')).toBe(false);
     lan.stop();
   });
 });

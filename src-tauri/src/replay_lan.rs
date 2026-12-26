@@ -6,7 +6,7 @@ use aes_gcm::{
     Aes256Gcm, KeyInit, Nonce,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io::{self, ErrorKind},
     net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{Arc, Mutex},
@@ -24,6 +24,8 @@ use tokio::{
 const DISCOVERY: u16 = 43829;
 const TRANSFER: u16 = 43830;
 const MAGIC: &[u8] = b"MRP1";
+const HEADER: usize = 12; // MRP1 and the random instance ID
+const KEYED_BEACON: usize = HEADER + OVERHEAD + 8;
 const MAX_BYTES: usize = 1024 * 1024;
 const OVERHEAD: usize = 12 + 16; // AES-GCM nonce and authentication tag
 const EVENT: &str = "replay-lan";
@@ -128,8 +130,55 @@ fn beacon(id: u64, revision: u64, cipher: Option<&Aes256Gcm>) -> io::Result<Vec<
 }
 
 fn peer_revision(packet: &[u8], cipher: &Aes256Gcm) -> Option<u64> {
-    let revision = open(cipher, packet.get(..12)?, packet.get(12..)?).ok()?;
+    let revision = open(cipher, packet.get(..HEADER)?, packet.get(HEADER..)?).ok()?;
     Some(u64::from_be_bytes(revision.try_into().ok()?))
+}
+
+#[derive(Debug, PartialEq)]
+enum Peer {
+    Discovering,
+    Unmatched,
+    Matched(u64),
+}
+
+fn identify(
+    packet: &[u8],
+    source: SocketAddr,
+    id: u64,
+    cipher: Option<&Aes256Gcm>,
+) -> Option<Peer> {
+    if !private(source.ip())
+        || source.port() != DISCOVERY
+        || !matches!(packet.len(), HEADER | KEYED_BEACON)
+        || !packet.starts_with(MAGIC)
+        || packet[4..HEADER] == id.to_be_bytes()
+    {
+        return None;
+    }
+    Some(if packet.len() == HEADER {
+        Peer::Discovering
+    } else if let Some(revision) = cipher.and_then(|c| peer_revision(packet, c)) {
+        Peer::Matched(revision)
+    } else {
+        Peer::Unmatched
+    })
+}
+
+// A desktop may be able to send broadcasts but only receive unicast replies.
+// Reply before account matching so a first-time peer can fetch its credentials.
+// The reply is a normal MRP1 beacon for compatibility. Limit both echoes and state.
+#[derive(Default)]
+struct Replies(HashMap<IpAddr, Instant>);
+
+impl Replies {
+    fn allow(&mut self, ip: IpAddr, now: Instant) -> bool {
+        self.0.retain(|_, at| now.duration_since(*at) < PERIOD * 2);
+        if self.0.len() >= 64 || self.0.contains_key(&ip) {
+            return false;
+        }
+        self.0.insert(ip, now);
+        true
+    }
 }
 
 async fn send(
@@ -230,7 +279,9 @@ async fn run(
     let mut ticks = interval(PERIOD);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut buf = [0u8; 128];
-    let mut jobs: JoinSet<Option<(IpAddr, Option<u64>, String)>> = JoinSet::new();
+    let mut jobs: JoinSet<(IpAddr, Option<u64>, io::Result<String>)> = JoinSet::new();
+    let mut connecting = HashSet::new();
+    let mut replies = Replies::default();
     let mut seen = HashMap::<IpAddr, (u64, Instant)>::new();
     let mut last_unmatched: Option<Instant> = None;
     loop {
@@ -253,29 +304,43 @@ async fn run(
                 continue;
             }
             result = jobs.join_next(), if !jobs.is_empty() => {
-                if let Some(Ok(Some((ip, revision, data)))) = result {
-                    if let Some(rev) = revision { seen.insert(ip, (rev, Instant::now())); }
-                    emit("snapshot", &data);
+                if let Some(Ok((ip, revision, result))) = result {
+                    if revision.is_some() { connecting.remove(&ip); }
+                    match result {
+                        Ok(data) => {
+                            if let Some(rev) = revision { seen.insert(ip, (rev, Instant::now())); }
+                            emit("snapshot", &data);
+                        }
+                        // Only outgoing transfers followed an authenticated beacon.
+                        Err(_) if revision.is_some() => emit("transfer-failed", ""),
+                        Err(_) => (),
+                    }
                 }
                 continue;
             }
             result = udp.recv_from(&mut buf) => {
-                let Ok((n, source)) = result else { sleep(PERIOD).await; continue; };
+                let Ok((n, source)) = result else { emit("blocked", ""); sleep(PERIOD).await; continue; };
                 let ip = source.ip();
-                let packet = &buf[..n];
-                if !private(ip) || !packet.starts_with(MAGIC) || n < 12 || packet[4..12] == id.to_be_bytes() { continue; }
-                let Some(rev) = cipher.as_deref().and_then(|c| peer_revision(packet, c)) else {
-                    if last_unmatched.is_none_or(|t| t.elapsed().as_secs() >= 60) {
-                        emit("nearby", "");
+                let Some(peer) = identify(&buf[..n], source, id, cipher.as_deref()) else { continue; };
+                if replies.allow(ip, Instant::now()) {
+                    let packet = beacon(id, rx.borrow().revision, cipher.as_deref());
+                    if let Ok(packet) = packet {
+                        let _ = udp.send_to(&packet, source).await;
+                    }
+                }
+                let Peer::Matched(rev) = peer else {
+                    // The store separately rate-limits KuGou requests, even across key changes.
+                    if last_unmatched.is_none_or(|t| t.elapsed() >= PERIOD) {
+                        emit("nearby", if peer == Peer::Discovering { "discovering" } else { "unmatched" });
                         last_unmatched = Some(Instant::now());
                     }
                     continue;
                 };
-                if seen.get(&ip).is_some_and(|(known, _)| *known == rev) { continue; }
+                if connecting.contains(&ip) || seen.get(&ip).is_some_and(|(known, _)| *known == rev) { continue; }
                 (ip, None, Some(rev))
             }
             result = tcp.accept() => {
-                let Ok((stream, source)) = result else { sleep(PERIOD).await; continue; };
+                let Ok((stream, source)) = result else { emit("blocked", ""); sleep(PERIOD).await; continue; };
                 if !private(source.ip()) { continue; }
                 (source.ip(), Some(stream), None)
             }
@@ -288,18 +353,20 @@ async fn run(
         }
         let local = rx.borrow().data.clone();
         let (ip, incoming, revision) = outgoing;
+        if revision.is_some() {
+            connecting.insert(ip);
+        }
         jobs.spawn(async move {
-            timeout(Duration::from_secs(4), async move {
+            let result = timeout(Duration::from_secs(4), async move {
                 let stream = match incoming {
                     Some(s) => s,
                     None => TcpStream::connect(SocketAddr::new(ip, TRANSFER)).await?,
                 };
-                let peer = exchange(stream, revision.is_some(), &cipher, &local).await?;
-                Ok::<_, io::Error>((ip, revision, peer))
+                exchange(stream, revision.is_some(), &cipher, &local).await
             })
             .await
-            .ok()?
-            .ok()
+            .unwrap_or_else(|_| Err(ErrorKind::TimedOut.into()));
+            (ip, revision, result)
         });
     }
 }
@@ -327,6 +394,52 @@ mod tests {
         assert!(private("10.0.0.1".parse().unwrap()));
         assert!(!private("203.0.113.2".parse().unwrap()));
         assert!(!private("127.0.0.1".parse().unwrap()));
+    }
+
+    #[test]
+    fn discovery_replies_only_to_valid_lan_beacons() {
+        let source = "192.168.1.10:43829".parse().unwrap();
+        let plain = beacon(8, 2, None).unwrap();
+        let keyed = beacon(8, 2, Some(&cipher(1))).unwrap();
+        for packet in [&plain, &keyed] {
+            assert_eq!(identify(packet, source, 8, None), None);
+            for addr in ["127.0.0.1:43829", "203.0.113.1:43829", "192.168.1.10:80"] {
+                assert_eq!(identify(packet, addr.parse().unwrap(), 7, None), None);
+            }
+            assert_eq!(identify(&packet[1..], source, 7, None), None);
+            let mut bad = packet.clone();
+            bad[0] ^= 1;
+            assert_eq!(identify(&bad, source, 7, None), None);
+        }
+        assert_eq!(
+            identify(&keyed, source, 7, Some(&cipher(2))),
+            Some(Peer::Unmatched)
+        );
+    }
+
+    #[test]
+    fn unicast_reply_bootstraps_a_peer_that_cannot_receive_broadcasts() {
+        let mac = "192.168.1.10:43829".parse::<SocketAddr>().unwrap();
+        let win = "192.168.1.11:43829".parse::<SocketAddr>().unwrap();
+        let now = Instant::now();
+        let mut replies = Replies::default();
+        let first = beacon(1, 11, None).unwrap();
+        assert_eq!(identify(&first, win, 2, None), Some(Peer::Discovering));
+        assert!(replies.allow(win.ip(), now));
+        let reply = beacon(2, 22, None).unwrap();
+        assert_eq!(identify(&reply, mac, 1, None), Some(Peer::Discovering));
+        assert!(!replies.allow(win.ip(), now + PERIOD));
+
+        // Both sides can now verify the account. Only Windows broadcasts reach Mac.
+        let key = cipher(1);
+        let next = beacon(1, 11, Some(&key)).unwrap();
+        assert_eq!(identify(&next, win, 2, Some(&key)), Some(Peer::Matched(11)));
+        assert!(replies.allow(win.ip(), now + PERIOD * 2));
+        let reply = beacon(2, 22, Some(&key)).unwrap();
+        assert_eq!(
+            identify(&reply, mac, 1, Some(&key)),
+            Some(Peer::Matched(22))
+        );
     }
 
     #[test]
