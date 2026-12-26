@@ -10,6 +10,19 @@ Feather is an open-source music player for macOS. Start with a folder of music, 
 
 **1.0.0** has been built and launched on Apple Silicon. The minimum deployment target is macOS 12. Other platforms have not been verified for this release.
 
+## Features
+
+| Feature | What you can do |
+| --- | --- |
+| **Local library** | Drop FLAC, MP3, or WAV files into the window to play them. Scan a folder to read embedded artwork and tags, then browse by album, artist, or folder. |
+| **Discovery** | Explore daily picks, personal FM, charts, and new releases, or search for songs, artists, albums, and playlists. |
+| **Play queue** | Search the queue, jump to the current track, or drag songs into a new order. The mini player lets you pause, skip tracks, and check the queue. |
+| **Transitions and timing** | Use gapless playback for live albums or fades between tracks on a mixed playlist. Choose from five speeds between 0.75× and 2×. Stop after the current track or set a timer for 15, 30, or 60 minutes. |
+| **Sound controls** | Adjust bass, vocals, and treble with a ten-band equalizer. Normalize loudness across albums or import an impulse response to hear how a track sounds in a different space. |
+| **Immersive stages** | Switch between six layouts and follow lyrics line by line or word by word. Adjust the timing offset if the lyrics drift out of sync. |
+| **Desktop lyrics** | Drag lyrics into position, then lock the overlay so clicks pass through to the window underneath. Show the next line or a translation when available. |
+| **Monthly Replay** | Explore your listening calendar, total play time, peak hours, and top tracks and artists. Optional LAN sync shares Replay history between computers signed in to the same account. |
+
 ## Play your first track
 
 1. Open **Local Music → Add Folder** in the sidebar and select a music folder.
