@@ -2011,7 +2011,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function refreshCoverPalette(coverUrl: string) {
     const p = await extractPaletteFromCoverUrl(coverUrl);
-    palette.value = p;
+    if (currentSong.value?.coverUrl === coverUrl) palette.value = p;
   }
 
   let activeLyricSourceKey = '';

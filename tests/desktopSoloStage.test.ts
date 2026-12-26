@@ -13,6 +13,7 @@ import {
 } from '@/utils/soloLyrics';
 import { sanitizeDesktopImmersiveMode, useDesktopStore } from '@/desktop/desktopState';
 import DesktopImmersiveStage from '@/desktop/DesktopImmersiveStage.vue';
+import { buildPaletteFromSamples, DEFAULT_APPLE_PALETTE } from '@/services/playback/coverPalette';
 import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
 import { zhCN, zhTW, enUS } from '@/i18n/messages';
@@ -180,6 +181,38 @@ describe('Desktop macOS Solo Monologue Stage Mode', () => {
       expect(await render(1600, false, false)).not.toContain('has-motion');
     } finally {
       vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses the cover palette for the solo lights and fluid background, with a neutral fallback only in solo', async () => {
+    vi.useFakeTimers();
+    try {
+      const render = (palette: typeof DEFAULT_APPLE_PALETTE, mode: 'solo' | 'studio' = 'solo') => {
+        const pinia = createPinia();
+        const app = createSSRApp(DesktopImmersiveStage).use(pinia);
+        const desktop = useDesktopStore(pinia);
+        desktop.immersiveMode = mode;
+        desktop.immersiveOpen = true;
+        usePlayerStore(pinia).palette = palette;
+        return renderToString(app);
+      };
+      for (const sample of [{ r: 223, g: 83, b: 33 }, { r: 0, g: 173, b: 174 }]) {
+        const palette = buildPaletteFromSamples([sample]);
+        const html = await render(palette);
+        expect(html).toContain(`--stage-accent:${palette.accentDark}`);
+        expect(html).toContain(`--stage-fluid-1:${palette.fluidColors[0]}`);
+        expect(html).toContain(`--stage-fluid-2:${palette.fluidColors[1]}`);
+        expect(html).toContain(`radial-gradient(circle at 22% 20%, ${palette.fluidColors[0]}`);
+      }
+      const gray = buildPaletteFromSamples([{ r: 128, g: 128, b: 128 }]);
+      for (const palette of [gray, DEFAULT_APPLE_PALETTE]) {
+        const html = await render(palette);
+        expect(html).toMatch(/--stage-accent:#([\da-f]{2})\1\1/i);
+        expect(html).toMatch(/radial-gradient\(circle at 22% 20%, #([\da-f]{2})\1\1/i);
+        expect(await render(palette, 'studio')).toContain(`--stage-accent:${palette.accentDark}`);
+      }
+    } finally {
       vi.useRealTimers();
     }
   });

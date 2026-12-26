@@ -23,6 +23,7 @@ import DesktopVinylDeck from './components/DesktopVinylDeck.vue';
 import { currentVinylLyric } from '@/utils/vinylStage';
 import { resolveLyricFontStack, resolveLyricHighlightRgb } from '@/utils/lyricCanvasEngine';
 import { useDecodedCover } from '@/composables/useDecodedCover';
+import type { CoverPalette } from '@/types/music';
 import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
@@ -373,8 +374,20 @@ const soloTimeline = computed(() => prepareSoloLyrics(player.lyrics?.lines || []
 const soloPositionMs = computed(() => smoothTimeMs.value + currentLyricOffsetMs.value);
 const soloLyric = computed(() => getSoloLyricState(soloTimeline.value, soloPositionMs.value));
 
+// Keep the same ambient lightness levels without the app's fallback blue.
+const neutralSoloPalette: CoverPalette = {
+  accentLight: '#707070',
+  accentDark: '#adadad',
+  fluidColors: ['#575757', '#424242', '#2b2b2b', '#474747'],
+};
+const stagePalette = computed(() =>
+  desktop.immersiveMode === 'solo' && player.palette.hasCoverColor === false
+    ? neutralSoloPalette
+    : player.palette,
+);
+
 const stagePaletteVars = computed(() => {
-  const pal = player.palette;
+  const pal = stagePalette.value;
   const energy = Math.max(0, Math.min(1, Number(player.audioEnergy || 0)));
   return {
     '--stage-accent': pal.accentDark || '#6B96FF',
@@ -715,8 +728,8 @@ function onScrubCancel() {
       <FluidCoverBackground
         v-else-if="desktop.immersiveMode !== 'vinyl'"
         :class="{ 'dt-gallery-background': desktop.immersiveMode === 'covers' }"
-        :colors="player.palette.fluidColors"
-        :palette="player.palette"
+        :colors="stagePalette.fluidColors"
+        :palette="stagePalette"
         :active="desktop.immersiveOpen || leavingStage"
         :static-mode="!stageContentReady"
       />
@@ -2000,23 +2013,24 @@ function onScrubCancel() {
 .dt-solo-stage {
   /* One horizon for the light, the floor and the last baseline, even on wrapped lines. */
   --solo-horizon: 54%;
-  --solo-light: color-mix(in srgb, var(--stage-accent) 38%, #dbeaff);
+  --solo-light: color-mix(in srgb, var(--stage-accent) 70%, white);
   position: absolute;
   inset: -64px 0 0;
   overflow: hidden;
+  color: var(--stage-fluid-2);
   background:
-    radial-gradient(ellipse 58% 74% at 39% 39%, #395aa451, transparent 90%),
-    radial-gradient(ellipse 43% 48% at 73% 45%, #7656ae4a, transparent 94%),
-    radial-gradient(ellipse at 50% 42%, #03071952, #020515e0 87%);
+    radial-gradient(ellipse 56% 65% at 67% 40%, color-mix(in srgb, currentColor 44%, transparent), transparent 94%),
+    radial-gradient(ellipse at 50% 42%, #0003, #000c 87%);
 }
 
 .dt-solo-stage::before {
   content: '';
   position: absolute;
   inset: var(--solo-horizon) 0 0;
+  color: var(--stage-fluid-1);
   background:
-    radial-gradient(ellipse 58% 88% at 50% -40%, var(--stage-fluid-1), transparent),
-    linear-gradient(#070e23e6, #020513f5);
+    radial-gradient(ellipse 58% 88% at 50% -40%, currentColor, transparent),
+    linear-gradient(color-mix(in srgb, currentColor 26%, black), color-mix(in srgb, currentColor 9%, black));
   mask-image: linear-gradient(transparent, #0004 2%, #000c 5%, black 11%);
 }
 
@@ -2050,8 +2064,8 @@ function onScrubCancel() {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 32% 0.9% at 50% calc(var(--solo-horizon) + 1%), #dceaff60, transparent),
-    radial-gradient(ellipse 45% 17% at 50% var(--solo-horizon), currentColor, #b3ceff40 57%, transparent);
+    radial-gradient(ellipse 32% 0.9% at 50% calc(var(--solo-horizon) + 1%), color-mix(in srgb, currentColor 38%, transparent), transparent),
+    radial-gradient(ellipse 45% 17% at 50% var(--solo-horizon), currentColor, color-mix(in srgb, currentColor 25%, transparent) 57%, transparent);
   opacity: 0.35;
 }
 
@@ -2129,7 +2143,7 @@ function onScrubCancel() {
   top: calc(100% + 2px);
   left: 0;
   right: 0;
-  color: rgba(255, 255, 255, 0.39);
+  color: color-mix(in srgb, var(--solo-light) 39%, transparent);
   transform: scaleY(-1);
   filter: blur(0.014em);
   mask-image: linear-gradient(to top, black 0.09em, #0009 0.24em, transparent 0.58em);
@@ -2142,23 +2156,29 @@ function onScrubCancel() {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Match the cover background's crossfade when the track changes. */
+  .dt-solo-stage.has-motion,
+  .dt-solo-stage.has-motion::before {
+    transition: color 780ms ease;
+  }
+
   .dt-solo-stage.has-motion .dt-solo-spotlight {
-    transition: opacity 1100ms ease-out, transform 1400ms ease-out;
+    transition: opacity 1100ms ease-out, transform 1400ms ease-out, color 780ms ease;
   }
 
   /* Smooth the player's RMS samples without repainting gradients or running another clock. */
   .dt-solo-stage.has-motion.is-playing.has-line .dt-solo-spotlight {
     opacity: calc(0.67 + var(--stage-energy) * 0.33);
     transform: scaleX(calc(0.94 + var(--stage-energy) * 0.2));
-    transition-duration: 480ms, 880ms;
+    transition-duration: 480ms, 880ms, 780ms;
   }
 
   .dt-solo-stage.has-motion .dt-solo-reflection {
-    transition: opacity 440ms ease-out 85ms;
+    transition: opacity 440ms ease-out 85ms, color 780ms ease;
   }
 
   .dt-solo-stage.has-motion .dt-solo-reflection.is-far {
-    transition-delay: 140ms;
+    transition-delay: 140ms, 0s;
   }
 
   .dt-solo-stage.has-motion .dt-solo-line-enter-from .dt-solo-reflection {

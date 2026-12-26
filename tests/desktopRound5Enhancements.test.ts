@@ -85,7 +85,7 @@ describe('MELUNE Round 5 Enhancements & Fixes', () => {
 
   it('fixes fullscreen cover color sampling & native CORS fallback + FluidCoverBackground wiring', () => {
     const stageSrc = read('src/desktop/DesktopImmersiveStage.vue');
-    expect(stageSrc).toContain(':colors="player.palette.fluidColors"');
+    expect(stageSrc).toContain(':colors="stagePalette.fluidColors"');
     expect(stageSrc).toContain('--stage-accent');
 
     const coverPaletteSrc = read('src/services/playback/coverPalette.ts');

@@ -7,6 +7,7 @@ import { echoSystem } from '@/native/echoSystem';
 import type { Song } from '@/types/music';
 import * as resolver from '@/services/playback/urlResolver';
 import * as lyrics from '@/services/playback/krcParser';
+import * as covers from '@/services/playback/coverPalette';
 
 const song = (id: number): Song => ({
   id: 'local:' + id, title: 'Track ' + id, artist: 'Artist', hash: '', duration: 180, album: 'Album',
@@ -45,6 +46,21 @@ describe('Desktop playback queue', () => {
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('ignores a late cover palette after skipping to a different track', async () => {
+    const player = usePlayerStore();
+    const warm = covers.buildPaletteFromSamples([{ r: 226, g: 65, b: 20 }]);
+    const cool = covers.buildPaletteFromSamples([{ r: 10, g: 172, b: 192 }]);
+    let finishFirst!: (value: typeof warm) => void;
+    const pending = new Promise<typeof warm>(resolve => { finishFirst = resolve; });
+    vi.spyOn(covers, 'extractPaletteFromCoverUrl').mockReturnValueOnce(pending).mockResolvedValueOnce(cool);
+    await player.playQueue([{ ...song(0), coverUrl: 'warm' }, { ...song(1), coverUrl: 'cool' }]);
+    await player.playQueueIndex(1);
+    expect(player.palette).toEqual(cool);
+    finishFirst(warm);
+    await pending;
+    expect(player.palette).toEqual(cool);
   });
 
   it('follows the current song beyond the first 24 entries and counts the unplayed duration', async () => {

@@ -3,6 +3,7 @@ import { nativeHttpRequest } from '@/native/echoHttp';
 import { isDesktopRuntime, isNativeAppRuntime } from '@/platform/runtime';
 
 export const DEFAULT_APPLE_PALETTE: CoverPalette = {
+  hasCoverColor: false,
   accentLight: '#3456BE',
   accentDark: '#6B96FF',
   fluidColors: ['#28469E', '#1A2D70', '#0B1336', '#16255C'],
@@ -113,7 +114,7 @@ export function buildPaletteFromSamples(samples: Rgb[]): CoverPalette {
     .sort((a, b) => b.score - a.score);
 
   const primary = scored[0].hsl;
-  // If cover is nearly monochrome, fall back gracefully to Apple Coral Red for accent
+  // Nearly monochrome covers use the app's default accent.
   const isMonochrome = primary.s < 0.14;
   const isBrightHue = primary.h >= 42 && primary.h <= 188;
   const accentLight = isMonochrome
@@ -162,6 +163,7 @@ export function buildPaletteFromSamples(samples: Rgb[]): CoverPalette {
     accentLight,
     accentDark,
     fluidColors: fluid,
+    hasCoverColor: !isMonochrome,
   };
 }
 
