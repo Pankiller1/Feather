@@ -1,0 +1,1630 @@
+import { defineStore } from 'pinia';
+import { computed, ref, watch } from 'vue';
+import type { AudioQuality, PlaylistSortMode } from '@/types/music';
+import { echoSystem } from '@/native/echoSystem';
+import {
+  EQ_BAND_FREQUENCIES,
+  EQ_PRESET_BANDS,
+  type EqPresetId,
+} from '@/constants/audioEq';
+import {
+  sanitizeSongEffectId,
+  type SongEffectId,
+} from '@/constants/songEffects';
+import {
+  echoPlayer,
+  type OutputGainDb,
+  type TransitionModeId,
+} from '@/native/echoPlayer';
+import {
+  isApplePlatform,
+  isDesktopRuntime,
+  isDesktopUiMode,
+  sanitizeUiFormFactorMode,
+  type UiFormFactorOverride,
+} from '@/platform/runtime';
+import { tauriSystemBridge } from '@/platform/tauriBridges';
+import { applyLocaleToDocument, resolveEffectiveLocale } from '@/i18n';
+import {
+  applyLiquidGlassToDocument,
+  DEFAULT_LIQUID_GLASS_INTENSITY,
+  DEFAULT_LIQUID_GLASS_PRESET,
+  presetToLegacyIntensity,
+  sanitizeLiquidGlassIntensity,
+  sanitizeLiquidGlassPreset,
+  type LiquidGlassPreset,
+} from '@/utils/liquidGlassTheme';
+import {
+  sanitizeKeepScreenOnMode,
+  type KeepScreenOnMode,
+} from '@/utils/keepScreenOnPolicy';
+
+export {
+  DEFAULT_LIQUID_GLASS_INTENSITY,
+  DEFAULT_LIQUID_GLASS_PRESET,
+  presetToLegacyIntensity,
+  sanitizeLiquidGlassIntensity,
+  sanitizeLiquidGlassPreset,
+  sanitizeKeepScreenOnMode,
+  type KeepScreenOnMode,
+  type LiquidGlassPreset,
+};
+
+export type AppearanceMode = 'system' | 'light' | 'dark';
+export type AccentThemeMode = 'dynamic' | 'apple-music-red' | 'moonlit-indigo';
+export type DesktopDoubleClickMode = 'play-all' | 'insert-single';
+export type DesktopFontPreset = 'system' | 'pingfang' | 'source-han' | 'harmony' | 'lxgw';
+export type AppLocale = 'system' | 'zh-CN' | 'zh-TW' | 'en';
+export type LyricFontSize = 'standard' | 'large' | 'xlarge';
+export type LyricFontFamily = 'system' | 'pingfang' | 'source-han' | 'lxgw';
+export type LyricHighlightColor = 'white' | 'accent' | 'gold' | 'cyan';
+export type LyricLineSpacing = 'compact' | 'normal' | 'relaxed';
+export type LyricAlignMode = 'auto' | 'center' | 'left';
+export type LyricRenderMode = 'karaoke' | 'line';
+export type TrackTransitionFadeMs = 0 | 1500 | 3000 | 5000;
+export type { OutputGainDb, TransitionModeId };
+export type DesktopLyricsColorPreset = 'dynamic' | 'white' | 'gold' | 'cyan';
+export type DesktopLyricsStyle = 'glass' | 'clean';
+export type LandscapeStageMode = 'studio' | 'mosaic' | 'coverflow';
+export type AudioCacheLimitMb = 500 | 1024 | 2048 | 4096 | 0;
+export type CarUiScaleMode = 'auto' | 0.85 | 1 | 1.15 | 1.3 | 1.5 | 1.75 | 2;
+
+export type SpatialEffectSource = 'artist' | 'headphone' | 'market' | 'local' | '';
+export type { SongEffectId };
+
+export interface PersistedSettings {
+  appearance: AppearanceMode;
+  accentMode: AccentThemeMode;
+  liquidGlassPreset: LiquidGlassPreset;
+  liquidGlassIntensity: number;
+  liquidGlassCrystalMigratedV1?: boolean;
+  locale: AppLocale;
+  lyricFontSize: LyricFontSize;
+  lyricFontFamily?: LyricFontFamily;
+  lyricHighlightColor?: LyricHighlightColor;
+  lyricLineSpacing?: LyricLineSpacing;
+  lyricAlign?: LyricAlignMode;
+  lyricRenderMode: LyricRenderMode;
+  quality: AudioQuality;
+  songEffectId: SongEffectId;
+  eqPreset: EqPresetId;
+  eqBands: number[];
+  spatialEffectId: string;
+  spatialEffectName: string;
+  spatialEffectSource: SpatialEffectSource;
+  spatialEffectUrl: string;
+  spatialEffectWetMix: number;
+  transitionFadeMs: TrackTransitionFadeMs;
+  transitionMode: TransitionModeId;
+  transitionDurationMs: number;
+  transitionBeatSync: boolean;
+  playbackFadeInEnabled: boolean;
+  playbackFadeInMs: number;
+  volumeLeveling: boolean;
+  volumeTargetLufs: number;
+  outputGainDb: OutputGainDb;
+  sleepComfortEnabled: boolean;
+  lyricOffsets: Record<string, number>;
+  showTranslation: boolean;
+  showRomanization?: boolean;
+  showCoverLyricsPreview: boolean;
+  coverLyricsFontSize?: LyricFontSize;
+  showLockScreenLyrics: boolean;
+  bluetoothCarLyrics?: boolean;
+  defaultPlaylistSort?: PlaylistSortMode;
+  keepScreenOnMode: KeepScreenOnMode;
+  desktopLyricsEnabled: boolean;
+  desktopLyricsDualLine: boolean;
+  desktopLyricsFontSize: LyricFontSize;
+  desktopLyricsColor: DesktopLyricsColorPreset;
+  desktopLyricsStyle: DesktopLyricsStyle;
+  desktopLyricsShowInApp: boolean;
+  landscapeDefaultMode: LandscapeStageMode;
+  hapticsEnabled: boolean;
+  audioCacheMaxMb: AudioCacheLimitMb;
+  desktopAmbientTint?: boolean;
+  desktopCloseToTray?: boolean;
+  desktopUiScale?: number;
+  desktopDoubleClickMode?: DesktopDoubleClickMode;
+  desktopShowTitlebarFullscreen?: boolean;
+  desktopShowSearchHotwords?: boolean;
+  desktopFontFamily?: DesktopFontPreset;
+  desktopGlobalShortcuts?: boolean;
+  desktopSpectrumEnabled?: boolean;
+  desktopImmersiveMotion?: boolean;
+  desktopImmersiveKeepScreenOn?: boolean;
+  desktopCustomShortcuts?: Record<string, string>;
+  desktopHiddenSidebarItems?: string[];
+  desktopPinnedPluginIds?: string[];
+  desktopUnpinnedPluginIds?: string[];
+  connectAllowControlled?: boolean;
+  connectPhoneHostMigratedV285?: boolean;
+  connectExclusivePlayback?: boolean;
+  connectContinuePromptEnabled?: boolean;
+  enableSplashAnimation?: boolean;
+  mobileHiddenTabs?: string[];
+  uiFormFactorMode?: UiFormFactorOverride;
+  carAutoResumeOnLaunch?: boolean;
+  carUiScale?: CarUiScaleMode;
+  enableOpticalGlassRefraction?: boolean;
+  ignoreBriefAudioFocusLoss?: boolean;
+  macosMenuBarLyrics?: boolean;
+  audioSourcePriority?: string[];
+}
+
+const STORAGE_KEY = 'settings.v1';
+
+const DEFAULTS: PersistedSettings = {
+  appearance: 'system',
+  accentMode: 'dynamic',
+  liquidGlassPreset: DEFAULT_LIQUID_GLASS_PRESET,
+  liquidGlassIntensity: DEFAULT_LIQUID_GLASS_INTENSITY,
+  locale: 'system',
+  lyricFontSize: 'standard',
+  lyricFontFamily: 'system',
+  lyricHighlightColor: 'white',
+  lyricLineSpacing: 'normal',
+  lyricAlign: 'auto',
+  lyricRenderMode: 'karaoke',
+  quality: 'flac',
+  songEffectId: 'off',
+  eqPreset: 'flat',
+  eqBands: Array.from({ length: EQ_BAND_FREQUENCIES.length }, () => 0),
+  spatialEffectId: '',
+  spatialEffectName: '',
+  spatialEffectSource: '',
+  spatialEffectUrl: '',
+  spatialEffectWetMix: 1,
+  transitionFadeMs: 1500,
+  transitionMode: 'rhythm',
+  transitionDurationMs: 4500,
+  transitionBeatSync: false,
+  playbackFadeInEnabled: true,
+  playbackFadeInMs: 1600,
+  volumeLeveling: false,
+  volumeTargetLufs: -11,
+  outputGainDb: 2.5,
+  sleepComfortEnabled: true,
+  lyricOffsets: {},
+  showTranslation: true,
+  showRomanization: true,
+  showCoverLyricsPreview: true,
+  coverLyricsFontSize: 'large',
+  showLockScreenLyrics: false,
+  bluetoothCarLyrics: false,
+  defaultPlaylistSort: 'default',
+  keepScreenOnMode: 'off',
+  desktopLyricsEnabled: false,
+  desktopLyricsDualLine: true,
+  desktopLyricsFontSize: 'standard',
+  desktopLyricsColor: 'dynamic',
+  desktopLyricsStyle: 'glass',
+  desktopLyricsShowInApp: false,
+  landscapeDefaultMode: 'studio',
+  hapticsEnabled: true,
+  audioCacheMaxMb: 2048,
+  desktopAmbientTint: true,
+  desktopCloseToTray: true,
+  desktopUiScale: 100,
+  desktopDoubleClickMode: 'play-all',
+  desktopShowTitlebarFullscreen: false,
+  desktopShowSearchHotwords: true,
+  desktopFontFamily: 'system',
+  desktopGlobalShortcuts: true,
+  desktopSpectrumEnabled: true,
+  desktopImmersiveMotion: true,
+  desktopImmersiveKeepScreenOn: true,
+  desktopCustomShortcuts: {},
+  desktopHiddenSidebarItems: [],
+  desktopPinnedPluginIds: [],
+  desktopUnpinnedPluginIds: [],
+  enableSplashAnimation: false,
+  mobileHiddenTabs: [],
+  uiFormFactorMode: 'auto',
+  carAutoResumeOnLaunch: true,
+  carUiScale: 'auto',
+  enableOpticalGlassRefraction: false,
+  ignoreBriefAudioFocusLoss: false,
+  macosMenuBarLyrics: true,
+  audioSourcePriority: ['kugou'],
+};
+
+export function sanitizeAccentThemeMode(raw: unknown): AccentThemeMode {
+  if (raw === 'classic-red') return 'apple-music-red';
+  if (raw === 'apple-red') return 'moonlit-indigo';
+  if (raw === 'dynamic' || raw === 'apple-music-red' || raw === 'moonlit-indigo') {
+    return raw;
+  }
+  return 'dynamic';
+}
+
+export function sanitizeCarUiScale(raw: unknown): CarUiScaleMode {
+  if (raw === 'auto') return 'auto';
+  const n = Number(raw);
+  if (n === 0.85 || n === 1 || n === 1.15 || n === 1.3 || n === 1.5 || n === 1.75 || n === 2) return n;
+  if (n === 1.45) return 1.5;
+  return 'auto';
+}
+
+/**
+ * Computes effective Car Cockpit UI scale factor using a 1280x720 CarPlay golden baseline.
+ * Scales smoothly for 10" 2.5K (2560x1440), Deepal S05 15.4" 2.5K (2560x1600),
+ * Li Auto 3K (2880x1620), and Xiaomi SU7 3K (3072x1920) low-density Android head units,
+ * while keeping BYD 30% narrow split-screen panes crisp at 1.0x.
+ */
+export function computeEffectiveCarUiScale(
+  viewportWidth: number,
+  viewportHeight: number,
+  setting: CarUiScaleMode = 'auto',
+): number {
+  const sanitized = sanitizeCarUiScale(setting);
+  if (sanitized !== 'auto') return sanitized;
+  const w = Math.max(0, Number(viewportWidth) || 0);
+  const h = Math.max(0, Number(viewportHeight) || 0);
+  if (w <= 680 || (h > 0 && w / h < 1.05)) return 1;
+  // 21:9 ultra-wide panoramic car screens (e.g. 1920x720 / 2560x720) scale by height so they never overflow vertically
+  const aspect = h > 0 ? w / h : 1.78;
+  const widthRatio = w / 1280;
+  const heightRatio = h > 0 ? h / 720 : widthRatio;
+  const rawScale = aspect >= 2.25 ? Math.min(widthRatio, heightRatio * 1.18) : Math.min(widthRatio, heightRatio * 1.12);
+  if (rawScale <= 1.06) return 1;
+  // Snap cleanly to 0.05 steps within [1.10, 2.00]
+  const clamped = Math.max(1.1, Math.min(2.0, rawScale));
+  return Math.round(clamped * 20) / 20;
+}
+
+export function sanitizeAudioSourcePriority(raw: unknown): string[] {
+  const out: string[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const id = String(item || '').trim();
+      if (id && !out.includes(id)) out.push(id);
+    }
+  }
+  if (!out.includes('kugou')) out.unshift('kugou');
+  return out;
+}
+
+export function sanitizeDesktopUiScale(raw: unknown): number {
+  const n = Math.round(Number(raw) / 5) * 5;
+  if (!Number.isFinite(n)) return 100;
+  return Math.max(80, Math.min(130, n));
+}
+
+export function sanitizeDesktopFontFamily(raw: unknown): DesktopFontPreset {
+  if (raw === 'pingfang' || raw === 'source-han' || raw === 'harmony' || raw === 'lxgw') return raw;
+  return 'system';
+}
+
+export function sanitizeDesktopDoubleClickMode(raw: unknown): DesktopDoubleClickMode {
+  return raw === 'insert-single' ? 'insert-single' : 'play-all';
+}
+
+const DESKTOP_FONT_STACKS: Record<DesktopFontPreset, string> = {
+  system:
+    '-apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI Variable", "Microsoft YaHei UI", sans-serif',
+  pingfang: '"SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif',
+  'source-han': '"Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei UI", sans-serif',
+  harmony: '"HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", sans-serif',
+  lxgw: '"LXGW WenKai", "Kaiti SC", "STKaiti", "Microsoft YaHei UI", sans-serif',
+};
+
+function sanitizeQuality(raw: unknown): AudioQuality {
+  if (raw === '128' || raw === '320' || raw === 'flac' || raw === 'high') return raw;
+  return DEFAULTS.quality;
+}
+
+function sanitizeFadeMs(raw: unknown): TrackTransitionFadeMs {
+  const n = Number(raw);
+  if (n === 0 || n === 1500 || n === 3000 || n === 5000) return n;
+  return DEFAULTS.transitionFadeMs;
+}
+
+export function sanitizeTransitionMode(raw: unknown): TransitionModeId {
+  if (raw === 'rhythm' || raw === 'natural' || raw === 'fade' || raw === 'gapless' || raw === 'off') {
+    return raw;
+  }
+  return DEFAULTS.transitionMode;
+}
+
+export function sanitizeTransitionDurationMs(raw: unknown): number {
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n)) return DEFAULTS.transitionDurationMs;
+  if (n <= 0) return 0;
+  return Math.max(1500, Math.min(10000, n));
+}
+
+export function sanitizeFadeInMs(raw: unknown): number {
+  const n = Math.round(Number(raw) / 100) * 100;
+  if (!Number.isFinite(n)) return DEFAULTS.playbackFadeInMs;
+  return Math.max(200, Math.min(3000, n));
+}
+
+export function sanitizeTargetLufs(raw: unknown): number {
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n)) return DEFAULTS.volumeTargetLufs;
+  return Math.max(-24, Math.min(-8, n));
+}
+
+export function sanitizeOutputGainDb(raw: unknown): OutputGainDb {
+  const n = Number(raw);
+  if (n === 0 || n === 2.5 || n === 4.5 || n === 6) return n;
+  return DEFAULTS.outputGainDb;
+}
+
+function sanitizeDesktopLyricsColor(raw: unknown): DesktopLyricsColorPreset {
+  if (raw === 'white' || raw === 'gold' || raw === 'cyan' || raw === 'dynamic') return raw;
+  return DEFAULTS.desktopLyricsColor;
+}
+
+function sanitizeDesktopLyricsStyle(raw: unknown): DesktopLyricsStyle {
+  return raw === 'clean' ? 'clean' : 'glass';
+}
+
+function sanitizeLyricFontSize(raw: unknown): LyricFontSize {
+  if (raw === 'large' || raw === 'xlarge' || raw === 'standard') return raw;
+  return DEFAULTS.lyricFontSize;
+}
+
+export function sanitizeLyricFontFamily(raw: unknown): LyricFontFamily {
+  if (raw === 'pingfang' || raw === 'source-han' || raw === 'lxgw') return raw;
+  return 'system';
+}
+
+export function sanitizeLyricHighlightColor(raw: unknown): LyricHighlightColor {
+  if (raw === 'accent' || raw === 'gold' || raw === 'cyan') return raw;
+  return 'white';
+}
+
+export function sanitizeLyricLineSpacing(raw: unknown): LyricLineSpacing {
+  if (raw === 'compact' || raw === 'relaxed') return raw;
+  return 'normal';
+}
+
+export function sanitizeLyricAlign(raw: unknown): LyricAlignMode {
+  if (raw === 'center' || raw === 'left') return raw;
+  return 'auto';
+}
+
+export function sanitizeDefaultPlaylistSort(raw: unknown): PlaylistSortMode {
+  if (raw === 'newest' || raw === 'oldest' || raw === 'title' || raw === 'artist' || raw === 'default') {
+    return raw;
+  }
+  return 'default';
+}
+
+function sanitizeLandscapeMode(raw: unknown): LandscapeStageMode {
+  if (raw === 'mosaic' || raw === 'coverflow' || raw === 'studio') return raw;
+  return DEFAULTS.landscapeDefaultMode;
+}
+
+function sanitizeLyricRenderMode(raw: unknown): LyricRenderMode {
+  if (raw === 'line') return 'line';
+  return 'karaoke';
+}
+
+export function sanitizeAudioCacheLimitMb(raw: unknown): AudioCacheLimitMb {
+  const n = Number(raw);
+  if (n === 0 || n === 500 || n === 1024 || n === 2048 || n === 4096) return n;
+  return DEFAULTS.audioCacheMaxMb;
+}
+
+const VALID_EQ_PRESETS = new Set<string>([
+  'flat',
+  'pop',
+  'rock',
+  'classical',
+  'jazz',
+  'electronic',
+  'metal',
+  'folk',
+  'vocal',
+  'bass',
+  'night',
+  'live',
+  'custom',
+]);
+
+export function sanitizeEqPreset(raw: unknown): EqPresetId {
+  const s = String(raw || '').trim().toLowerCase();
+  return (VALID_EQ_PRESETS.has(s) ? s : DEFAULTS.eqPreset) as EqPresetId;
+}
+
+export function sanitizeEqBands(raw: unknown, fallbackPreset: EqPresetId = 'flat'): number[] {
+  if (Array.isArray(raw) && raw.length === EQ_BAND_FREQUENCIES.length) {
+    return raw.map((v) => {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return 0;
+      return Math.max(-12, Math.min(12, Math.round(n * 10) / 10));
+    });
+  }
+  const base = fallbackPreset === 'custom' ? EQ_PRESET_BANDS.flat : EQ_PRESET_BANDS[fallbackPreset] || EQ_PRESET_BANDS.flat;
+  return [...base];
+}
+
+export function sanitizeSpatialSource(raw: unknown): SpatialEffectSource {
+  if (raw === 'artist' || raw === 'headphone' || raw === 'market' || raw === 'local') return raw;
+  return '';
+}
+
+export function sanitizeWetMix(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return DEFAULTS.spatialEffectWetMix;
+  return Math.max(0, Math.min(1, Math.round(n * 100) / 100));
+}
+
+export const useSettingsStore = defineStore('settings', () => {
+  const appearance = ref<AppearanceMode>(DEFAULTS.appearance);
+  const accentMode = ref<AccentThemeMode>(DEFAULTS.accentMode);
+  const liquidGlassPreset = ref<LiquidGlassPreset>(DEFAULTS.liquidGlassPreset);
+  const liquidGlassIntensity = ref<number>(DEFAULTS.liquidGlassIntensity);
+  const locale = ref<AppLocale>(DEFAULTS.locale);
+  const lyricFontSize = ref<LyricFontSize>(DEFAULTS.lyricFontSize);
+  const lyricFontFamily = ref<LyricFontFamily>(DEFAULTS.lyricFontFamily ?? 'system');
+  const lyricHighlightColor = ref<LyricHighlightColor>(DEFAULTS.lyricHighlightColor ?? 'white');
+  const lyricLineSpacing = ref<LyricLineSpacing>(DEFAULTS.lyricLineSpacing ?? 'normal');
+  const lyricAlign = ref<LyricAlignMode>(DEFAULTS.lyricAlign ?? 'auto');
+  const lyricRenderMode = ref<LyricRenderMode>(DEFAULTS.lyricRenderMode);
+  const quality = ref<AudioQuality>(DEFAULTS.quality);
+  const songEffectId = ref<SongEffectId>(DEFAULTS.songEffectId);
+  const eqPreset = ref<EqPresetId>(DEFAULTS.eqPreset);
+  const eqBands = ref<number[]>([...DEFAULTS.eqBands]);
+  const spatialEffectId = ref<string>(DEFAULTS.spatialEffectId);
+  const spatialEffectName = ref<string>(DEFAULTS.spatialEffectName);
+  const spatialEffectSource = ref<SpatialEffectSource>(DEFAULTS.spatialEffectSource);
+  const spatialEffectUrl = ref<string>(DEFAULTS.spatialEffectUrl);
+  const spatialEffectWetMix = ref<number>(DEFAULTS.spatialEffectWetMix);
+  const transitionFadeMs = ref<TrackTransitionFadeMs>(DEFAULTS.transitionFadeMs);
+  const transitionMode = ref<TransitionModeId>(DEFAULTS.transitionMode);
+  const transitionDurationMs = ref<number>(DEFAULTS.transitionDurationMs);
+  const transitionBeatSync = ref<boolean>(DEFAULTS.transitionBeatSync);
+  const playbackFadeInEnabled = ref<boolean>(DEFAULTS.playbackFadeInEnabled);
+  const playbackFadeInMs = ref<number>(DEFAULTS.playbackFadeInMs);
+  const volumeLeveling = ref<boolean>(DEFAULTS.volumeLeveling);
+  const volumeTargetLufs = ref<number>(DEFAULTS.volumeTargetLufs);
+  const outputGainDb = ref<OutputGainDb>(DEFAULTS.outputGainDb);
+  const sleepComfortEnabled = ref<boolean>(DEFAULTS.sleepComfortEnabled);
+  const lyricOffsets = ref<Record<string, number>>({});
+  const showTranslation = ref<boolean>(DEFAULTS.showTranslation);
+  const showRomanization = ref<boolean>(DEFAULTS.showRomanization ?? true);
+  const showCoverLyricsPreview = ref<boolean>(DEFAULTS.showCoverLyricsPreview);
+  const coverLyricsFontSize = ref<LyricFontSize>(DEFAULTS.coverLyricsFontSize ?? 'large');
+  const showLockScreenLyrics = ref<boolean>(DEFAULTS.showLockScreenLyrics);
+  const bluetoothCarLyrics = ref<boolean>(DEFAULTS.bluetoothCarLyrics ?? false);
+  const defaultPlaylistSort = ref<PlaylistSortMode>(DEFAULTS.defaultPlaylistSort ?? 'default');
+  const keepScreenOnMode = ref<KeepScreenOnMode>(DEFAULTS.keepScreenOnMode);
+  const desktopLyricsEnabled = ref<boolean>(DEFAULTS.desktopLyricsEnabled);
+  const desktopLyricsDualLine = ref<boolean>(DEFAULTS.desktopLyricsDualLine);
+  const desktopLyricsFontSize = ref<LyricFontSize>(DEFAULTS.desktopLyricsFontSize);
+  const desktopLyricsColor = ref<DesktopLyricsColorPreset>(DEFAULTS.desktopLyricsColor);
+  const desktopLyricsStyle = ref<DesktopLyricsStyle>(DEFAULTS.desktopLyricsStyle);
+  const desktopLyricsShowInApp = ref<boolean>(DEFAULTS.desktopLyricsShowInApp);
+  const landscapeDefaultMode = ref<LandscapeStageMode>(DEFAULTS.landscapeDefaultMode);
+  const desktopAmbientTint = ref<boolean>(DEFAULTS.desktopAmbientTint ?? true);
+  const desktopCloseToTray = ref<boolean>(DEFAULTS.desktopCloseToTray ?? true);
+  const desktopUiScale = ref<number>(DEFAULTS.desktopUiScale ?? 100);
+  const desktopDoubleClickMode = ref<DesktopDoubleClickMode>(DEFAULTS.desktopDoubleClickMode ?? 'play-all');
+  const desktopShowTitlebarFullscreen = ref<boolean>(DEFAULTS.desktopShowTitlebarFullscreen ?? false);
+  const desktopShowSearchHotwords = ref<boolean>(DEFAULTS.desktopShowSearchHotwords ?? true);
+  const desktopFontFamily = ref<DesktopFontPreset>(DEFAULTS.desktopFontFamily ?? 'system');
+  const desktopGlobalShortcuts = ref<boolean>(DEFAULTS.desktopGlobalShortcuts ?? true);
+  const desktopSpectrumEnabled = ref<boolean>(DEFAULTS.desktopSpectrumEnabled ?? true);
+  const desktopImmersiveMotion = ref<boolean>(DEFAULTS.desktopImmersiveMotion ?? true);
+  const desktopImmersiveKeepScreenOn = ref<boolean>(DEFAULTS.desktopImmersiveKeepScreenOn ?? true);
+  const desktopCustomShortcuts = ref<Record<string, string>>({});
+  const desktopHiddenSidebarItems = ref<string[]>([]);
+  const desktopPinnedPluginIds = ref<string[]>([]);
+  const desktopUnpinnedPluginIds = ref<string[]>([]);
+  const defaultConnectAllowControlled = true;
+  const connectAllowControlled = ref<boolean>(defaultConnectAllowControlled);
+  const connectPhoneHostMigratedV285 = ref<boolean>(true);
+  const connectExclusivePlayback = ref<boolean>(true);
+  const connectContinuePromptEnabled = ref<boolean>(true);
+  const enableSplashAnimation = ref<boolean>(DEFAULTS.enableSplashAnimation ?? false);
+  const mobileHiddenTabs = ref<string[]>([]);
+  const uiFormFactorMode = ref<UiFormFactorOverride>(DEFAULTS.uiFormFactorMode ?? 'auto');
+  const carAutoResumeOnLaunch = ref<boolean>(DEFAULTS.carAutoResumeOnLaunch ?? true);
+  const carUiScale = ref<CarUiScaleMode>(DEFAULTS.carUiScale ?? 'auto');
+  const enableOpticalGlassRefraction = ref<boolean>(isApplePlatform());
+  const ignoreBriefAudioFocusLoss = ref<boolean>(DEFAULTS.ignoreBriefAudioFocusLoss ?? false);
+  const macosMenuBarLyrics = ref<boolean>(DEFAULTS.macosMenuBarLyrics ?? true);
+  const audioSourcePriority = ref<string[]>(['kugou']);
+
+  function getEffectiveAudioSourceOrder(activePluginIds: string[]): string[] {
+    const activeSet = new Set(activePluginIds.map((x) => String(x || '').trim()).filter(Boolean));
+    const ordered: string[] = [];
+    for (const id of sanitizeAudioSourcePriority(audioSourcePriority.value)) {
+      if (id === 'kugou' || activeSet.has(id)) {
+        if (!ordered.includes(id)) ordered.push(id);
+      }
+    }
+    if (!ordered.includes('kugou')) ordered.unshift('kugou');
+    for (const pid of activeSet) {
+      if (!ordered.includes(pid)) ordered.push(pid);
+    }
+    return ordered;
+  }
+
+  function moveAudioSourcePriority(id: string, delta: -1 | 1, activePluginIds: string[]) {
+    const list = getEffectiveAudioSourceOrder(activePluginIds);
+    const idx = list.indexOf(id);
+    if (idx < 0) return;
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= list.length) return;
+    const copy = list.slice();
+    const [moved] = copy.splice(idx, 1);
+    copy.splice(nextIdx, 0, moved);
+    audioSourcePriority.value = sanitizeAudioSourcePriority(copy);
+  }
+
+  function promoteAudioSourceToTop(id: string, activePluginIds: string[]) {
+    const list = getEffectiveAudioSourceOrder(activePluginIds);
+    if (!list.includes(id)) return;
+    audioSourcePriority.value = sanitizeAudioSourcePriority([id, ...list.filter((x) => x !== id)]);
+  }
+
+  function resetAudioSourcePriority() {
+    audioSourcePriority.value = ['kugou'];
+  }
+
+  function applyDesktopVisualPrefs() {
+    if (typeof document === 'undefined' || !isDesktopUiMode()) return;
+    const root = document.documentElement;
+    const scalePct = sanitizeDesktopUiScale(desktopUiScale.value);
+    root.style.setProperty('--dt-ui-scale', String(scalePct / 100));
+    (root.style as unknown as Record<string, string>).zoom = scalePct === 100 ? '' : `${scalePct}%`;
+    const fontStack = DESKTOP_FONT_STACKS[sanitizeDesktopFontFamily(desktopFontFamily.value)];
+    root.style.setProperty('--dt-font-sans', fontStack);
+  }
+  const hapticsEnabled = ref<boolean>(DEFAULTS.hapticsEnabled);
+  const audioCacheMaxMb = ref<AudioCacheLimitMb>(DEFAULTS.audioCacheMaxMb);
+
+  const systemPrefersDark = ref<boolean>(
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches,
+  );
+
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener?.('change', (ev) => {
+      systemPrefersDark.value = ev.matches;
+    });
+  }
+
+  const isDark = computed(() => {
+    if (appearance.value === 'dark') return true;
+    if (appearance.value === 'light') return false;
+    return systemPrefersDark.value;
+  });
+
+  function applyThemeClass(forceDarkStatusBar = false) {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('dark', isDark.value);
+    document.documentElement.style.colorScheme = isDark.value ? 'dark' : 'light';
+    document.documentElement.style.backgroundColor = isDark.value ? '#000000' : '#ffffff';
+    try {
+      localStorage.setItem('melune.theme.fast', appearance.value);
+    } catch {
+      // ignore storage quota errors
+    }
+    void echoSystem.setStatusBarStyle(!isDark.value && !forceDarkStatusBar);
+  }
+
+  watch(isDark, () => applyThemeClass(), { immediate: true });
+  watch(
+    [isDark, liquidGlassPreset],
+    () => {
+      const cleanPreset = sanitizeLiquidGlassPreset(liquidGlassPreset.value);
+      if (cleanPreset !== liquidGlassPreset.value) {
+        liquidGlassPreset.value = cleanPreset;
+      }
+      liquidGlassIntensity.value = presetToLegacyIntensity(cleanPreset);
+      applyLiquidGlassToDocument(cleanPreset, isDark.value);
+    },
+    { immediate: true },
+  );
+  watch(
+    locale,
+    (loc) => {
+      applyLocaleToDocument(resolveEffectiveLocale(loc));
+    },
+    { immediate: true },
+  );
+  function pushTransitionConfigToNative() {
+    if (typeof echoPlayer.setTransitionConfig === 'function') {
+      void echoPlayer.setTransitionConfig({
+        mode: transitionMode.value,
+        durationMs: transitionDurationMs.value,
+        beatSync: transitionBeatSync.value,
+        fadeInEnabled: playbackFadeInEnabled.value,
+        fadeInMs: sanitizeFadeInMs(playbackFadeInMs.value),
+      });
+    } else {
+      void echoPlayer.setTransitionFadeMs?.(transitionDurationMs.value);
+    }
+  }
+
+  function pushLoudnessConfigToNative() {
+    if (typeof echoPlayer.setLoudnessConfig === 'function') {
+      void echoPlayer.setLoudnessConfig({
+        enabled: volumeLeveling.value,
+        targetLufs: sanitizeTargetLufs(volumeTargetLufs.value),
+      });
+    } else {
+      void echoPlayer.setVolumeLeveling?.(volumeLeveling.value);
+    }
+  }
+
+  function syncEqToNative() {
+    if (eqPreset.value === 'custom') {
+      void echoPlayer.setEqBands?.(eqBands.value);
+    } else {
+      void echoPlayer.setEqPreset(eqPreset.value);
+    }
+  }
+
+  function applyEqPreset(preset: Exclude<EqPresetId, 'custom'>) {
+    const clean = sanitizeEqPreset(preset) as Exclude<EqPresetId, 'custom'>;
+    eqPreset.value = clean;
+    eqBands.value = [...(EQ_PRESET_BANDS[clean] || EQ_PRESET_BANDS.flat)];
+  }
+
+  function setEqBandGain(index: number, gainDb: number) {
+    if (index < 0 || index >= EQ_BAND_FREQUENCIES.length) return;
+    const clamped = Math.max(-12, Math.min(12, Math.round(Number(gainDb) * 10) / 10));
+    const next = [...eqBands.value];
+    next[index] = Number.isFinite(clamped) ? clamped : 0;
+    eqBands.value = next;
+    eqPreset.value = 'custom';
+    void echoPlayer.setEqBands?.(next);
+  }
+
+  function resetEq() {
+    applyEqPreset('flat');
+  }
+
+  function setSpatialEffectState(payload: {
+    id: string;
+    name: string;
+    source: 'artist' | 'headphone' | 'market' | 'local';
+    url?: string;
+  }) {
+    spatialEffectId.value = payload.id;
+    spatialEffectName.value = payload.name;
+    spatialEffectSource.value = payload.source;
+    spatialEffectUrl.value = payload.url || '';
+  }
+
+  function clearSpatialEffectState() {
+    spatialEffectId.value = '';
+    spatialEffectName.value = '';
+    spatialEffectSource.value = '';
+    spatialEffectUrl.value = '';
+    void echoPlayer.clearSpatialEffect?.();
+  }
+
+  watch(eqPreset, (preset) => {
+    if (preset === 'custom') {
+      void echoPlayer.setEqBands?.(eqBands.value);
+    } else {
+      eqBands.value = [...(EQ_PRESET_BANDS[preset] || EQ_PRESET_BANDS.flat)];
+      void echoPlayer.setEqPreset(preset);
+    }
+  });
+  watch(spatialEffectWetMix, (wetMix) => {
+    if (!hydrated || !spatialEffectId.value) return;
+    void echoPlayer.setSpatialEffectWetMix?.(sanitizeWetMix(wetMix));
+  });
+  watch(transitionFadeMs, (ms) => {
+    if (ms === 0 && transitionMode.value !== 'off') {
+      transitionMode.value = 'off';
+    } else if (ms > 0) {
+      transitionDurationMs.value = ms;
+    }
+    void echoPlayer.setTransitionFadeMs(ms);
+  });
+  watch([transitionMode, transitionDurationMs, transitionBeatSync, playbackFadeInEnabled, playbackFadeInMs], () => {
+    pushTransitionConfigToNative();
+  });
+  watch([volumeLeveling, volumeTargetLufs], () => {
+    pushLoudnessConfigToNative();
+  });
+  watch(outputGainDb, (gainDb) => {
+    void echoPlayer.setOutputGainDb?.(sanitizeOutputGainDb(gainDb));
+  });
+  watch(showLockScreenLyrics, (enabled) => {
+    void echoPlayer.setNativeLiveLyricSyncEnabled?.(enabled);
+    if (!enabled && !bluetoothCarLyrics.value) void echoPlayer.setLiveLyric('');
+  });
+  watch(bluetoothCarLyrics, (enabled) => {
+    void echoPlayer.setBluetoothCarLyrics?.(enabled);
+    if (!enabled && !showLockScreenLyrics.value) void echoPlayer.setLiveLyric('');
+  });
+  watch(
+    hapticsEnabled,
+    (enabled) => {
+      void echoSystem.setHapticsEnabled?.(enabled);
+    },
+    { immediate: true },
+  );
+  watch(audioCacheMaxMb, (mb) => {
+    void echoPlayer.setAudioCacheMaxMb(sanitizeAudioCacheLimitMb(mb));
+  });
+
+  function getLyricOffset(trackKey: string): number {
+    if (!trackKey) return 0;
+    return Number(lyricOffsets.value[trackKey] || 0);
+  }
+
+  function adjustLyricOffset(trackKey: string, deltaMs: number): number {
+    if (!trackKey) return 0;
+    const prev = getLyricOffset(trackKey);
+    const next = Math.max(-10000, Math.min(10000, Math.round((prev + deltaMs) / 100) * 100));
+    const copy = { ...lyricOffsets.value };
+    if (next === 0) {
+      delete copy[trackKey];
+    } else {
+      copy[trackKey] = next;
+    }
+    const keys = Object.keys(copy);
+    if (keys.length > 200) {
+      for (const k of keys.slice(0, keys.length - 200)) {
+        delete copy[k];
+      }
+    }
+    lyricOffsets.value = copy;
+    return next;
+  }
+
+  function resetLyricOffset(trackKey: string): void {
+    if (!trackKey || lyricOffsets.value[trackKey] === undefined) return;
+    const copy = { ...lyricOffsets.value };
+    delete copy[trackKey];
+    lyricOffsets.value = copy;
+  }
+
+  let hydrated = false;
+  let liquidGlassCrystalMigratedV1 = false;
+
+  async function hydrate() {
+    const saved = await echoSystem.kvGetJson<Partial<PersistedSettings>>(STORAGE_KEY, {});
+    appearance.value = saved.appearance ?? DEFAULTS.appearance;
+    accentMode.value = sanitizeAccentThemeMode(saved.accentMode ?? DEFAULTS.accentMode);
+    let resolvedGlass = sanitizeLiquidGlassPreset(
+      saved.liquidGlassPreset !== undefined ? saved.liquidGlassPreset : saved.liquidGlassIntensity,
+    );
+    const alreadyMigrated = saved.liquidGlassCrystalMigratedV1 === true;
+    const shouldMigrateLegacyDefault =
+      !alreadyMigrated &&
+      (saved.liquidGlassPreset === undefined || saved.liquidGlassPreset === 'liquid') &&
+      (saved.liquidGlassIntensity === undefined || Number(saved.liquidGlassIntensity) === 65);
+    if (shouldMigrateLegacyDefault) {
+      resolvedGlass = 'crystal';
+    }
+    liquidGlassCrystalMigratedV1 = true;
+    liquidGlassPreset.value = resolvedGlass;
+    liquidGlassIntensity.value = presetToLegacyIntensity(liquidGlassPreset.value);
+    locale.value = saved.locale ?? DEFAULTS.locale;
+    lyricFontSize.value = saved.lyricFontSize ?? DEFAULTS.lyricFontSize;
+    lyricFontFamily.value = sanitizeLyricFontFamily(saved.lyricFontFamily);
+    lyricHighlightColor.value = sanitizeLyricHighlightColor(saved.lyricHighlightColor);
+    lyricLineSpacing.value = sanitizeLyricLineSpacing(saved.lyricLineSpacing);
+    lyricAlign.value = sanitizeLyricAlign(saved.lyricAlign);
+    lyricRenderMode.value = sanitizeLyricRenderMode(saved.lyricRenderMode);
+    quality.value = sanitizeQuality(saved.quality);
+    // Always cold-start in original vocal mix ('off') so a previous track's accompaniment session
+    // never traps subsequent launches in track 0 accompaniment.
+    songEffectId.value = 'off';
+    eqPreset.value = sanitizeEqPreset(saved.eqPreset);
+    eqBands.value = sanitizeEqBands(saved.eqBands, eqPreset.value);
+    spatialEffectId.value = typeof saved.spatialEffectId === 'string' ? saved.spatialEffectId.trim() : '';
+    spatialEffectName.value = typeof saved.spatialEffectName === 'string' ? saved.spatialEffectName.trim() : '';
+    spatialEffectSource.value = sanitizeSpatialSource(saved.spatialEffectSource);
+    spatialEffectUrl.value = typeof saved.spatialEffectUrl === 'string' ? saved.spatialEffectUrl.trim() : '';
+    spatialEffectWetMix.value = sanitizeWetMix(saved.spatialEffectWetMix);
+    transitionFadeMs.value = sanitizeFadeMs(saved.transitionFadeMs);
+    if (saved.transitionMode !== undefined) {
+      transitionMode.value = sanitizeTransitionMode(saved.transitionMode);
+      transitionDurationMs.value = sanitizeTransitionDurationMs(saved.transitionDurationMs);
+    } else if (saved.transitionFadeMs !== undefined) {
+      transitionMode.value = transitionFadeMs.value === 0 ? 'off' : 'rhythm';
+      transitionDurationMs.value = transitionFadeMs.value === 0 ? 0 : Math.max(2500, transitionFadeMs.value);
+    } else {
+      transitionMode.value = DEFAULTS.transitionMode;
+      transitionDurationMs.value = DEFAULTS.transitionDurationMs;
+    }
+    transitionBeatSync.value = saved.transitionBeatSync ?? DEFAULTS.transitionBeatSync;
+    playbackFadeInEnabled.value = saved.playbackFadeInEnabled ?? DEFAULTS.playbackFadeInEnabled;
+    playbackFadeInMs.value = sanitizeFadeInMs(saved.playbackFadeInMs);
+    volumeLeveling.value = saved.volumeLeveling ?? DEFAULTS.volumeLeveling;
+    volumeTargetLufs.value = sanitizeTargetLufs(saved.volumeTargetLufs);
+    outputGainDb.value = sanitizeOutputGainDb(saved.outputGainDb);
+    sleepComfortEnabled.value = saved.sleepComfortEnabled ?? DEFAULTS.sleepComfortEnabled;
+    lyricOffsets.value =
+      saved.lyricOffsets && typeof saved.lyricOffsets === 'object' ? { ...saved.lyricOffsets } : {};
+    showTranslation.value = saved.showTranslation ?? DEFAULTS.showTranslation;
+    showRomanization.value =
+      typeof saved.showRomanization === 'boolean' ? saved.showRomanization : (DEFAULTS.showRomanization ?? true);
+    showCoverLyricsPreview.value = saved.showCoverLyricsPreview ?? DEFAULTS.showCoverLyricsPreview;
+    coverLyricsFontSize.value =
+      saved.coverLyricsFontSize !== undefined
+        ? sanitizeLyricFontSize(saved.coverLyricsFontSize)
+        : (DEFAULTS.coverLyricsFontSize ?? 'large');
+    showLockScreenLyrics.value = saved.showLockScreenLyrics ?? DEFAULTS.showLockScreenLyrics;
+    bluetoothCarLyrics.value = typeof saved.bluetoothCarLyrics === 'boolean' ? saved.bluetoothCarLyrics : false;
+    defaultPlaylistSort.value = sanitizeDefaultPlaylistSort(saved.defaultPlaylistSort);
+    keepScreenOnMode.value = sanitizeKeepScreenOnMode(saved.keepScreenOnMode);
+    desktopLyricsEnabled.value = saved.desktopLyricsEnabled ?? DEFAULTS.desktopLyricsEnabled;
+    desktopLyricsDualLine.value = saved.desktopLyricsDualLine ?? DEFAULTS.desktopLyricsDualLine;
+    desktopLyricsFontSize.value = sanitizeLyricFontSize(saved.desktopLyricsFontSize);
+    desktopLyricsColor.value = sanitizeDesktopLyricsColor(saved.desktopLyricsColor);
+    desktopLyricsStyle.value = sanitizeDesktopLyricsStyle(saved.desktopLyricsStyle);
+    desktopLyricsShowInApp.value = saved.desktopLyricsShowInApp ?? DEFAULTS.desktopLyricsShowInApp;
+    landscapeDefaultMode.value = sanitizeLandscapeMode(saved.landscapeDefaultMode);
+    hapticsEnabled.value = typeof saved.hapticsEnabled === 'boolean' ? saved.hapticsEnabled : DEFAULTS.hapticsEnabled;
+    audioCacheMaxMb.value = sanitizeAudioCacheLimitMb(saved.audioCacheMaxMb);
+    desktopAmbientTint.value =
+      typeof saved.desktopAmbientTint === 'boolean' ? saved.desktopAmbientTint : (DEFAULTS.desktopAmbientTint ?? true);
+    desktopCloseToTray.value =
+      typeof saved.desktopCloseToTray === 'boolean' ? saved.desktopCloseToTray : (DEFAULTS.desktopCloseToTray ?? true);
+    desktopUiScale.value = sanitizeDesktopUiScale(saved.desktopUiScale ?? DEFAULTS.desktopUiScale);
+    desktopDoubleClickMode.value = sanitizeDesktopDoubleClickMode(saved.desktopDoubleClickMode);
+    desktopShowTitlebarFullscreen.value =
+      typeof saved.desktopShowTitlebarFullscreen === 'boolean' ? saved.desktopShowTitlebarFullscreen : false;
+    desktopShowSearchHotwords.value =
+      typeof saved.desktopShowSearchHotwords === 'boolean' ? saved.desktopShowSearchHotwords : true;
+    desktopFontFamily.value = sanitizeDesktopFontFamily(saved.desktopFontFamily);
+    desktopGlobalShortcuts.value =
+      typeof saved.desktopGlobalShortcuts === 'boolean' ? saved.desktopGlobalShortcuts : true;
+    desktopSpectrumEnabled.value =
+      typeof saved.desktopSpectrumEnabled === 'boolean' ? saved.desktopSpectrumEnabled : true;
+    desktopImmersiveMotion.value =
+      typeof saved.desktopImmersiveMotion === 'boolean' ? saved.desktopImmersiveMotion : true;
+    desktopImmersiveKeepScreenOn.value =
+      typeof saved.desktopImmersiveKeepScreenOn === 'boolean' ? saved.desktopImmersiveKeepScreenOn : true;
+    desktopCustomShortcuts.value =
+      saved.desktopCustomShortcuts && typeof saved.desktopCustomShortcuts === 'object'
+        ? Object.fromEntries(
+            Object.entries(saved.desktopCustomShortcuts).filter(
+              ([k, v]) => typeof k === 'string' && typeof v === 'string' && v.trim().length > 0,
+            ),
+          )
+        : {};
+    desktopHiddenSidebarItems.value = Array.isArray(saved.desktopHiddenSidebarItems)
+      ? Array.from(
+          new Set(
+            saved.desktopHiddenSidebarItems
+              .map((id) => String(id || '').trim())
+              .filter((id) => Boolean(id) && id !== 'home' && id !== 'library'),
+          ),
+        )
+      : [];
+    desktopPinnedPluginIds.value = Array.isArray(saved.desktopPinnedPluginIds)
+      ? Array.from(new Set(saved.desktopPinnedPluginIds.map((id) => String(id || '').trim()).filter(Boolean)))
+      : [];
+    desktopUnpinnedPluginIds.value = Array.isArray(saved.desktopUnpinnedPluginIds)
+      ? Array.from(new Set(saved.desktopUnpinnedPluginIds.map((id) => String(id || '').trim()).filter(Boolean)))
+      : [];
+    const alreadyMigratedPhoneHostV285 = saved.connectPhoneHostMigratedV285 === true;
+    connectPhoneHostMigratedV285.value = true;
+    connectAllowControlled.value =
+      !alreadyMigratedPhoneHostV285 && !isDesktopRuntime()
+        ? true
+        : typeof saved.connectAllowControlled === 'boolean'
+          ? saved.connectAllowControlled
+          : defaultConnectAllowControlled;
+    connectExclusivePlayback.value =
+      typeof saved.connectExclusivePlayback === 'boolean' ? saved.connectExclusivePlayback : true;
+    connectContinuePromptEnabled.value =
+      typeof saved.connectContinuePromptEnabled === 'boolean' ? saved.connectContinuePromptEnabled : true;
+    enableSplashAnimation.value =
+      typeof saved.enableSplashAnimation === 'boolean'
+        ? saved.enableSplashAnimation
+        : (DEFAULTS.enableSplashAnimation ?? false);
+    mobileHiddenTabs.value = [];
+    uiFormFactorMode.value = sanitizeUiFormFactorMode(saved.uiFormFactorMode);
+    carAutoResumeOnLaunch.value =
+      typeof saved.carAutoResumeOnLaunch === 'boolean' ? saved.carAutoResumeOnLaunch : true;
+    carUiScale.value = sanitizeCarUiScale(saved.carUiScale);
+    enableOpticalGlassRefraction.value =
+      typeof saved.enableOpticalGlassRefraction === 'boolean'
+        ? saved.enableOpticalGlassRefraction
+        : isApplePlatform();
+    ignoreBriefAudioFocusLoss.value =
+      typeof saved.ignoreBriefAudioFocusLoss === 'boolean' ? saved.ignoreBriefAudioFocusLoss : false;
+    macosMenuBarLyrics.value =
+      typeof saved.macosMenuBarLyrics === 'boolean' ? saved.macosMenuBarLyrics : true;
+    audioSourcePriority.value = sanitizeAudioSourcePriority(saved.audioSourcePriority);
+    if (isDesktopRuntime()) {
+      void tauriSystemBridge.setCloseToTray(desktopCloseToTray.value).catch(() => {});
+    }
+    hydrated = true;
+    if (shouldMigrateLegacyDefault || !alreadyMigrated || !alreadyMigratedPhoneHostV285) {
+      void persist();
+    }
+    applyThemeClass();
+    applyLiquidGlassToDocument(liquidGlassPreset.value, isDark.value);
+    applyDesktopVisualPrefs();
+    applyLocaleToDocument(resolveEffectiveLocale(locale.value));
+    void echoSystem.setHapticsEnabled?.(hapticsEnabled.value);
+    syncEqToNative();
+    if (spatialEffectId.value && spatialEffectSource.value) {
+      void echoPlayer.applySpatialEffect?.({
+        id: spatialEffectId.value,
+        name: spatialEffectName.value || spatialEffectId.value,
+        source: spatialEffectSource.value,
+        url: spatialEffectUrl.value || undefined,
+        wetMix: spatialEffectWetMix.value,
+      });
+    }
+    pushTransitionConfigToNative();
+    pushLoudnessConfigToNative();
+    void echoPlayer.setOutputGainDb?.(sanitizeOutputGainDb(outputGainDb.value));
+    void echoPlayer.setIgnoreBriefAudioFocusLoss?.(ignoreBriefAudioFocusLoss.value);
+    void echoPlayer.setNativeLiveLyricSyncEnabled?.(showLockScreenLyrics.value);
+    void echoPlayer.setBluetoothCarLyrics?.(bluetoothCarLyrics.value);
+    void echoPlayer.setAudioCacheMaxMb(audioCacheMaxMb.value);
+    void echoSystem.setDesktopLyricsConfig?.({
+      enabled: desktopLyricsEnabled.value,
+      dualLine: desktopLyricsDualLine.value,
+      fontSize: desktopLyricsFontSize.value,
+      colorPreset: desktopLyricsColor.value,
+      style: desktopLyricsStyle.value,
+      showInForeground: desktopLyricsShowInApp.value,
+    });
+  }
+
+  async function persist() {
+    if (!hydrated) return;
+    await echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
+  }
+
+  watch(
+    [
+      appearance,
+      accentMode,
+      liquidGlassPreset,
+      liquidGlassIntensity,
+      locale,
+      lyricFontSize,
+      lyricFontFamily,
+      lyricHighlightColor,
+      lyricLineSpacing,
+      lyricAlign,
+      lyricRenderMode,
+      quality,
+      songEffectId,
+      eqPreset,
+      eqBands,
+      spatialEffectId,
+      spatialEffectName,
+      spatialEffectSource,
+      spatialEffectUrl,
+      spatialEffectWetMix,
+      transitionFadeMs,
+      transitionMode,
+      transitionDurationMs,
+      transitionBeatSync,
+      playbackFadeInEnabled,
+      playbackFadeInMs,
+      volumeLeveling,
+      volumeTargetLufs,
+      outputGainDb,
+      sleepComfortEnabled,
+      lyricOffsets,
+      showTranslation,
+      showRomanization,
+      showCoverLyricsPreview,
+      coverLyricsFontSize,
+      showLockScreenLyrics,
+      bluetoothCarLyrics,
+      defaultPlaylistSort,
+      keepScreenOnMode,
+      desktopLyricsEnabled,
+      desktopLyricsDualLine,
+      desktopLyricsFontSize,
+      desktopLyricsColor,
+      desktopLyricsStyle,
+      desktopLyricsShowInApp,
+      landscapeDefaultMode,
+      hapticsEnabled,
+      audioCacheMaxMb,
+      desktopUiScale,
+      desktopDoubleClickMode,
+      desktopShowTitlebarFullscreen,
+      desktopShowSearchHotwords,
+      desktopFontFamily,
+      desktopGlobalShortcuts,
+      desktopSpectrumEnabled,
+      desktopImmersiveMotion,
+      desktopImmersiveKeepScreenOn,
+      macosMenuBarLyrics,
+      desktopCustomShortcuts,
+      desktopHiddenSidebarItems,
+      desktopPinnedPluginIds,
+      desktopUnpinnedPluginIds,
+      connectAllowControlled,
+      connectExclusivePlayback,
+      connectContinuePromptEnabled,
+      enableSplashAnimation,
+      mobileHiddenTabs,
+      uiFormFactorMode,
+      carAutoResumeOnLaunch,
+      carUiScale,
+      enableOpticalGlassRefraction,
+      ignoreBriefAudioFocusLoss,
+      audioSourcePriority,
+    ],
+    () => {
+      applyDesktopVisualPrefs();
+      void persist();
+    },
+    { deep: true },
+  );
+
+    watch(ignoreBriefAudioFocusLoss, (enabled) => {
+      if (!hydrated) return;
+      void echoPlayer.setIgnoreBriefAudioFocusLoss?.(enabled);
+    });
+
+    watch(
+      [
+        desktopLyricsEnabled,
+      desktopLyricsDualLine,
+      desktopLyricsFontSize,
+      desktopLyricsColor,
+      desktopLyricsStyle,
+      desktopLyricsShowInApp,
+    ],
+    () => {
+      if (!hydrated) return;
+      void echoSystem.setDesktopLyricsConfig?.({
+        enabled: desktopLyricsEnabled.value,
+        dualLine: desktopLyricsDualLine.value,
+        fontSize: desktopLyricsFontSize.value,
+        colorPreset: desktopLyricsColor.value,
+        style: desktopLyricsStyle.value,
+        showInForeground: desktopLyricsShowInApp.value,
+      });
+    },
+  );
+
+  function exportSnapshot(): PersistedSettings {
+    function isMobileTabVisible(_tabId: string): boolean {
+    // Keep all 3 Apple Music core tabs permanently accessible (Home / Library / Search)
+    return true;
+  }
+
+  function toggleMobileTab(_tabId: string) {
+    mobileHiddenTabs.value = [];
+  }
+
+  function resetMobileTabs() {
+    mobileHiddenTabs.value = [];
+  }
+
+  return {
+      appearance: appearance.value,
+      accentMode: accentMode.value,
+      liquidGlassPreset: sanitizeLiquidGlassPreset(liquidGlassPreset.value),
+      liquidGlassIntensity: presetToLegacyIntensity(sanitizeLiquidGlassPreset(liquidGlassPreset.value)),
+      liquidGlassCrystalMigratedV1,
+      locale: locale.value,
+      lyricFontSize: lyricFontSize.value,
+      lyricFontFamily: sanitizeLyricFontFamily(lyricFontFamily.value),
+      lyricHighlightColor: sanitizeLyricHighlightColor(lyricHighlightColor.value),
+      lyricLineSpacing: sanitizeLyricLineSpacing(lyricLineSpacing.value),
+      lyricAlign: sanitizeLyricAlign(lyricAlign.value),
+      lyricRenderMode: lyricRenderMode.value,
+      quality: quality.value,
+      songEffectId: sanitizeSongEffectId(songEffectId.value),
+      eqPreset: eqPreset.value,
+      eqBands: [...eqBands.value],
+      spatialEffectId: spatialEffectId.value,
+      spatialEffectName: spatialEffectName.value,
+      spatialEffectSource: spatialEffectSource.value,
+      spatialEffectUrl: spatialEffectUrl.value,
+      spatialEffectWetMix: sanitizeWetMix(spatialEffectWetMix.value),
+      transitionFadeMs: transitionFadeMs.value,
+      transitionMode: transitionMode.value,
+      transitionDurationMs: sanitizeTransitionDurationMs(transitionDurationMs.value),
+      transitionBeatSync: transitionBeatSync.value,
+      playbackFadeInEnabled: playbackFadeInEnabled.value,
+      playbackFadeInMs: sanitizeFadeInMs(playbackFadeInMs.value),
+      volumeLeveling: volumeLeveling.value,
+      volumeTargetLufs: sanitizeTargetLufs(volumeTargetLufs.value),
+      outputGainDb: sanitizeOutputGainDb(outputGainDb.value),
+      sleepComfortEnabled: sleepComfortEnabled.value,
+      lyricOffsets: { ...lyricOffsets.value },
+      showTranslation: showTranslation.value,
+      showRomanization: showRomanization.value,
+      showCoverLyricsPreview: showCoverLyricsPreview.value,
+      coverLyricsFontSize: coverLyricsFontSize.value,
+      showLockScreenLyrics: showLockScreenLyrics.value,
+      bluetoothCarLyrics: bluetoothCarLyrics.value,
+      defaultPlaylistSort: sanitizeDefaultPlaylistSort(defaultPlaylistSort.value),
+      keepScreenOnMode: sanitizeKeepScreenOnMode(keepScreenOnMode.value),
+      desktopLyricsEnabled: desktopLyricsEnabled.value,
+      desktopLyricsDualLine: desktopLyricsDualLine.value,
+      desktopLyricsFontSize: desktopLyricsFontSize.value,
+      desktopLyricsColor: desktopLyricsColor.value,
+      desktopLyricsStyle: desktopLyricsStyle.value,
+      desktopLyricsShowInApp: desktopLyricsShowInApp.value,
+      landscapeDefaultMode: landscapeDefaultMode.value,
+      hapticsEnabled: hapticsEnabled.value,
+      audioCacheMaxMb: sanitizeAudioCacheLimitMb(audioCacheMaxMb.value),
+      desktopAmbientTint: desktopAmbientTint.value,
+      desktopCloseToTray: desktopCloseToTray.value,
+      desktopUiScale: sanitizeDesktopUiScale(desktopUiScale.value),
+      desktopDoubleClickMode: sanitizeDesktopDoubleClickMode(desktopDoubleClickMode.value),
+      desktopShowTitlebarFullscreen: desktopShowTitlebarFullscreen.value,
+      desktopShowSearchHotwords: desktopShowSearchHotwords.value,
+      desktopFontFamily: sanitizeDesktopFontFamily(desktopFontFamily.value),
+      desktopGlobalShortcuts: desktopGlobalShortcuts.value,
+      desktopSpectrumEnabled: desktopSpectrumEnabled.value,
+      desktopImmersiveMotion: desktopImmersiveMotion.value,
+      desktopImmersiveKeepScreenOn: desktopImmersiveKeepScreenOn.value,
+      desktopCustomShortcuts: { ...desktopCustomShortcuts.value },
+      desktopHiddenSidebarItems: [...desktopHiddenSidebarItems.value],
+      desktopPinnedPluginIds: [...desktopPinnedPluginIds.value],
+      desktopUnpinnedPluginIds: [...desktopUnpinnedPluginIds.value],
+      connectAllowControlled: connectAllowControlled.value,
+      connectPhoneHostMigratedV285: connectPhoneHostMigratedV285.value,
+      connectExclusivePlayback: connectExclusivePlayback.value,
+      connectContinuePromptEnabled: connectContinuePromptEnabled.value,
+      enableSplashAnimation: enableSplashAnimation.value,
+      mobileHiddenTabs: [],
+      uiFormFactorMode: sanitizeUiFormFactorMode(uiFormFactorMode.value),
+      carAutoResumeOnLaunch: carAutoResumeOnLaunch.value,
+      carUiScale: sanitizeCarUiScale(carUiScale.value),
+      enableOpticalGlassRefraction: enableOpticalGlassRefraction.value,
+      ignoreBriefAudioFocusLoss: ignoreBriefAudioFocusLoss.value,
+      macosMenuBarLyrics: macosMenuBarLyrics.value,
+      audioSourcePriority: sanitizeAudioSourcePriority(audioSourcePriority.value),
+    };
+  }
+
+  async function importSnapshot(saved: Partial<PersistedSettings>) {
+    if (saved.appearance) appearance.value = saved.appearance;
+    if (saved.accentMode) accentMode.value = sanitizeAccentThemeMode(saved.accentMode);
+    if (saved.liquidGlassPreset !== undefined) {
+      liquidGlassPreset.value = sanitizeLiquidGlassPreset(saved.liquidGlassPreset);
+      liquidGlassIntensity.value = presetToLegacyIntensity(liquidGlassPreset.value);
+    } else if (saved.liquidGlassIntensity !== undefined) {
+      liquidGlassPreset.value = sanitizeLiquidGlassPreset(saved.liquidGlassIntensity);
+      liquidGlassIntensity.value = presetToLegacyIntensity(liquidGlassPreset.value);
+    }
+    if (saved.locale) locale.value = saved.locale;
+    if (saved.lyricFontSize) lyricFontSize.value = saved.lyricFontSize;
+    if (saved.lyricFontFamily !== undefined) lyricFontFamily.value = sanitizeLyricFontFamily(saved.lyricFontFamily);
+    if (saved.lyricHighlightColor !== undefined) {
+      lyricHighlightColor.value = sanitizeLyricHighlightColor(saved.lyricHighlightColor);
+    }
+    if (saved.lyricLineSpacing !== undefined) {
+      lyricLineSpacing.value = sanitizeLyricLineSpacing(saved.lyricLineSpacing);
+    }
+    if (saved.lyricAlign !== undefined) lyricAlign.value = sanitizeLyricAlign(saved.lyricAlign);
+    if (saved.lyricRenderMode) lyricRenderMode.value = sanitizeLyricRenderMode(saved.lyricRenderMode);
+    if (saved.quality) quality.value = sanitizeQuality(saved.quality);
+    if (saved.songEffectId !== undefined) songEffectId.value = sanitizeSongEffectId(saved.songEffectId);
+    if (saved.eqPreset) eqPreset.value = sanitizeEqPreset(saved.eqPreset);
+    if (saved.eqBands !== undefined || saved.eqPreset) {
+      eqBands.value = sanitizeEqBands(saved.eqBands, eqPreset.value);
+    }
+    if (typeof saved.spatialEffectId === 'string') spatialEffectId.value = saved.spatialEffectId.trim();
+    if (typeof saved.spatialEffectName === 'string') spatialEffectName.value = saved.spatialEffectName.trim();
+    if (saved.spatialEffectSource !== undefined) {
+      spatialEffectSource.value = sanitizeSpatialSource(saved.spatialEffectSource);
+    }
+    if (typeof saved.spatialEffectUrl === 'string') spatialEffectUrl.value = saved.spatialEffectUrl.trim();
+    if (saved.spatialEffectWetMix !== undefined) spatialEffectWetMix.value = sanitizeWetMix(saved.spatialEffectWetMix);
+    if (saved.transitionFadeMs !== undefined) transitionFadeMs.value = sanitizeFadeMs(saved.transitionFadeMs);
+    if (saved.transitionMode !== undefined) {
+      transitionMode.value = sanitizeTransitionMode(saved.transitionMode);
+    } else if (saved.transitionFadeMs !== undefined) {
+      transitionMode.value = transitionFadeMs.value === 0 ? 'off' : 'rhythm';
+    }
+    if (saved.transitionDurationMs !== undefined) {
+      transitionDurationMs.value = sanitizeTransitionDurationMs(saved.transitionDurationMs);
+    }
+    if (typeof saved.transitionBeatSync === 'boolean') transitionBeatSync.value = saved.transitionBeatSync;
+    if (typeof saved.playbackFadeInEnabled === 'boolean') playbackFadeInEnabled.value = saved.playbackFadeInEnabled;
+    if (saved.playbackFadeInMs !== undefined) playbackFadeInMs.value = sanitizeFadeInMs(saved.playbackFadeInMs);
+    if (typeof saved.volumeLeveling === 'boolean') volumeLeveling.value = saved.volumeLeveling;
+    if (saved.volumeTargetLufs !== undefined) volumeTargetLufs.value = sanitizeTargetLufs(saved.volumeTargetLufs);
+    if (saved.outputGainDb !== undefined) outputGainDb.value = sanitizeOutputGainDb(saved.outputGainDb);
+    if (typeof saved.sleepComfortEnabled === 'boolean') sleepComfortEnabled.value = saved.sleepComfortEnabled;
+    if (saved.lyricOffsets && typeof saved.lyricOffsets === 'object') {
+      lyricOffsets.value = { ...saved.lyricOffsets };
+    }
+    if (typeof saved.showTranslation === 'boolean') showTranslation.value = saved.showTranslation;
+    if (typeof saved.showRomanization === 'boolean') showRomanization.value = saved.showRomanization;
+    if (typeof saved.showCoverLyricsPreview === 'boolean') showCoverLyricsPreview.value = saved.showCoverLyricsPreview;
+    if (saved.coverLyricsFontSize !== undefined) {
+      coverLyricsFontSize.value = sanitizeLyricFontSize(saved.coverLyricsFontSize);
+    }
+    if (typeof saved.showLockScreenLyrics === 'boolean') showLockScreenLyrics.value = saved.showLockScreenLyrics;
+    if (typeof saved.bluetoothCarLyrics === 'boolean') bluetoothCarLyrics.value = saved.bluetoothCarLyrics;
+    if (saved.defaultPlaylistSort !== undefined) {
+      defaultPlaylistSort.value = sanitizeDefaultPlaylistSort(saved.defaultPlaylistSort);
+    }
+    if (saved.keepScreenOnMode !== undefined) {
+      keepScreenOnMode.value = sanitizeKeepScreenOnMode(saved.keepScreenOnMode);
+    }
+    if (typeof saved.desktopLyricsEnabled === 'boolean') desktopLyricsEnabled.value = saved.desktopLyricsEnabled;
+    if (typeof saved.desktopLyricsDualLine === 'boolean') desktopLyricsDualLine.value = saved.desktopLyricsDualLine;
+    if (saved.desktopLyricsFontSize !== undefined) {
+      desktopLyricsFontSize.value = sanitizeLyricFontSize(saved.desktopLyricsFontSize);
+    }
+    if (saved.desktopLyricsColor !== undefined) {
+      desktopLyricsColor.value = sanitizeDesktopLyricsColor(saved.desktopLyricsColor);
+    }
+    if (saved.desktopLyricsStyle !== undefined) {
+      desktopLyricsStyle.value = sanitizeDesktopLyricsStyle(saved.desktopLyricsStyle);
+    }
+    if (typeof saved.desktopLyricsShowInApp === 'boolean') {
+      desktopLyricsShowInApp.value = saved.desktopLyricsShowInApp;
+    }
+    if (typeof saved.desktopAmbientTint === 'boolean') {
+      desktopAmbientTint.value = saved.desktopAmbientTint;
+    }
+    if (typeof saved.desktopCloseToTray === 'boolean') {
+      desktopCloseToTray.value = saved.desktopCloseToTray;
+      if (isDesktopRuntime()) {
+        void tauriSystemBridge.setCloseToTray(desktopCloseToTray.value).catch(() => {});
+      }
+    }
+    if (saved.desktopUiScale !== undefined) desktopUiScale.value = sanitizeDesktopUiScale(saved.desktopUiScale);
+    if (saved.desktopDoubleClickMode !== undefined) {
+      desktopDoubleClickMode.value = sanitizeDesktopDoubleClickMode(saved.desktopDoubleClickMode);
+    }
+    if (typeof saved.desktopShowTitlebarFullscreen === 'boolean') {
+      desktopShowTitlebarFullscreen.value = saved.desktopShowTitlebarFullscreen;
+    }
+    if (typeof saved.desktopShowSearchHotwords === 'boolean') {
+      desktopShowSearchHotwords.value = saved.desktopShowSearchHotwords;
+    }
+    if (saved.desktopFontFamily !== undefined) {
+      desktopFontFamily.value = sanitizeDesktopFontFamily(saved.desktopFontFamily);
+    }
+    if (typeof saved.desktopGlobalShortcuts === 'boolean') {
+      desktopGlobalShortcuts.value = saved.desktopGlobalShortcuts;
+    }
+    if (typeof saved.desktopSpectrumEnabled === 'boolean') {
+      desktopSpectrumEnabled.value = saved.desktopSpectrumEnabled;
+    }
+    if (typeof saved.desktopImmersiveMotion === 'boolean') {
+      desktopImmersiveMotion.value = saved.desktopImmersiveMotion;
+    }
+    if (typeof saved.desktopImmersiveKeepScreenOn === 'boolean') {
+      desktopImmersiveKeepScreenOn.value = saved.desktopImmersiveKeepScreenOn;
+    }
+    if (saved.desktopCustomShortcuts && typeof saved.desktopCustomShortcuts === 'object') {
+      desktopCustomShortcuts.value = Object.fromEntries(
+        Object.entries(saved.desktopCustomShortcuts).filter(
+          ([k, v]) => typeof k === 'string' && typeof v === 'string' && v.trim().length > 0,
+        ),
+      );
+    }
+    if (Array.isArray(saved.desktopHiddenSidebarItems)) {
+      desktopHiddenSidebarItems.value = Array.from(
+        new Set(
+          saved.desktopHiddenSidebarItems
+            .map((id) => String(id || '').trim())
+            .filter((id) => Boolean(id) && id !== 'home' && id !== 'library'),
+        ),
+      );
+    }
+    if (Array.isArray(saved.desktopPinnedPluginIds)) {
+      desktopPinnedPluginIds.value = Array.from(
+        new Set(saved.desktopPinnedPluginIds.map((id) => String(id || '').trim()).filter(Boolean)),
+      );
+    }
+    if (Array.isArray(saved.desktopUnpinnedPluginIds)) {
+      desktopUnpinnedPluginIds.value = Array.from(
+        new Set(saved.desktopUnpinnedPluginIds.map((id) => String(id || '').trim()).filter(Boolean)),
+      );
+    }
+    if (saved.landscapeDefaultMode !== undefined) {
+      landscapeDefaultMode.value = sanitizeLandscapeMode(saved.landscapeDefaultMode);
+    }
+    if (typeof saved.hapticsEnabled === 'boolean') hapticsEnabled.value = saved.hapticsEnabled;
+    if (saved.audioCacheMaxMb !== undefined) {
+      audioCacheMaxMb.value = sanitizeAudioCacheLimitMb(saved.audioCacheMaxMb);
+    }
+    if (typeof saved.connectAllowControlled === 'boolean') {
+      connectAllowControlled.value = saved.connectAllowControlled;
+    }
+    if (typeof saved.connectExclusivePlayback === 'boolean') {
+      connectExclusivePlayback.value = saved.connectExclusivePlayback;
+    }
+    if (typeof saved.connectContinuePromptEnabled === 'boolean') {
+      connectContinuePromptEnabled.value = saved.connectContinuePromptEnabled;
+    }
+    if (typeof saved.enableSplashAnimation === 'boolean') {
+      enableSplashAnimation.value = saved.enableSplashAnimation;
+    }
+    if (saved.uiFormFactorMode !== undefined) {
+      uiFormFactorMode.value = sanitizeUiFormFactorMode(saved.uiFormFactorMode);
+    }
+    if (typeof saved.carAutoResumeOnLaunch === 'boolean') {
+      carAutoResumeOnLaunch.value = saved.carAutoResumeOnLaunch;
+    }
+    if (saved.carUiScale !== undefined) {
+      carUiScale.value = sanitizeCarUiScale(saved.carUiScale);
+    }
+    if (typeof saved.enableOpticalGlassRefraction === 'boolean') {
+      enableOpticalGlassRefraction.value = saved.enableOpticalGlassRefraction;
+    }
+    if (typeof saved.ignoreBriefAudioFocusLoss === 'boolean') {
+      ignoreBriefAudioFocusLoss.value = saved.ignoreBriefAudioFocusLoss;
+    }
+    if (Array.isArray(saved.audioSourcePriority)) {
+      audioSourcePriority.value = sanitizeAudioSourcePriority(saved.audioSourcePriority);
+    }
+    mobileHiddenTabs.value = [];
+    applyThemeClass();
+    applyLiquidGlassToDocument(liquidGlassPreset.value, isDark.value);
+    applyLocaleToDocument(resolveEffectiveLocale(locale.value));
+    applyDesktopVisualPrefs();
+    void echoSystem.setHapticsEnabled?.(hapticsEnabled.value);
+    syncEqToNative();
+    if (spatialEffectId.value && spatialEffectSource.value) {
+      void echoPlayer.applySpatialEffect?.({
+        id: spatialEffectId.value,
+        name: spatialEffectName.value || spatialEffectId.value,
+        source: spatialEffectSource.value,
+        url: spatialEffectUrl.value || undefined,
+        wetMix: spatialEffectWetMix.value,
+      });
+    } else {
+      void echoPlayer.clearSpatialEffect?.();
+    }
+    pushTransitionConfigToNative();
+    pushLoudnessConfigToNative();
+    void echoPlayer.setOutputGainDb?.(sanitizeOutputGainDb(outputGainDb.value));
+    void echoPlayer.setIgnoreBriefAudioFocusLoss?.(ignoreBriefAudioFocusLoss.value);
+    void echoPlayer.setNativeLiveLyricSyncEnabled?.(showLockScreenLyrics.value);
+    void echoPlayer.setBluetoothCarLyrics?.(bluetoothCarLyrics.value);
+    void echoPlayer.setAudioCacheMaxMb(audioCacheMaxMb.value);
+    void echoSystem.setDesktopLyricsConfig?.({
+      enabled: desktopLyricsEnabled.value,
+      dualLine: desktopLyricsDualLine.value,
+      fontSize: desktopLyricsFontSize.value,
+      colorPreset: desktopLyricsColor.value,
+      style: desktopLyricsStyle.value,
+      showInForeground: desktopLyricsShowInApp.value,
+    });
+    await echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
+  }
+
+  function setDesktopAmbientTint(enabled: boolean) {
+    desktopAmbientTint.value = Boolean(enabled);
+    void echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
+  }
+
+  function setDesktopCloseToTray(enabled: boolean) {
+    desktopCloseToTray.value = Boolean(enabled);
+    if (isDesktopRuntime()) {
+      void tauriSystemBridge.setCloseToTray(desktopCloseToTray.value).catch(() => {});
+    }
+    void echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
+  }
+
+  function setDesktopUiScale(nextScale: number) {
+    desktopUiScale.value = sanitizeDesktopUiScale(nextScale);
+    applyDesktopVisualPrefs();
+    void echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
+  }
+
+  function stepDesktopUiScale(delta: number) {
+    setDesktopUiScale(desktopUiScale.value + delta);
+  }
+
+  function resetDesktopUiScale() {
+    setDesktopUiScale(100);
+  }
+
+  function setDesktopShortcut(actionId: string, combo: string) {
+    const cleanId = String(actionId || '').trim();
+    const cleanCombo = String(combo || '').trim();
+    if (!cleanId) return;
+    const next = { ...desktopCustomShortcuts.value };
+    if (!cleanCombo) {
+      delete next[cleanId];
+    } else {
+      next[cleanId] = cleanCombo;
+    }
+    desktopCustomShortcuts.value = next;
+    void echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
+  }
+
+  function resetDesktopShortcuts() {
+    desktopCustomShortcuts.value = {};
+    void echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
+  }
+
+  function isDesktopSidebarItemVisible(itemId: string): boolean {
+    const clean = String(itemId || '').trim();
+    if (!clean || clean === 'home' || clean === 'library') return true;
+    return !desktopHiddenSidebarItems.value.includes(clean);
+  }
+
+  function toggleDesktopSidebarItem(itemId: string) {
+    const clean = String(itemId || '').trim();
+    if (!clean || clean === 'home' || clean === 'library') return;
+    if (desktopHiddenSidebarItems.value.includes(clean)) {
+      desktopHiddenSidebarItems.value = desktopHiddenSidebarItems.value.filter((id) => id !== clean);
+    } else {
+      desktopHiddenSidebarItems.value = [...desktopHiddenSidebarItems.value, clean];
+    }
+    void echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
+  }
+
+  function setDesktopHiddenSidebarItems(ids: string[]) {
+    desktopHiddenSidebarItems.value = Array.from(
+      new Set(ids.map((id) => String(id || '').trim()).filter((id) => Boolean(id) && id !== 'home' && id !== 'library')),
+    );
+    void echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
+  }
+
+  function resetDesktopSidebarItems() {
+    desktopHiddenSidebarItems.value = [];
+    desktopPinnedPluginIds.value = [];
+    desktopUnpinnedPluginIds.value = [];
+    void echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
+  }
+
+  function isDesktopPluginPinnedToSidebar(manifest: { id: string; presentation?: string }): boolean {
+    const id = String(manifest?.id || '').trim();
+    if (!id) return false;
+    if (desktopUnpinnedPluginIds.value.includes(id)) return false;
+    if (desktopPinnedPluginIds.value.includes(id)) return true;
+    return manifest.presentation === 'page';
+  }
+
+  function toggleDesktopPluginSidebarPin(manifest: { id: string; presentation?: string }) {
+    const id = String(manifest?.id || '').trim();
+    if (!id) return;
+    const currentlyPinned = isDesktopPluginPinnedToSidebar(manifest);
+    if (currentlyPinned) {
+      desktopPinnedPluginIds.value = desktopPinnedPluginIds.value.filter((x) => x !== id);
+      if (!desktopUnpinnedPluginIds.value.includes(id)) {
+        desktopUnpinnedPluginIds.value = [...desktopUnpinnedPluginIds.value, id];
+      }
+    } else {
+      desktopUnpinnedPluginIds.value = desktopUnpinnedPluginIds.value.filter((x) => x !== id);
+      if (!desktopPinnedPluginIds.value.includes(id)) {
+        desktopPinnedPluginIds.value = [...desktopPinnedPluginIds.value, id];
+      }
+    }
+    void echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
+  }
+
+  function isMobileTabVisible(_tabId: string): boolean {
+    // Keep all 3 Apple Music core tabs permanently accessible (Home / Library / Search)
+    return true;
+  }
+
+  function toggleMobileTab(_tabId: string) {
+    mobileHiddenTabs.value = [];
+  }
+
+  function resetMobileTabs() {
+    mobileHiddenTabs.value = [];
+  }
+
+  return {
+    appearance,
+    accentMode,
+    liquidGlassPreset,
+    liquidGlassIntensity,
+    locale,
+    lyricFontSize,
+    lyricFontFamily,
+    lyricHighlightColor,
+    lyricLineSpacing,
+    lyricAlign,
+    lyricRenderMode,
+    quality,
+    songEffectId,
+    eqPreset,
+    eqBands,
+    spatialEffectId,
+    spatialEffectName,
+    spatialEffectSource,
+    spatialEffectUrl,
+    spatialEffectWetMix,
+    applyEqPreset,
+    setEqBandGain,
+    resetEq,
+    syncEqToNative,
+    setSpatialEffectState,
+    clearSpatialEffectState,
+    transitionFadeMs,
+    transitionMode,
+    transitionDurationMs,
+    transitionBeatSync,
+    playbackFadeInEnabled,
+    playbackFadeInMs,
+    volumeLeveling,
+    volumeTargetLufs,
+    outputGainDb,
+    sleepComfortEnabled,
+    pushTransitionConfigToNative,
+    pushLoudnessConfigToNative,
+    lyricOffsets,
+    showTranslation,
+    showRomanization,
+    showCoverLyricsPreview,
+    coverLyricsFontSize,
+    showLockScreenLyrics,
+    bluetoothCarLyrics,
+    defaultPlaylistSort,
+    keepScreenOnMode,
+    desktopLyricsEnabled,
+    desktopLyricsDualLine,
+    desktopLyricsFontSize,
+    desktopLyricsColor,
+    desktopLyricsStyle,
+    desktopLyricsShowInApp,
+    landscapeDefaultMode,
+    hapticsEnabled,
+    audioCacheMaxMb,
+    desktopAmbientTint,
+    desktopCloseToTray,
+    desktopUiScale,
+    desktopDoubleClickMode,
+    desktopShowTitlebarFullscreen,
+    desktopShowSearchHotwords,
+    desktopFontFamily,
+    desktopGlobalShortcuts,
+    desktopSpectrumEnabled,
+    desktopImmersiveMotion,
+    desktopImmersiveKeepScreenOn,
+    desktopCustomShortcuts,
+    desktopHiddenSidebarItems,
+    desktopPinnedPluginIds,
+    desktopUnpinnedPluginIds,
+    connectAllowControlled,
+    connectExclusivePlayback,
+    connectContinuePromptEnabled,
+    enableSplashAnimation,
+    mobileHiddenTabs,
+    uiFormFactorMode,
+    carAutoResumeOnLaunch,
+    carUiScale,
+    enableOpticalGlassRefraction,
+    ignoreBriefAudioFocusLoss,
+    macosMenuBarLyrics,
+    audioSourcePriority,
+    getEffectiveAudioSourceOrder,
+    moveAudioSourcePriority,
+    promoteAudioSourceToTop,
+    resetAudioSourcePriority,
+    isMobileTabVisible,
+    toggleMobileTab,
+    resetMobileTabs,
+    setDesktopAmbientTint,
+    setDesktopCloseToTray,
+    setDesktopUiScale,
+    stepDesktopUiScale,
+    resetDesktopUiScale,
+    setDesktopShortcut,
+    resetDesktopShortcuts,
+    isDesktopSidebarItemVisible,
+    toggleDesktopSidebarItem,
+    setDesktopHiddenSidebarItems,
+    resetDesktopSidebarItems,
+    isDesktopPluginPinnedToSidebar,
+    toggleDesktopPluginSidebarPin,
+    applyDesktopVisualPrefs,
+    isDark,
+    applyThemeClass,
+    getLyricOffset,
+    adjustLyricOffset,
+    resetLyricOffset,
+    hydrate,
+    exportSnapshot,
+    importSnapshot,
+  };
+});

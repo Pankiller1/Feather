@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-29 -42 1334 1334">
+  <title>Feather</title>
+  <defs>
+    <linearGradient id="graphite" x2="0" y2="1">
+      <stop stop-color="#1B1C1E"/>
+      <stop offset="1" stop-color="#0B0B0D"/>
+    </linearGradient>
+    <linearGradient id="volt" x1="0.85" y1="0" x2="0.15" y2="1">
+      <stop stop-color="#F5FF05"/>
+      <stop offset="0.55" stop-color="#DDFF00"/>
+      <stop offset="1" stop-color="#C7FC00"/>
+    </linearGradient>
+  </defs>
+  <rect x="-29" y="-42" width="1334" height="1334" fill="url(#graphite)"/>
+  <path id="feather" fill="url(#volt)" fill-rule="evenodd" d="
+    M1166 204
+    C984 265 791 239 608 361
+    C485 443 419 565 437 719
+    C491 452 687 309 1052 277
+    C964 371 879 392 751 428
+    C905 422 976 414 1035 344 Z
+    M887 341
+    C619 438 511 597 422 836
+    C386 933 283 1011 231 1011
+    C154 1011 241 895 375 864
+    C220 844 65 1054 233 1054
+    C332 1054 418 968 480 801
+    C516 710 666 797 819 616
+    C731 636 660 622 576 669
+    Q652 656 718 661
+    C635 708 549 675 485 743
+    C506 694 530 654 559 610
+    C699 574 855 638 1020 432
+    C883 483 759 458 639 540
+    C716 505 840 521 906 495
+    C781 583 679 522 574 588
+    C665 465 761 397 887 341 Z"/>
+</svg>
