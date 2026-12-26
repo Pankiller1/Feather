@@ -122,11 +122,11 @@ onUnmounted(() => {
       <button
         type="button"
         class="w-7.5 h-7.5 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
-        :title="desktop.sidebarCollapsed ? t('desktop.sidebar.expand') : t('desktop.sidebar.collapse')"
+        :title="desktop.sidebarCompact ? t('desktop.sidebar.expand') : t('desktop.sidebar.collapse')"
         @click="desktop.toggleSidebar()"
       >
         <Icon
-          :icon="desktop.sidebarCollapsed ? iconLayoutSidebarLeftExpand : iconLayoutSidebarLeftCollapse"
+          :icon="desktop.sidebarCompact ? iconLayoutSidebarLeftExpand : iconLayoutSidebarLeftCollapse"
           class="w-[19px] h-[19px]"
         />
       </button>
@@ -151,8 +151,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- The search panel sits above the scrolling sidebar so results can extend into the library. -->
-    <div :class="desktop.isMac ? 'dt-rail-search' : 'flex-1 min-w-0 flex items-center justify-center h-full'" data-tauri-drag-region>
+    <div v-if="!desktop.isMac" class="flex-1 min-w-0 flex items-center justify-center h-full" data-tauri-drag-region>
       <DesktopSearchPopover />
     </div>
 

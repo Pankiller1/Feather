@@ -91,6 +91,33 @@ describe('MELUNE Desktop Shell (Apple Music Tahoe x EchoMusic) & Rust IPC Contra
     }
   });
 
+  it.each([
+    ['macos', true, false],
+    ['macos', false, false],
+    ['windows', true, true],
+  ] as const)('preserves the %s sidebar preference (collapsed=%s) during inline search', (platform, collapsed, compactDuringSearch) => {
+    const desktop = useDesktopStore(createPinia());
+    desktop.windowState.platform = platform;
+    desktop.sidebarCollapsed = collapsed;
+    desktop.searchOpen = true;
+    expect(desktop.sidebarCompact).toBe(compactDuringSearch);
+    expect(desktop.sidebarCollapsed).toBe(collapsed);
+    desktop.searchOpen = false;
+    expect(desktop.sidebarCompact).toBe(collapsed);
+  });
+
+  it('collapses the temporarily expanded macOS search sidebar in one click', () => {
+    const desktop = useDesktopStore(createPinia());
+    desktop.windowState.platform = 'macos';
+    desktop.sidebarCollapsed = true;
+    desktop.searchOpen = true;
+    desktop.toggleSidebar();
+    expect(desktop.searchOpen).toBe(false);
+    expect(desktop.sidebarCompact).toBe(true);
+    desktop.toggleSidebar();
+    expect(desktop.sidebarCompact).toBe(false);
+  });
+
   it('manages 3-in-1 Right Inspector, volume/mute, and immersive stage state cleanly', () => {
     setActivePinia(createPinia());
     const desktop = useDesktopStore();

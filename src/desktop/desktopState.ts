@@ -52,6 +52,7 @@ export const useDesktopStore = defineStore('desktop', () => {
   const diagnosticsModalOpen = ref(false);
   const activeDockPopover = ref<DesktopDockPopover>('none');
   const searchInputFocusedSeq = ref(0);
+  const searchOpen = ref(false);
   const locateCurrentSeq = ref(0);
   const pageFilterFocusSeq = ref(0);
   const trayHintVisible = ref(false);
@@ -67,6 +68,8 @@ export const useDesktopStore = defineStore('desktop', () => {
   });
 
   const isMac = computed(() => windowState.value.platform === 'macos' || isMacDesktopRuntime());
+  // Search can borrow the full rail without changing the user's collapsed preference.
+  const sidebarCompact = computed(() => sidebarCollapsed.value && !(isMac.value && searchOpen.value));
   // On macOS the library opens at full width. Lyrics and queue are available from the toolbar.
   const inspectorOpen = ref(!isMac.value && typeof window !== 'undefined' && window.innerWidth >= 1220);
 
@@ -93,7 +96,8 @@ export const useDesktopStore = defineStore('desktop', () => {
   const dragHoverPlaylistId = ref('');
 
   function toggleSidebar() {
-    sidebarCollapsed.value = !sidebarCollapsed.value;
+    sidebarCollapsed.value = !sidebarCompact.value;
+    searchOpen.value = false;
   }
 
   function toggleInspector(tab: DesktopInspectorTab) {
@@ -366,6 +370,7 @@ export const useDesktopStore = defineStore('desktop', () => {
   return {
     isMac,
     sidebarCollapsed,
+    sidebarCompact,
     inspectorOpen,
     inspectorTab,
     immersiveOpen,
@@ -378,6 +383,7 @@ export const useDesktopStore = defineStore('desktop', () => {
     diagnosticsModalOpen,
     activeDockPopover,
     searchInputFocusedSeq,
+    searchOpen,
     locateCurrentSeq,
     pageFilterFocusSeq,
     trayHintVisible,

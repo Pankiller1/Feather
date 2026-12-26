@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import { navGroups } from './sidebarLayout';
+import DesktopSearchPopover from './DesktopSearchPopover.vue';
 import { useDesktopText } from './desktopText';
 import iconWand from '@iconify/icons-tabler/wand';
 import iconHome from '@iconify/icons-tabler/home';
@@ -423,6 +424,7 @@ onUnmounted(() => {
     style="width: var(--dt-sidebar-width)"
     data-desktop-sidebar
   >
+    <DesktopSearchPopover v-if="desktop.isMac" class="dt-rail-search" />
     <div
       ref="sidebarScrollRef"
       class="flex-1 min-h-0 overflow-hidden dt-no-scrollbar px-2.5 pt-3 pb-3 space-y-5"
@@ -431,7 +433,7 @@ onUnmounted(() => {
     >
       <div v-for="section in sections" :key="section.id">
         <div
-          v-if="!desktop.sidebarCollapsed"
+          v-if="!desktop.sidebarCompact"
           class="px-2.5 pb-1.5 text-[11.5px] font-semibold text-[var(--text-secondary)]"
         >
           {{ section.label }}
@@ -443,17 +445,17 @@ onUnmounted(() => {
             type="button"
             class="dt-nav-item w-full h-8.5 rounded-lg border-0 flex items-center gap-2.5 text-[13.5px] transition-colors cursor-pointer"
             :class="[
-              desktop.sidebarCollapsed ? 'justify-center px-0' : 'px-2.5',
+              desktop.sidebarCompact ? 'justify-center px-0' : 'px-2.5',
               isRouteActive(item.path)
                 ? 'dt-nav-active'
                 : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--dt-hover-row)]',
             ]"
             :aria-current="isRouteActive(item.path) ? 'page' : undefined"
-            :title="desktop.sidebarCollapsed ? item.label : undefined"
+            :title="desktop.sidebarCompact ? item.label : undefined"
             @click="router.push(item.path)"
           >
             <Icon :icon="item.icon" class="w-[18px] h-[18px] shrink-0" :class="isRouteActive(item.path) ? 'am-accent-text' : 'text-[var(--text-secondary)]'" />
-            <span v-if="!desktop.sidebarCollapsed" class="truncate flex-1 text-left">{{ item.label }}</span>
+            <span v-if="!desktop.sidebarCompact" class="truncate flex-1 text-left">{{ item.label }}</span>
           </button>
         </div>
       </div>
@@ -461,7 +463,7 @@ onUnmounted(() => {
       <!-- Pinned PC Extensions (Dynamic, Plugin-Driven — Zero Core Clutter when empty!) -->
       <div v-if="pinnedExtensionNav.length" data-sidebar-extensions-section>
         <div
-          v-if="!desktop.sidebarCollapsed"
+          v-if="!desktop.sidebarCompact"
           class="px-2.5 pb-1.5 text-[11.5px] font-semibold text-[var(--text-secondary)]"
         >
           {{ t('desktop.nav.pinnedPlugins') }}
@@ -473,19 +475,19 @@ onUnmounted(() => {
             type="button"
             class="dt-nav-item w-full h-8.5 rounded-lg border-0 flex items-center gap-2.5 text-[13.5px] transition-colors cursor-pointer"
             :class="[
-              desktop.sidebarCollapsed ? 'justify-center px-0' : 'px-2.5',
+              desktop.sidebarCompact ? 'justify-center px-0' : 'px-2.5',
               isPinnedExtensionActive(ext)
                 ? 'dt-nav-active'
                 : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--dt-hover-row)]',
             ]"
-            :title="desktop.sidebarCollapsed ? ext.label : undefined"
+            :title="desktop.sidebarCompact ? ext.label : undefined"
             data-sidebar-pinned-plugin
             @click="openPinnedExtension(ext)"
           >
             <Icon :icon="ext.icon" class="w-[18px] h-[18px] shrink-0 am-accent-text" />
-            <span v-if="!desktop.sidebarCollapsed" class="truncate flex-1 text-left">{{ ext.label }}</span>
+            <span v-if="!desktop.sidebarCompact" class="truncate flex-1 text-left">{{ ext.label }}</span>
             <span
-              v-if="!desktop.sidebarCollapsed && ext.badge > 0"
+              v-if="!desktop.sidebarCompact && ext.badge > 0"
               class="px-1.5 py-0.5 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] text-[10px] font-bold tabular-nums leading-none shrink-0"
             >
               {{ ext.badge }}
@@ -500,7 +502,7 @@ onUnmounted(() => {
       </div>
 
       <!-- EchoMusic Dual-Category Playlists (Section Toolbar + Full-Width Tab Switcher) -->
-      <div v-if="!desktop.sidebarCollapsed && accounts.isLoggedIn && settings.isDesktopSidebarItemVisible('playlists')" data-sidebar-playlists-section>
+      <div v-if="!desktop.sidebarCompact && accounts.isLoggedIn && settings.isDesktopSidebarItemVisible('playlists')" data-sidebar-playlists-section>
         <div class="px-2 pb-1.5 flex items-center justify-between gap-1">
           <span class="text-[11.5px] font-semibold text-[var(--text-secondary)] select-none">
             {{ t('desktop.nav.playlists') }}
@@ -740,7 +742,7 @@ onUnmounted(() => {
     <!-- Pinned Sidebar Footer Utilities (Extensions & System Settings) -->
     <div
       class="shrink-0 px-2.5 py-2 border-t border-[var(--dt-hairline)] flex gap-1"
-      :class="desktop.sidebarCollapsed ? 'flex-col items-center' : 'items-center'"
+      :class="desktop.sidebarCompact ? 'flex-col items-center' : 'items-center'"
       data-sidebar-footer-nav
     >
       <button
@@ -749,7 +751,7 @@ onUnmounted(() => {
         type="button"
         class="h-8 rounded-lg border-0 flex items-center justify-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer"
         :class="[
-          desktop.sidebarCollapsed ? 'w-9 px-0' : 'flex-1 px-2',
+          desktop.sidebarCompact ? 'w-9 px-0' : 'flex-1 px-2',
           isRouteActive(item.path)
             ? 'bg-[var(--dt-selected-row)] am-accent-text font-semibold'
             : 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--dt-hover-row)] hover:text-[var(--text-primary)]',
@@ -758,7 +760,7 @@ onUnmounted(() => {
         @click="router.push(item.path)"
       >
         <Icon :icon="item.icon" class="w-4 h-4 shrink-0" />
-        <span v-if="!desktop.sidebarCollapsed" class="truncate">{{ item.label }}</span>
+        <span v-if="!desktop.sidebarCompact" class="truncate">{{ item.label }}</span>
       </button>
     </div>
 

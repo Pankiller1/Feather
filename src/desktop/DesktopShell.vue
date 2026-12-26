@@ -944,7 +944,7 @@ onUnmounted(() => {
       class="dt-workspace-depth w-full h-full flex flex-col overflow-hidden relative bg-[var(--dt-frame-bg)]"
       :class="{
         'dt-mac-workspace': desktop.isMac,
-        'dt-sidebar-compact': desktop.sidebarCollapsed,
+        'dt-sidebar-compact': desktop.sidebarCompact,
         'dt-idle-accent': settings.accentMode === 'dynamic' && !player.currentSong,
         'is-stage-open': desktop.immersiveOpen && settings.desktopImmersiveMotion,
         'dt-window-rim': !desktop.windowState.maximized && !desktop.windowState.fullscreen,
