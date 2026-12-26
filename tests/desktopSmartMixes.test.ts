@@ -24,6 +24,15 @@ function pool(listened: Record<string, ListenedTrack> = {}, favorites: Song[] = 
   });
 }
 describe('Smart playlist conditions', () => {
+  it('applies the same mixed title order before limiting a smart playlist', () => {
+    const tracks = collectMixCandidates({
+      library: ['水星记', 'Yellow', 'ABCD'].map(local), favorites: [], recent: [],
+      listened: {}, stats: {}, now, isLiked: () => false,
+    });
+    const result = resolveMix(tracks, { ...mixPresets.unheard, limit: 2 }, now);
+    expect(result.map(song => song.title)).toEqual(['ABCD', '水星记']);
+  });
+
   it('includes seven calendar days across a year boundary and separates night plays and anniversaries', () => {
     let track = addListenedTrack(undefined, a, 1, new Date(2025, 0, 13, 8));
     track = addListenedTrack(track, a, 1, new Date(2025, 11, 28, 22));

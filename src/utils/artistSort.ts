@@ -1,5 +1,5 @@
 /**
- * Cross-script artist sorting by initial letter.
+ * Cross-script sorting by initial letter for artists and song titles.
  *
  * Problem: `localeCompare(..., 'zh-Hans-CN')` groups ALL Han characters BEFORE
  * Latin letters (e.g. 曹格 before Adele). Users expect A–Z ordering across
@@ -19,23 +19,23 @@ const PINYIN_ANCHORS: ReadonlyArray<{ letter: string; anchor: string }> = [
   { letter: 'A', anchor: '阿' },
   { letter: 'B', anchor: '八' },
   { letter: 'C', anchor: '擦' },
-  { letter: 'D', anchor: '搭' },
+  { letter: 'D', anchor: '哒' },
   { letter: 'E', anchor: '婀' },
   { letter: 'F', anchor: '发' },
   { letter: 'G', anchor: '嘎' },
   { letter: 'H', anchor: '哈' },
   { letter: 'J', anchor: '击' },
-  { letter: 'K', anchor: '喀' },
-  { letter: 'L', anchor: '拉' },
+  { letter: 'K', anchor: '咔' },
+  { letter: 'L', anchor: '垃' },
   { letter: 'M', anchor: '妈' },
   { letter: 'N', anchor: '拿' },
-  { letter: 'O', anchor: '哦' },
+  { letter: 'O', anchor: '噢' },
   { letter: 'P', anchor: '趴' },
   { letter: 'Q', anchor: '七' },
   { letter: 'R', anchor: '然' },
-  { letter: 'S', anchor: '撒' },
+  { letter: 'S', anchor: '仨' },
   { letter: 'T', anchor: '他' },
-  { letter: 'W', anchor: '挖' },
+  { letter: 'W', anchor: '哇' },
   { letter: 'X', anchor: '夕' },
   { letter: 'Y', anchor: '丫' },
   { letter: 'Z', anchor: '匝' },
@@ -98,8 +98,7 @@ function isHanChar(ch: string): boolean {
 }
 
 function getLeadMeaningfulChar(raw: string): string {
-  const chars = Array.from(String(raw || '').trim());
-  for (const ch of chars) {
+  for (const ch of raw) {
     if (/\s/.test(ch)) continue;
     if (/[A-Za-z0-9]/.test(ch)) return ch;
     if (isHanChar(ch)) return ch;
@@ -109,13 +108,9 @@ function getLeadMeaningfulChar(raw: string): string {
   return '';
 }
 
-function getArtistScriptRank(raw: string): number {
-  const ch = getLeadMeaningfulChar(raw);
-  if (!ch) return 2;
-  const folded = stripDiacritics(ch);
-  if (/^[A-Za-z0-9]$/.test(folded)) return 0;
-  if (isHanChar(ch)) return 1;
-  return 2;
+function scriptRank(ch: string): number {
+  // getLeadMeaningfulChar has already folded Latin letters and skipped symbols.
+  return !ch ? 2 : isHanChar(ch) ? 1 : 0;
 }
 
 /**
@@ -125,12 +120,14 @@ function getArtistScriptRank(raw: string): number {
  * symbols, empty) sorts under '#' after Z.
  */
 export function getArtistSortInitial(raw: string): string {
-  const name = String(raw || '').trim();
-  if (!name) return '#';
-  const cached = initialCache.get(name);
+  const ch = getLeadMeaningfulChar(String(raw || ''));
+  return initialForChar(ch);
+}
+
+function initialForChar(ch: string): string {
+  const cached = initialCache.get(ch);
   if (cached !== undefined) return cached;
 
-  const ch = getLeadMeaningfulChar(name);
   let result = '#';
   if (ch) {
     if (isHanChar(ch)) {
@@ -149,7 +146,7 @@ export function getArtistSortInitial(raw: string): string {
     }
   }
   if (initialCache.size > 4096) initialCache.clear();
-  initialCache.set(name, result);
+  initialCache.set(ch, result);
   return result;
 }
 
@@ -172,14 +169,16 @@ export function compareArtistNames(a: string, b: string): number {
   if (!left) return 1;
   if (!right) return -1;
 
-  const leftInitial = getArtistSortInitial(left);
-  const rightInitial = getArtistSortInitial(right);
+  const leftChar = getLeadMeaningfulChar(left);
+  const rightChar = getLeadMeaningfulChar(right);
+  const leftInitial = initialForChar(leftChar);
+  const rightInitial = initialForChar(rightChar);
   if (leftInitial !== rightInitial) {
     return initialRank(leftInitial) - initialRank(rightInitial);
   }
 
-  const leftScript = getArtistScriptRank(left);
-  const rightScript = getArtistScriptRank(right);
+  const leftScript = scriptRank(leftChar);
+  const rightScript = scriptRank(rightChar);
   if (leftScript !== rightScript) {
     return leftScript - rightScript;
   }

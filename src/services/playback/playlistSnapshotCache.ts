@@ -2,6 +2,7 @@ import type { PlaylistSortMode, Song } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
 import { cleanSongTitleAndArtist } from '@/services/kugou/kugouEngine';
 import { compareArtistNames } from '@/utils/artistSort';
+import { compareSongTitles } from '@/utils/songTitleSort';
 
 export interface PlaylistSnapshot {
   key: string;
@@ -95,13 +96,13 @@ export function sortPlaylistSongs(songs: Song[], mode: PlaylistSortMode): Song[]
   if (songs.length <= 1 || mode === 'default') return [...songs];
 
   if (mode === 'title') {
-    return [...songs].sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN'));
+    return [...songs].sort((a, b) => compareSongTitles(a.title, b.title));
   }
   if (mode === 'artist') {
     return [...songs].sort(
       (a, b) =>
         compareArtistNames(a.artist, b.artist) ||
-        a.title.localeCompare(b.title, 'zh-Hans-CN'),
+        compareSongTitles(a.title, b.title),
     );
   }
 

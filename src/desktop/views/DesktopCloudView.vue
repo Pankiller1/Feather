@@ -25,6 +25,7 @@ import { usePlayerStore } from '@/stores/player';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import { compareArtistNames } from '@/utils/artistSort';
+import { compareSongTitles } from '@/utils/songTitleSort';
 import CloudUploadModal from '@/components/CloudUploadModal.vue';
 import DesktopEmptyState from '../components/DesktopEmptyState.vue';
 import { hydrateCloudSongCovers } from '../desktopCoverHydrator';
@@ -85,7 +86,7 @@ const filteredSongs = computed(() => {
   if (sortMode.value === 'default') return base;
   const copy = [...base];
   if (sortMode.value === 'title') {
-    copy.sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN'));
+    copy.sort((a, b) => compareSongTitles(a.title, b.title));
   } else if (sortMode.value === 'artist') {
     copy.sort((a, b) => compareArtistNames(a.artist, b.artist));
   } else if (sortMode.value === 'size') {

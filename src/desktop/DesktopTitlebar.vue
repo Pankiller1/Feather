@@ -105,17 +105,13 @@ onUnmounted(() => {
 
 <template>
   <header
-    :class="desktop.isMac ? 'h-[54px]' : 'h-[46px]'"
-    class="px-3.5 flex items-center justify-between gap-3 select-none shrink-0 relative z-30 bg-[var(--dt-titlebar-bg)]"
+    class="h-[46px] px-3.5 flex items-center justify-between gap-3 select-none shrink-0 relative z-30 bg-[var(--dt-titlebar-bg)]"
     data-desktop-titlebar
     data-tauri-drag-region
     @dblclick="onTitlebarDoubleClick"
   >
     <!-- Left: macOS Native Traffic Light Inset (clean, no Windows logo clutter) | Windows Brand + Sidebar Toggle + Quiet History Nav -->
-    <div
-      class="dt-window-nav flex items-center gap-1.5 shrink-0" data-tauri-drag-region
-      :class="desktop.isMac ? (desktop.windowState.fullscreen ? 'pl-1.5' : 'pl-[80px]') : ''"
-    >
+    <div class="dt-window-nav flex items-center gap-1.5 shrink-0" data-tauri-drag-region>
       <div v-if="!desktop.isMac" class="flex items-center gap-2 pr-1">
         <div class="flex items-center gap-2 cursor-pointer group" @click="router.push('/home')">
           <PureToneMark :size="22" class="transition-transform duration-200 group-hover:scale-105" />

@@ -224,18 +224,20 @@ const subtitleMeta = computed(() => {
 function cycleSortMode() {
   const order = availableSortModes.value;
   const next = order[(order.indexOf(sortMode.value) + 1) % order.length];
+  // A saved column order would otherwise override the newly selected playlist order.
+  tableRef.value?.resetSort();
   sortMode.value = next;
   void writePlaylistSortPref(cacheKey.value, next);
 }
 
-function playSongAt(index: number) {
-  const list = filteredSongs.value;
-  if (!list.length) return;
-  void player.playQueue(list, Math.max(0, Math.min(list.length - 1, index)));
+function playSongAt(originalIndex?: number) {
+  const order = tableRef.value?.getPlaybackOrder(originalIndex);
+  if (!order?.songs.length || order.index < 0) return;
+  void player.playQueue(order.songs, order.index);
 }
 
 function shufflePlay() {
-  const list = filteredSongs.value;
+  const list = tableRef.value?.getPlaybackOrder().songs ?? filteredSongs.value;
   if (!list.length) return;
   const idx = Math.floor(Math.random() * list.length);
   void player.playQueue(list, idx, 'shuffle');
@@ -478,7 +480,7 @@ onUnmounted(() => {
         :show-sort="true"
         :show-sync="true"
         :show-download-all="filteredSongs.length > 0"
-        @play-all="filteredSongs.length && playSongAt(0)"
+        @play-all="playSongAt()"
         @shuffle-all="shufflePlay"
         @cycle-sort="cycleSortMode"
         @manual-sync="syncFromCloud(true)"

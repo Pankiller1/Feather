@@ -282,6 +282,11 @@ body.is-desktop-mode *::-webkit-scrollbar-corner,
   --dt-card-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
 }
 
+/* AppKit controls stay in window points as the web UI zooms: 16 + 60 + 16. */
+.dt-mac-workspace.dt-sidebar-compact {
+  --dt-sidebar-width: calc(92px / var(--dt-ui-scale));
+}
+
 .dark .dt-mac-workspace {
   --dt-frame-bg: #1c1c1e;
   --dt-rail-base: #313134;
@@ -325,6 +330,7 @@ body.is-desktop-mode *::-webkit-scrollbar-corner,
 
 .dt-mac-workspace [data-desktop-titlebar] {
   container: dtbar / inline-size;
+  height: calc(54px / var(--dt-ui-scale));
   --dt-glass-popover-bg: color-mix(in srgb, var(--dt-frame-bg) 97%, transparent);
   box-shadow: 0 1px var(--dt-hairline);
 }
@@ -339,7 +345,7 @@ body.is-desktop-mode *::-webkit-scrollbar-corner,
   top: calc(100% + 4px);
   width: calc(var(--dt-sidebar-width) - 24px);
   z-index: 40;
-  transition: width var(--dt-duration-normal) var(--dt-ease-apple);
+  transition: width 260ms var(--dt-ease-apple);
 }
 
 .dt-rail-search .dt-search-field {
@@ -373,6 +379,10 @@ body.is-desktop-mode *::-webkit-scrollbar-corner,
   background: var(--dt-canvas-solid);
 }
 
+.dt-sidebar-compact .dt-rail-search [data-desktop-search]:not(.dt-search-open) .dt-search-field {
+  justify-content: center;
+}
+
 .dt-sidebar-compact .dt-rail-search [data-desktop-search]:not(.dt-search-open) :is(button, kbd) {
   display: none;
 }
@@ -401,10 +411,15 @@ body.is-desktop-mode *::-webkit-scrollbar-corner,
 }
 
 .dt-mac-workspace .dt-window-nav {
-  width: calc(max(var(--dt-sidebar-width), 142px) + 62px);
-  justify-content: flex-end;
+  /* The 30px toggle sits just inside the expanded rail, before the history buttons. */
+  padding-left: calc(var(--dt-sidebar-width) - 30px - 26px);
   gap: 26px;
-  transition: width 260ms var(--dt-ease-apple);
+  transition: padding-left 260ms var(--dt-ease-apple), gap 260ms var(--dt-ease-apple);
+}
+
+.dt-mac-workspace.dt-sidebar-compact .dt-window-nav {
+  padding-left: var(--dt-sidebar-width);
+  gap: 6px;
 }
 
 .dt-mac-workspace .dt-inspector-panel {

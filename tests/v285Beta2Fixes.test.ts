@@ -43,7 +43,12 @@ describe('MELUNE v2.8.5-beta.2 Cross-Platform Fixes & Ecosystem Upgrades', () =>
 
     const titlebar = readText('src/desktop/DesktopTitlebar.vue');
     expect(titlebar).toContain('isMac');
-    expect(titlebar).toContain('pl-[80px]');
+    const glass = readText('src/desktop/desktop-glass.css');
+    const compact = glass.match(/\.dt-mac-workspace\.dt-sidebar-compact\s*\{([^}]+)\}/)?.[1];
+    // The native button group spans 60pt and keeps its size at every UI zoom level.
+    const rail = 2 * macConf.app.windows[0].trafficLightPosition.x + 60;
+    expect(compact).toContain(`--dt-sidebar-width: calc(${rail}px / var(--dt-ui-scale))`);
+    expect(glass).toMatch(/\.dt-mac-workspace\.dt-sidebar-compact \.dt-window-nav\s*\{[^}]*padding-left: var\(--dt-sidebar-width\)/);
 
     const stage = readText('src/desktop/DesktopImmersiveStage.vue');
     expect(stage).toContain('needsMacTrafficInset');

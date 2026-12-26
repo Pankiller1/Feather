@@ -21,6 +21,7 @@ import iconTrash from '@iconify/icons-tabler/trash';
 import iconDevices from '@iconify/icons-tabler/devices';
 import type { PlaylistActionContext, Song } from '@/types/music';
 import { compareArtistNames } from '@/utils/artistSort';
+import { compareSongTitles } from '@/utils/songTitleSort';
 import { openAlbumFromSong, openArtistProfileFromSong } from '@/services/playback/artistNavigation';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
 import { usePlayerStore } from '@/stores/player';
@@ -164,6 +165,9 @@ const displayedRows = computed(() => {
     }
     const av = String(a.song[col] || '');
     const bv = String(b.song[col] || '');
+    if (col === 'title') {
+      return compareSongTitles(av, bv) * mul;
+    }
     if (col === 'artist') {
       return compareArtistNames(av, bv) * mul;
     }
@@ -386,6 +390,15 @@ function triggerPlayRow(song: Song, originalIndex: number) {
   emit('play', song, originalIndex);
 }
 
+// Row events use the source index so duplicate tracks remain distinguishable after sorting.
+function getPlaybackOrder(originalIndex?: number) {
+  const rows = displayedRows.value;
+  return {
+    songs: rows.map(row => row.song),
+    index: originalIndex === undefined ? 0 : rows.findIndex(row => row.originalIndex === originalIndex),
+  };
+}
+
 function onRowClick(song: Song, originalIndex: number, displayIdx: number, e: MouseEvent) {
   focusedIdx.value = displayIdx;
   const key = songRowKey(song, originalIndex);
@@ -521,6 +534,8 @@ watch(
 );
 
 defineExpose({
+  getPlaybackOrder,
+  resetSort,
   locateCurrentSong,
   scrollToIndex: virtual.scrollToIndex,
   toggleBatchMode,

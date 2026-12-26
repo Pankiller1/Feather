@@ -1,4 +1,5 @@
 import { formatLocalDate, formatLocalMonth } from '@/utils/date';
+import { compareSongTitles } from '@/utils/songTitleSort';
 import { listeningKey, type ListenedTrack } from '@/utils/listeningHistory';
 import { resolveReplaySong } from '@/utils/replayPeriod';
 import type { Song } from '@/types/music';
@@ -129,7 +130,7 @@ export function resolveMix(pool: MixCandidate[], recipe: MixRecipe, now: Date): 
   const filtered = pool.filter(c => recipe.match === 'all' ? predicates.every(test => test(c)) : predicates.some(test => test(c)));
   const order = recipe.order;
   filtered.sort((a, b) => {
-    if (order === 'title') return a.song.title.localeCompare(b.song.title);
+    if (order === 'title') return compareSongTitles(a.song.title, b.song.title);
     if (order === 'oldest') return lastKnownTime(a) - lastKnownTime(b);
     if (order === 'recent') return b.last - a.last;
     return b[order] - a[order] || b.last - a.last;
