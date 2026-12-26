@@ -8,7 +8,9 @@
 
 Feather is an open-source music player for macOS. Start with a folder of music, then click the album cover in the player bar to fill the window with lyrics, a spinning record, or a gallery of covers.
 
-**1.0.0** has been built and launched on Apple Silicon. The minimum deployment target is macOS 12. Other platforms have not been verified for this release.
+**[Download Feather 1.0.0 (DMG)](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.0/Feather_1.0.0_aarch64.dmg)** · [Latest release](https://github.com/Pankiller1/Feather/releases/latest)
+
+Requires a Mac with Apple silicon and macOS 12 or later. Open the DMG and drag Feather to your Applications folder. Apple has not notarized this build. Other platforms have not been verified for this release.
 
 ## Features
 
@@ -21,7 +23,8 @@ Feather is an open-source music player for macOS. Start with a folder of music, 
 | **Interface** | Change song list density, pin or hide sidebar items, and rearrange them in appearance settings. Search settings to jump directly to a control. |
 | **Transitions and timing** | Use gapless playback for live albums or fades between tracks on a mixed playlist. Choose from five speeds between 0.75× and 2×. Stop after the current track or set a timer for 15, 30, or 60 minutes. |
 | **Sound controls** | Adjust bass, vocals, and treble with a ten-band equalizer. Normalize loudness across albums or import an impulse response to hear how a track sounds in a different space. |
-| **Immersive stages** | Choose from six layouts, follow lines or individual words, and adjust timing. Soft Glow pairs Chinese calligraphy and English italics with a quill that follows word timings. Select **Aa** to switch back to Classic Glow. |
+| **Immersive stages** | Choose from seven layouts, follow lines or individual words, and adjust timing. Soft Glow pairs Chinese calligraphy and English italics with a quill that follows word timings. Select **Aa** to switch back to Classic Glow. |
+| **KTV sing-along** | Two staggered lines of lyrics sit near the bottom of the window. Words change color as you sing. During the last four seconds of the intro or a longer instrumental break, four dots fade out one by one to cue your entrance. |
 | **Desktop lyrics** | Drag lyrics into position, then lock the overlay so clicks pass through to the window underneath. Show the next line or a translation when available. |
 | **Replay** | Explore monthly, quarterly and yearly listening time, peak hours, top tracks and artists. Play the tracks or export a poster. New plays count after 30 seconds or half the track, whichever comes first. Optional LAN sync shares Replay statistics between computers signed in to the same account. |
 
@@ -29,7 +32,9 @@ Feather is an open-source music player for macOS. Start with a folder of music, 
 
 1. Open **Local Music → Add Folder** in the sidebar and select a music folder.
 2. Play a track and click its cover in the bottom bar to open the immersive stage.
-3. Choose **Studio Split**, **Soft Glow**, or **Solo** to follow the lyrics. Try **Vinyl Stage** or **Cover Gallery** for album art. **Ink & Rouge** draws the lyrics stroke by stroke.
+3. To sing along, choose **KTV** from the mode menu at the top of the stage. The Flow background blends colors from the album cover into a slow-moving gradient behind a gently pulsing Feather neon sign.
+
+Choose **Studio Split**, **Soft Glow**, or **Solo** to follow the lyrics. Try **Vinyl Stage** or **Cover Gallery** for album art. **Ink & Rouge** draws the lyrics stroke by stroke.
 
 In Feather, press `⌘ D` to show lyrics over other windows. Press `⌘ K` to search and Space to play or pause. Open **Replay** in the sidebar to revisit the songs you played most this month.
 
