@@ -205,6 +205,7 @@ const FILTERABLE_ROUTES = new Set([
   'artist',
   'library',
   'desktop-local',
+  'desktop-mixes',
   'desktop-similar',
   'desktop-downloads',
 ]);
@@ -436,7 +437,7 @@ async function activatePcConnectRuntime() {
       else if (command === 'playMode') player.cyclePlayMode();
       else if (command === 'playIndex' && typeof value === 'number') {
         const idx = Math.max(0, Math.min(player.queue.length - 1, Math.round(value)));
-        if (player.queue[idx]) void player.playQueue(player.queue, idx);
+        if (player.queue[idx]) void player.playQueueIndex(idx);
       }
       setTimeout(() => emitPcConnectSnapshotNow(), 120);
     },

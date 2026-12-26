@@ -66,6 +66,10 @@ export interface LocalAudioTrackInfo {
   title: string;
   artist: string;
   album: string;
+  albumArtist?: string | null;
+  discNumber?: number | null;
+  trackNumber?: number | null;
+  isCompilation?: boolean;
   duration: number;
   sizeBytes: number;
   fileName: string;
@@ -799,10 +803,10 @@ export const echoSystem = {
     return Boolean(res?.opened);
   },
 
-  async scanLocalAudio(options?: LocalAudioScanOptions): Promise<LocalAudioScanResult> {
+  async scanLocalAudio(options?: LocalAudioScanOptions, mode?: 'library'): Promise<LocalAudioScanResult> {
     if (isDesktopRuntime()) {
-      const res = await tauriSystemBridge.scanLocalAudio(options || {}).catch(() => ({
-        granted: true,
+      const res = await tauriSystemBridge.scanLocalAudio(options || {}, mode === 'library').catch(() => ({
+        granted: mode !== 'library',
         tracks: [],
         total: 0,
         folders: [],

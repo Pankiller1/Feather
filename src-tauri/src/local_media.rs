@@ -79,6 +79,32 @@ pub struct LocalAudioScanOptions {
     pub saf_tree_uris: Option<Vec<String>>,
 }
 
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalAlbumTags {
+    pub album_artist: Option<String>,
+    pub disc_number: Option<u32>,
+    pub track_number: Option<u32>,
+    pub is_compilation: bool,
+}
+
+impl From<&Tag> for LocalAlbumTags {
+    fn from(tag: &Tag) -> Self {
+        Self {
+            album_artist: tag
+                .get_string(&ItemKey::AlbumArtist)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned),
+            disc_number: tag.disk().filter(|n| *n > 0),
+            track_number: tag.track().filter(|n| *n > 0),
+            is_compilation: tag.get_string(&ItemKey::FlagCompilation).is_some_and(|v| {
+                matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
+            }),
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalAudioTrackInfo {
@@ -87,6 +113,8 @@ pub struct LocalAudioTrackInfo {
     pub title: String,
     pub artist: String,
     pub album: String,
+    #[serde(flatten)]
+    pub album_tags: LocalAlbumTags,
     pub duration: u64,
     pub size_bytes: u64,
     pub file_name: String,
@@ -311,6 +339,7 @@ pub fn read_cover_file_as_data_url(path: &Path) -> Option<String> {
 fn extract_embedded_cover_all_tags(
     tagged: &lofty::file::TaggedFile,
     cover_cache_dir: &Path,
+    inline_covers: bool,
 ) -> (Option<String>, Option<String>) {
     // Prioritize CoverFront across ALL tags (VorbisComments, ID3v2, MP4, APE, etc.)
     let mut chosen: Option<&Picture> = None;
@@ -347,7 +376,7 @@ fn extract_embedded_cover_all_tags(
         let _ = fs::create_dir_all(cover_cache_dir);
         let _ = fs::write(&out_path, pic.data());
     }
-    let inline = if pic.data().len() <= MAX_INLINE_COVER_BYTES {
+    let inline = if inline_covers && pic.data().len() <= MAX_INLINE_COVER_BYTES {
         encode_cover_data_url(pic.data(), mime)
     } else {
         None
@@ -355,7 +384,10 @@ fn extract_embedded_cover_all_tags(
     (Some(out_path.to_string_lossy().to_string()), inline)
 }
 
-fn find_sidecar_cover(audio_path: &Path) -> (Option<String>, Option<String>) {
+fn find_sidecar_cover(
+    audio_path: &Path,
+    cache_dir: Option<&Path>,
+) -> (Option<String>, Option<String>) {
     let Some(parent) = audio_path.parent() else {
         return (None, None);
     };
@@ -378,7 +410,19 @@ fn find_sidecar_cover(audio_path: &Path) -> (Option<String>, Option<String>) {
             if candidate.is_file() {
                 if let Ok(meta) = fs::metadata(&candidate) {
                     if meta.len() > 0 && meta.len() as usize <= MAX_READ_COVER_BYTES {
-                        let inline = if meta.len() as usize <= MAX_INLINE_COVER_BYTES {
+                        // Full-library scans use only asset URLs. A sidecar may be outside
+                        // the app's asset scope, so cache it alongside embedded artwork.
+                        if let Some(dir) = cache_dir {
+                            if let Ok(data) = fs::read(&candidate) {
+                                let cached = dir.join(format!("{}.{ext}", sha256_short(&data)));
+                                if cached.exists()
+                                    || fs::create_dir_all(dir).and_then(|_| fs::write(&cached, data)).is_ok()
+                                {
+                                    return (Some(cached.to_string_lossy().into_owned()), None);
+                                }
+                            }
+                        }
+                        let inline = if cache_dir.is_none() && meta.len() as usize <= MAX_INLINE_COVER_BYTES {
                             read_cover_file_as_data_url(&candidate)
                         } else {
                             None
@@ -392,10 +436,11 @@ fn find_sidecar_cover(audio_path: &Path) -> (Option<String>, Option<String>) {
     (None, None)
 }
 
-fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalAudioTrackInfo> {
-    if !path.is_file() {
-        return None;
-    }
+fn probe_single_audio_file(
+    path: &Path,
+    cover_cache_dir: &Path,
+    inline_covers: bool,
+) -> Option<LocalAudioTrackInfo> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -405,6 +450,9 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
         return None;
     }
     let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
     let size_bytes = meta.len();
     let date_added = meta
         .modified()
@@ -430,6 +478,7 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
     let mut title = stem;
     let mut artist = String::new();
     let mut album = String::new();
+    let mut album_tags = LocalAlbumTags::default();
     let mut duration = 0u64;
     let mut cover_file_path = None;
     let mut cover_data_url = None;
@@ -437,6 +486,7 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
     if crate::audio::dsd::is_dsd_extension(&ext) {
         if let Some(dsd_meta) = crate::audio::dsd::probe_dsd_metadata(path) {
             duration = dsd_meta.duration_sec;
+            album_tags = dsd_meta.album_tags;
             if let Some(t) = dsd_meta.title {
                 title = t;
             }
@@ -455,7 +505,7 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
                     &cover_cache_dir,
                     &h,
                 );
-                if pic_bytes.len() <= MAX_INLINE_COVER_BYTES {
+                if inline_covers && pic_bytes.len() <= MAX_INLINE_COVER_BYTES {
                     cover_data_url = encode_cover_data_url(&pic_bytes, mime);
                 }
             }
@@ -463,6 +513,7 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
     } else if let Ok(tagged) = Probe::open(path).and_then(|p| p.read()) {
         duration = tagged.properties().duration().as_secs();
         if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
+            album_tags = LocalAlbumTags::from(tag);
             if let Some(t) = tag.title() {
                 if !t.trim().is_empty() {
                     title = t.trim().to_string();
@@ -475,13 +526,13 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
                 album = al.trim().to_string();
             }
         }
-        let (embedded_path, embedded_data) = extract_embedded_cover_all_tags(&tagged, cover_cache_dir);
+        let (embedded_path, embedded_data) = extract_embedded_cover_all_tags(&tagged, cover_cache_dir, inline_covers);
         cover_file_path = embedded_path;
         cover_data_url = embedded_data;
     }
 
     if cover_file_path.is_none() {
-        let (sidecar_path, sidecar_data) = find_sidecar_cover(path);
+        let (sidecar_path, sidecar_data) = find_sidecar_cover(path, (!inline_covers).then_some(cover_cache_dir));
         cover_file_path = sidecar_path;
         cover_data_url = sidecar_data;
     }
@@ -496,6 +547,7 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
         title,
         artist,
         album,
+        album_tags,
         duration,
         size_bytes,
         file_name,
@@ -607,14 +659,14 @@ pub async fn echo_sys_probe_local_audio_paths(
                     if !seen.insert(key) {
                         continue;
                     }
-                    if let Some(info) = probe_single_audio_file(ep, &cover_cache_dir) {
+                    if let Some(info) = probe_single_audio_file(ep, &cover_cache_dir, true) {
                         tracks.push(info);
                     }
                 }
             } else if p.is_file() {
                 let key = p.to_string_lossy().to_lowercase();
                 if seen.insert(key) {
-                    if let Some(info) = probe_single_audio_file(&p, &cover_cache_dir) {
+                    if let Some(info) = probe_single_audio_file(&p, &cover_cache_dir, true) {
                         tracks.push(info);
                     }
                 }
@@ -662,7 +714,7 @@ pub async fn echo_sys_import_dropped_audio(
         if !target_path.exists() {
             fs::write(&target_path, &bytes).map_err(|e| format!("写入拖拽音频失败: {e}"))?;
         }
-        let mut info = probe_single_audio_file(&target_path, &cover_cache_dir)
+        let mut info = probe_single_audio_file(&target_path, &cover_cache_dir, true)
             .ok_or_else(|| "无法解析该音频文件的元数据".to_string())?;
         // Preserve original file name / clean stem when tags are missing
         let orig_stem = Path::new(&file_name)
@@ -684,6 +736,7 @@ pub async fn echo_sys_import_dropped_audio(
 pub async fn echo_sys_scan_local_audio(
     app: AppHandle,
     options: Option<LocalAudioScanOptions>,
+    full_library: Option<bool>,
 ) -> Result<LocalAudioScanResult, String> {
     let opts = options.unwrap_or(LocalAudioScanOptions {
         min_duration_sec: Some(15),
@@ -701,207 +754,123 @@ pub async fn echo_sys_scan_local_audio(
         .join("local_covers");
 
     tokio::task::spawn_blocking(move || {
-        let roots = resolve_scan_roots(&opts);
-        let min_dur = opts.min_duration_sec.unwrap_or(10);
-        let limit = opts.limit.unwrap_or(2500).clamp(50, 10_000);
-        let exclude_rec = opts.exclude_recordings.unwrap_or(true);
-
-        let include_set: HashSet<String> = opts
-            .include_folders
-            .unwrap_or_default()
-            .into_iter()
-            .map(|s| s.to_lowercase())
-            .collect();
-        let exclude_set: HashSet<String> = opts
-            .exclude_folders
-            .unwrap_or_default()
-            .into_iter()
-            .map(|s| s.to_lowercase())
-            .collect();
-
-        let mut tracks = Vec::new();
-        let mut folder_counts: HashMap<String, (String, usize)> = HashMap::new();
-
-        for root in roots {
-            for entry in WalkDir::new(&root).follow_links(false).into_iter().flatten() {
-                if tracks.len() >= limit {
-                    break;
-                }
-                if !entry.file_type().is_file() {
-                    continue;
-                }
-                let path = entry.path();
-                let ext = path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map(|e| e.to_lowercase())
-                    .unwrap_or_default();
-                if !AUDIO_EXTENSIONS.contains(&ext.as_str()) {
-                    continue;
-                }
-
-                let parent = path.parent().unwrap_or(&root);
-                let folder_name = parent
-                    .file_name()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "Music".to_string());
-                let folder_path = parent.to_string_lossy().to_string();
-                let folder_lower = folder_name.to_lowercase();
-
-                if exclude_rec && is_recording_folder(&folder_name) {
-                    continue;
-                }
-                if !exclude_set.is_empty()
-                    && (exclude_set.contains(&folder_lower)
-                        || exclude_set.contains(&folder_path.to_lowercase()))
-                {
-                    continue;
-                }
-                if !include_set.is_empty()
-                    && !include_set.contains(&folder_lower)
-                    && !include_set.contains(&folder_path.to_lowercase())
-                {
-                    continue;
-                }
-
-                let meta = match fs::metadata(path) {
-                    Ok(m) => m,
-                    Err(_) => continue,
-                };
-                let size_bytes = meta.len();
-                let date_added = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0);
-
-                let file_name = path
-                    .file_name()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_default();
-                let stem = path
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_else(|| file_name.clone());
-
-                let mut title = stem;
-                let mut artist = String::new();
-                let mut album = String::new();
-                let mut duration = 0u64;
-                let mut cover_file_path = None;
-                let mut cover_data_url = None;
-
-                if crate::audio::dsd::is_dsd_extension(&ext) {
-        if let Some(dsd_meta) = crate::audio::dsd::probe_dsd_metadata(path) {
-            duration = dsd_meta.duration_sec;
-            if let Some(t) = dsd_meta.title {
-                title = t;
-            }
-            if let Some(a) = dsd_meta.artist {
-                artist = a;
-            }
-            if let Some(al) = dsd_meta.album {
-                album = al;
-            }
-            if let Some(pic_bytes) = dsd_meta.cover_bytes {
-                let mime = dsd_meta.cover_mime.as_deref().unwrap_or("image/jpeg");
-                let h = sha256_short(&pic_bytes);
-                cover_file_path = crate::audio::dsd::write_dsd_cover_to_cache(
-                    &pic_bytes,
-                    mime,
-                    &cover_cache_dir,
-                    &h,
-                );
-                if pic_bytes.len() <= MAX_INLINE_COVER_BYTES {
-                    cover_data_url = encode_cover_data_url(&pic_bytes, mime);
-                }
-            }
-        }
-    } else if let Ok(tagged) = Probe::open(path).and_then(|p| p.read()) {
-                    duration = tagged.properties().duration().as_secs();
-                    if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
-                        if let Some(t) = tag.title() {
-                            if !t.trim().is_empty() {
-                                title = t.trim().to_string();
-                            }
-                        }
-                        if let Some(a) = tag.artist() {
-                            artist = a.trim().to_string();
-                        }
-                        if let Some(al) = tag.album() {
-                            album = al.trim().to_string();
-                        }
-                    }
-                    let (embedded_path, embedded_data) =
-                        extract_embedded_cover_all_tags(&tagged, &cover_cache_dir);
-                    cover_file_path = embedded_path;
-                    cover_data_url = embedded_data;
-                }
-
-                if cover_file_path.is_none() {
-                    let (sidecar_path, sidecar_data) = find_sidecar_cover(path);
-                    cover_file_path = sidecar_path;
-                    cover_data_url = sidecar_data;
-                }
-
-                if duration > 0 && duration < min_dur {
-                    continue;
-                }
-
-                let full_path = path.to_string_lossy().to_string();
-                let uri = format!("file://{}", full_path.replace('\\', "/"));
-                let id = format!("local_{}", sha256_short(full_path.as_bytes()));
-
-                let entry_count = folder_counts
-                    .entry(folder_path.clone())
-                    .or_insert_with(|| (folder_name.clone(), 0));
-                entry_count.1 += 1;
-
-                tracks.push(LocalAudioTrackInfo {
-                    id,
-                    content_uri: uri,
-                    title,
-                    artist,
-                    album,
-                    duration,
-                    size_bytes,
-                    file_name,
-                    folder: folder_name,
-                    relative_path: full_path,
-                    mime_type: mime_for_ext(&ext).to_string(),
-                    format: ext.to_uppercase(),
-                    date_added,
-                    cover_file_path,
-                    cover_data_url,
-                });
-            }
-        }
-
-        let mut folders: Vec<LocalAudioFolderInfo> = folder_counts
-            .into_iter()
-            .map(|(path, (name, count))| LocalAudioFolderInfo {
-                is_recording_like: is_recording_folder(&name),
-                is_recommended_music: name.to_lowercase().contains("music")
-                    || name.to_lowercase().contains("melune")
-                    || name.contains("音乐"),
-                name,
-                path,
-                count,
-            })
-            .collect();
-        folders.sort_by(|a, b| b.count.cmp(&a.count));
-
-        let total = tracks.len();
-        Ok(LocalAudioScanResult {
-            granted: true,
-            tracks,
-            total,
-            folders,
-        })
+        scan_local_audio(opts, &cover_cache_dir, full_library.unwrap_or(false))
     })
     .await
     .map_err(|e| format!("Local audio scan failed: {e}"))?
+}
+
+fn scan_local_audio(
+    opts: LocalAudioScanOptions,
+    cover_cache_dir: &Path,
+    full_library: bool,
+) -> Result<LocalAudioScanResult, String> {
+    let roots = resolve_scan_roots(&opts);
+    let min_dur = opts.min_duration_sec.unwrap_or(10);
+    // Only the desktop library opts into a complete scan. Plugin, transfer,
+    // and picker requests keep their previous bounded behavior.
+    let limit = if full_library {
+        usize::MAX
+    } else {
+        opts.limit.unwrap_or(2500).clamp(50, 10_000)
+    };
+    let exclude_rec = opts.exclude_recordings.unwrap_or(true);
+
+    let include_set: HashSet<String> = opts
+        .include_folders
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| s.to_lowercase())
+        .collect();
+    let exclude_set: HashSet<String> = opts
+        .exclude_folders
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| s.to_lowercase())
+        .collect();
+
+    let mut tracks = Vec::new();
+    let mut folder_counts: HashMap<String, (String, usize)> = HashMap::new();
+
+    for root in roots {
+        for entry in WalkDir::new(&root).follow_links(false).into_iter().flatten() {
+            if tracks.len() >= limit {
+                break;
+            }
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let path = entry.path();
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_lowercase())
+                .unwrap_or_default();
+            if !AUDIO_EXTENSIONS.contains(&ext.as_str()) {
+                continue;
+            }
+
+            let parent = path.parent().unwrap_or(&root);
+            let folder_name = parent
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| "Music".to_string());
+            let folder_path = parent.to_string_lossy().to_string();
+            let folder_lower = folder_name.to_lowercase();
+
+            if exclude_rec && is_recording_folder(&folder_name) {
+                continue;
+            }
+            if !exclude_set.is_empty()
+                && (exclude_set.contains(&folder_lower)
+                    || exclude_set.contains(&folder_path.to_lowercase()))
+            {
+                continue;
+            }
+            if !include_set.is_empty()
+                && !include_set.contains(&folder_lower)
+                && !include_set.contains(&folder_path.to_lowercase())
+            {
+                continue;
+            }
+
+            let Some(mut track) = probe_single_audio_file(path, cover_cache_dir, !full_library) else {
+                continue;
+            };
+            if track.duration > 0 && track.duration < min_dur {
+                continue;
+            }
+            // Preserve the extension-specific format for scanned DSD files.
+            track.format = ext.to_uppercase();
+            folder_counts
+                .entry(folder_path)
+                .or_insert_with(|| (folder_name, 0))
+                .1 += 1;
+            tracks.push(track);
+        }
+    }
+
+    let mut folders: Vec<LocalAudioFolderInfo> = folder_counts
+        .into_iter()
+        .map(|(path, (name, count))| LocalAudioFolderInfo {
+            is_recording_like: is_recording_folder(&name),
+            is_recommended_music: name.to_lowercase().contains("music")
+                || name.to_lowercase().contains("melune")
+                || name.contains("音乐"),
+            name,
+            path,
+            count,
+        })
+        .collect();
+    folders.sort_by(|a, b| b.count.cmp(&a.count));
+
+    let total = tracks.len();
+    Ok(LocalAudioScanResult {
+        granted: true,
+        tracks,
+        total,
+        folders,
+    })
 }
 
 fn write_audio_tags(
@@ -1394,6 +1363,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn album_tags_serialize_for_the_desktop_library() {
+        let mut tag = Tag::new(TagType::VorbisComments);
+        tag.insert_text(ItemKey::AlbumArtist, " Various Artists ".into());
+        tag.insert_text(ItemKey::FlagCompilation, "1".into());
+        tag.set_disk(2);
+        tag.set_track(7);
+        let tags = serde_json::to_value(LocalAlbumTags::from(&tag)).unwrap();
+        assert_eq!(tags["albumArtist"], "Various Artists");
+        assert_eq!(tags["isCompilation"], true);
+        assert_eq!(tags["discNumber"], 2);
+        assert_eq!(tags["trackNumber"], 7);
+    }
+
+    #[test]
+    fn complete_scan_passes_both_limits_and_keeps_image_bytes_out_of_ipc() {
+        let dir = std::env::temp_dir().join(format!("feather_full_scan_{}", std::process::id()));
+        let music = dir.join("music");
+        let cache = dir.join("cache");
+        fs::create_dir_all(&music).unwrap();
+        fs::write(music.join("cover.png"), b"sidecar").unwrap();
+        for i in 0..10_001 {
+            fs::write(music.join(format!("{i}.flac")), b"").unwrap();
+        }
+        let opts = || LocalAudioScanOptions {
+            min_duration_sec: None,
+            limit: Some(50),
+            include_folders: None,
+            exclude_folders: None,
+            exclude_recordings: None,
+            saf_tree_uris: Some(vec![music.to_string_lossy().into_owned()]),
+        };
+        let bounded = scan_local_audio(opts(), &cache, false).unwrap();
+        let full = scan_local_audio(opts(), &cache, true).unwrap();
+        assert_eq!(bounded.total, 50);
+        assert!(bounded.tracks[0].cover_data_url.is_some());
+        assert_eq!(full.total, 10_001);
+        assert_eq!(full.folders[0].count, 10_001);
+        assert!(full.tracks.iter().all(|t| t.cover_data_url.is_none()));
+        let cover = Path::new(full.tracks[0].cover_file_path.as_ref().unwrap());
+        assert!(cover.starts_with(&cache));
+        assert_eq!(fs::read(cover).unwrap(), b"sidecar");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn sanitizes_windows_forbidden_filename_chars() {
         assert_eq!(sanitize_file_name("周杰伦 - 晴天: Live*?.flac"), "周杰伦 - 晴天_ Live__.flac");
         assert_eq!(sanitize_file_name("   ...  "), "Feather_Track");
@@ -1409,7 +1423,7 @@ mod tests {
         fs::write(&audio, b"fake").unwrap();
         fs::write(&cover, [0x89u8, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]).unwrap();
 
-        let (found_path, inline_url) = find_sidecar_cover(&audio);
+        let (found_path, inline_url) = find_sidecar_cover(&audio, None);
         assert!(found_path.unwrap().ends_with("cover.png"));
         assert!(inline_url.unwrap().starts_with("data:image/png;base64,"));
 

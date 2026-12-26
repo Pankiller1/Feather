@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import iconPlaylistAdd from '@iconify/icons-tabler/playlist-add';
+import iconUndo from '@iconify/icons-tabler/arrow-back-up';
+import { useDesktopMixesStore } from '@/desktop/desktopMixesStore';
+import { useDesktopQueue } from './useDesktopQueue';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconX from '@iconify/icons-tabler/x';
@@ -87,16 +91,47 @@ const formattedOffset = computed(() => {
 const queueScrollRef = ref<HTMLElement | null>(null);
 const queueFilter = ref('');
 
+const { text: queueText, position: queuePosition, pinned, summary: queueSummary } = useDesktopQueue();
+const playlistName = ref('');
+const playlistInput = ref<HTMLInputElement | null>(null);
+const saving = ref(false);
+const naming = ref(false);
+const mixes = useDesktopMixesStore();
+
+async function beginSaveQueue() {
+  playlistName.value = player.currentSong?.title || t('desktop.inspector.tabQueue');
+  naming.value = true;
+  await nextTick();
+  playlistInput.value?.select();
+}
+
+async function saveQueue() {
+  if (!playlistName.value.trim() || saving.value || !player.queue.length) return;
+  saving.value = true;
+  try {
+    const id = await mixes.savePlaylist(playlistName.value, player.queueOrder.map(i => player.queue[i]));
+    naming.value = false;
+    ui.showToast(queueText.value.saved, 4500, {
+      actionLabel: queueText.value.view,
+      onAction: () => void router.push({ path: '/desktop/mixes', query: { id } }),
+    });
+  } catch {
+    ui.showToast(queueText.value.failed);
+  } finally {
+    saving.value = false;
+  }
+}
+
 const filteredQueueEntries = computed(() => {
   const q = queueFilter.value.trim().toLowerCase();
   const list = player.queue;
-  const out: Array<{ song: Song; queueIndex: number }> = [];
-  for (let i = 0; i < list.length; i += 1) {
-    const song = list[i];
+  const out: Array<{ song: Song; queueIndex: number; position: number }> = [];
+  player.queueOrder.forEach((queueIndex, position) => {
+    const song = list[queueIndex];
     if (!q || song.title.toLowerCase().includes(q) || song.artist.toLowerCase().includes(q)) {
-      out.push({ song, queueIndex: i });
+      out.push({ song, queueIndex, position });
     }
-  }
+  });
   return out;
 });
 
@@ -109,7 +144,9 @@ const queueVirtual = useDesktopVirtualList({
   containerRef: queueScrollRef,
 });
 
-function locateCurrentInQueue() {
+async function locateCurrentInQueue() {
+  queueFilter.value = '';
+  await nextTick();
   const idx = filteredQueueEntries.value.findIndex((e) => e.queueIndex === player.currentIndex);
   if (idx >= 0) {
     queueVirtual.scrollToIndex(idx, 'center', true);
@@ -117,13 +154,27 @@ function locateCurrentInQueue() {
 }
 
 watch(
-  () => [desktop.inspectorOpen, desktop.inspectorTab] as const,
-  ([open, tab]) => {
-    if (open && tab === 'queue') {
-      queueVirtual.syncMetrics();
-    }
+  () => [desktop.inspectorOpen, desktop.inspectorTab, player.currentIndex, player.playMode] as const,
+  ([open, tab], previous) => {
+    if (!open || tab !== 'queue' || isFilteringQueue.value) return;
+    queueVirtual.syncMetrics();
+    const initial = !previous?.[0] || previous[1] !== 'queue';
+    queueVirtual.scrollToIndex(queuePosition.value, initial ? 'center' : 'nearest', !initial);
   },
+  { flush: 'post' },
 );
+
+// Also follow the current track when the inspector is mounted directly on the queue tab.
+watch(queueScrollRef, scroller => {
+  if (scroller && !isFilteringQueue.value) queueVirtual.scrollToIndex(queuePosition.value, 'center', false);
+}, { flush: 'post' });
+
+watch(() => player.queue.length, (count) => {
+  if (!count) naming.value = false;
+  if (count <= 6) queueFilter.value = '';
+});
+
+watch(queueFilter, () => queueVirtual.scrollToIndex(0, 'start', false), { flush: 'post' });
 
 // Smooth 175Hz Pointer-Event Queue Reorder (works reliably under Tauri WebView2!)
 const draggingState = ref<{
@@ -174,6 +225,10 @@ function updateDragGeometry(clientY: number) {
     rowHeight: QUEUE_ROW_HEIGHT,
     totalCount: player.queue.length,
   });
+  if (player.playMode === 'shuffle' && res.targetIndex <= queuePosition.value) {
+    res.targetIndex = queuePosition.value + 1;
+    res.indicatorSlot = res.targetIndex;
+  }
   draggingState.value = {
     active: true,
     fromIndex: dragPendingFrom,
@@ -242,7 +297,7 @@ function onWindowPointerMove(e: PointerEvent) {
   }
 }
 
-function onWindowPointerUp() {
+function onWindowPointerUp(event?: PointerEvent) {
   window.removeEventListener('pointermove', onWindowPointerMove);
   window.removeEventListener('pointerup', onWindowPointerUp);
   window.removeEventListener('pointercancel', onWindowPointerUp);
@@ -251,8 +306,9 @@ function onWindowPointerUp() {
   if (draggingState.value.active) {
     const from = draggingState.value.fromIndex;
     const to = draggingState.value.targetIndex;
-    if (from >= 0 && to >= 0 && from !== to) {
-      player.reorderQueueItem(from, to);
+    if (event?.type === 'pointerup' && from >= 0 && to >= 0 && from !== to &&
+        player.queue[player.queueOrder[from]] === dragPendingSong) {
+      player.reorderPlaybackItem(from, to);
     }
   }
   dragPendingFrom = -1;
@@ -855,31 +911,57 @@ onUnmounted(() => {
       <!-- Tab 2: Virtualized Pointer-Draggable Up Next Queue -->
       <div v-else-if="desktop.inspectorTab === 'queue'" class="flex-1 min-h-0 flex flex-col">
         <div class="px-3 pt-2.5 pb-2 space-y-2 border-b border-[var(--hairline)] shrink-0">
-          <div class="flex items-center justify-between text-[11.5px] text-[var(--text-tertiary)]">
-            <span class="font-semibold tabular-nums">
-              {{ t('desktop.inspector.queueSummary', { count: player.queue.length }) }}
-            </span>
-            <div class="flex items-center gap-2">
+          <div class="flex items-center justify-between gap-1 text-[11.5px] text-[var(--text-tertiary)]">
+            <span class="font-semibold tabular-nums truncate" :title="queueSummary">{{ queueSummary }}</span>
+            <div v-if="player.queue.length" class="flex items-center shrink-0 gap-0.5">
               <button
-                v-if="player.queue.length > 0 && player.currentIndex >= 0"
-                type="button"
-                class="border-0 bg-transparent text-[var(--text-secondary)] hover:am-accent-text text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                type="button" class="dt-queue-tool"
+                :title="t('desktop.queue.locateCurrent')" :aria-label="t('desktop.queue.locateCurrent')"
                 @click="locateCurrentInQueue"
               >
-                <Icon :icon="iconCurrentLocation" class="w-3.5 h-3.5" />
-                <span>{{ t('desktop.queue.locateCurrent') }}</span>
+                <Icon :icon="iconCurrentLocation" class="w-4 h-4" />
               </button>
               <button
-                v-if="player.queue.length > 0"
-                type="button"
-                class="border-0 bg-transparent text-[var(--text-secondary)] hover:text-[#ff3b30] text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer"
-                @click="player.clearQueue()"
+                type="button" class="dt-queue-tool dt-queue-save" :title="queueText.save" :aria-label="queueText.save"
+                @click="beginSaveQueue"
               >
-                <Icon :icon="iconTrash" class="w-3.5 h-3.5" />
-                <span>{{ t('desktop.queue.clearQueue') }}</span>
+                <Icon :icon="iconPlaylistAdd" class="w-4 h-4" />{{ queueText.saveLabel }}
+              </button>
+              <button
+                v-if="!player.stopAfterCurrent"
+                type="button" class="dt-queue-tool dt-queue-delete"
+                :title="queueText.clear" :aria-label="queueText.clear"
+                @click="player.clearUpcoming()"
+              >
+                <Icon :icon="iconTrash" class="w-4 h-4" />
               </button>
             </div>
           </div>
+
+          <div v-if="player.canUndoQueueEdit || player.stopAfterCurrent" class="flex items-center text-[11.5px] font-medium">
+            <span class="text-[var(--text-secondary)]">{{ player.stopAfterCurrent ? queueText.stopped : queueText.removed }}</span>
+            <button
+              v-if="player.canUndoQueueEdit" type="button"
+              class="ml-auto inline-flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer am-accent-text"
+              @click="player.undoQueueEdit()"
+            >
+              <Icon :icon="iconUndo" class="w-3.5 h-3.5" />{{ queueText.undo }}
+            </button>
+          </div>
+
+          <form v-if="naming" class="flex items-center gap-2 text-[12px]" @submit.prevent="saveQueue" @keydown.esc.stop="naming = false">
+            <input
+              ref="playlistInput" v-model="playlistName" maxlength="100"
+              class="flex-1 min-w-0 h-8 px-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--hairline)] focus:border-[var(--accent)] outline-none"
+              :placeholder="queueText.name" :aria-label="queueText.name"
+            />
+            <button type="button" class="bg-transparent border-0 p-0 text-[var(--text-secondary)] cursor-pointer" @click="naming = false">
+              {{ queueText.cancel }}
+            </button>
+            <button type="submit" :disabled="saving || !playlistName.trim()" class="border-0 rounded-lg px-2 h-7 bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-45 cursor-pointer">
+              {{ queueText.submit }}
+            </button>
+          </form>
 
           <div
             v-if="player.queue.length > 6"
@@ -905,6 +987,9 @@ onUnmounted(() => {
 
         <div v-if="player.queue.length === 0" class="flex-1 flex items-center justify-center text-[13px] text-[var(--text-tertiary)]">
           {{ t('desktop.inspector.queueEmpty') }}
+        </div>
+        <div v-else-if="!filteredQueueEntries.length" class="flex-1 flex items-center justify-center text-[13px] text-[var(--text-tertiary)]">
+          {{ queueText.none }}
         </div>
 
         <div
@@ -935,20 +1020,21 @@ onUnmounted(() => {
                   entry.queueIndex === player.currentIndex
                     ? 'bg-[var(--dt-selected-row)]'
                     : 'hover:bg-[var(--dt-hover-row)]',
-                  draggingState.active && draggingState.fromIndex === entry.queueIndex ? 'opacity-30' : '',
+                  draggingState.active && draggingState.fromIndex === entry.position ? 'opacity-30' : '',
                 ]"
-                @dblclick="player.playQueue(player.queue, entry.queueIndex)"
+                @dblclick="player.playQueueIndex(entry.queueIndex)"
               >
                 <button
-                  v-if="!isFilteringQueue"
+                  v-if="!isFilteringQueue && (player.playMode !== 'shuffle' || entry.position > queuePosition)"
                   type="button"
                   class="w-5 h-7 border-0 bg-transparent p-0 flex items-center justify-center text-[var(--text-tertiary)] opacity-55 group-hover:opacity-100 cursor-grab active:cursor-grabbing shrink-0 touch-none"
                   :title="t('desktop.queue.dragHint')"
                   data-queue-drag-handle
-                  @pointerdown="onQueueHandlePointerDown(entry.queueIndex, entry.song, $event)"
+                  @pointerdown="onQueueHandlePointerDown(entry.position, entry.song, $event)"
                 >
                   <Icon :icon="iconGripVertical" class="w-4 h-4 pointer-events-none" />
                 </button>
+                <span v-else-if="!isFilteringQueue" class="w-5 shrink-0" />
 
                 <img
                   v-if="entry.song.coverUrl"
@@ -961,20 +1047,36 @@ onUnmounted(() => {
                   <Icon :icon="iconMusic" class="w-4 h-4 text-[var(--text-tertiary)]" />
                 </div>
 
-                <div class="flex-1 min-w-0" @click="player.playQueue(player.queue, entry.queueIndex)">
+                <button
+                  type="button" class="flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer"
+                  @click="player.playQueueIndex(entry.queueIndex)"
+                >
                   <div
                     class="text-[12.5px] font-medium truncate"
                     :class="entry.queueIndex === player.currentIndex ? 'am-accent-text font-semibold' : 'text-[var(--text-primary)]'"
                   >
                     {{ entry.song.title }}
                   </div>
-                  <div class="text-[11px] text-[var(--text-tertiary)] truncate">{{ entry.song.artist }}</div>
-                </div>
+                  <div class="text-[11px] text-[var(--text-tertiary)] truncate">
+                    <span v-if="entry.queueIndex === player.currentIndex" class="am-accent-text">{{ queueText.current }} · </span>
+                    <span v-else-if="pinned.has(entry.queueIndex)" class="am-accent-text">{{ queueText.pinned }} · </span>
+                    {{ entry.song.artist }}
+                  </div>
+                </button>
+
+                <button
+                  v-if="entry.queueIndex !== player.currentIndex"
+                  type="button" class="dt-queue-tool opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  :title="queueText.next" :aria-label="queueText.next"
+                  @click.stop="player.moveQueueItemNext(entry.queueIndex)"
+                >
+                  <Icon :icon="iconPlayerTrackNext" class="w-3.5 h-3.5" />
+                </button>
 
                 <button
                   type="button"
-                  class="w-6 h-6 rounded-md border-0 bg-transparent opacity-0 group-hover:opacity-100 hover:bg-[var(--bg-subtle)] text-[var(--text-tertiary)] hover:text-[#ff3b30] flex items-center justify-center cursor-pointer shrink-0 transition-opacity"
-                  :title="t('desktop.inspector.queueRemove')"
+                  class="dt-queue-tool dt-queue-delete opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                  :title="t('desktop.inspector.queueRemove')" :aria-label="t('desktop.inspector.queueRemove')"
                   @click.stop="player.removeFromQueue(entry.queueIndex)"
                 >
                   <Icon :icon="iconX" class="w-3.5 h-3.5" />
@@ -1426,3 +1528,31 @@ onUnmounted(() => {
     </aside>
   </Transition>
 </template>
+
+<style scoped>
+.dt-queue-tool {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  padding: 0;
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+.dt-queue-save {
+  width: auto;
+  padding: 0 4px;
+  gap: 3px;
+  font-size: 11.5px;
+}
+.dt-queue-tool:hover {
+  color: var(--accent);
+  background: var(--dt-hover-row);
+}
+.dt-queue-delete:hover { color: #e74040; }
+</style>

@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, toRaw } from 'vue';
 import type { Song } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
 import { formatLocalDate } from '@/utils/date';
+import { addListenedTrack, listeningKey, type ListenedTrack } from '@/utils/listeningHistory';
 import {
   MONTHLY_HISTORY_MONTHS,
   MONTHLY_TOP_ARTISTS,
@@ -20,6 +21,10 @@ export type { MonthlyListeningBucket } from '@/utils/monthlyReport';
 
 const STATS_KEY_V1 = 'stats.listening.v1';
 const STATS_KEY_V2 = 'stats.listening.v2';
+const TRACKS_KEY = 'stats.references.v1';
+// Keep both the current and previous calendar year on this device. The sync
+// protocol still exports its original, smaller window.
+const LOCAL_REPLAY_MONTHS = 24;
 
 export interface SongPlayStat {
   key: string;
@@ -248,6 +253,9 @@ export const useStatsStore = defineStore('stats', () => {
   const hourlyDate = ref(formatLocalDate());
   const hourly = ref<StatBucket[]>(createEmptyHourlyBuckets());
   const songs = ref<Record<string, SongPlayStat>>({});
+  // Keep playable references out of shared shards and portable statistics exports.
+  const listenedTracks = ref<Record<string, ListenedTrack>>({});
+  let previousPlay = { key: '', day: '', consecutive: 0 };
   const artists = ref<Record<string, number>>({});
 
   // Lossless per-device CRDT state: `own*` records ONLY this device's listening,
@@ -433,7 +441,7 @@ export const useStatsStore = defineStore('stats', () => {
         }
       }
       monthly.value = aggregateMonthlyMaps(monthlyMaps, {
-        maxMonths: MONTHLY_HISTORY_MONTHS,
+        maxMonths: LOCAL_REPLAY_MONTHS,
         maxSongs: MONTHLY_TOP_SONGS,
         maxArtists: MONTHLY_TOP_ARTISTS,
       });
@@ -547,7 +555,7 @@ export const useStatsStore = defineStore('stats', () => {
       totalPlays: totalPlays.value,
       daily: pruneDailyBuckets({ ...daily.value }, 35),
       monthly: pruneMonthlyBuckets(monthly.value, {
-        maxMonths: MONTHLY_HISTORY_MONTHS,
+        maxMonths: LOCAL_REPLAY_MONTHS,
         maxSongs: MONTHLY_TOP_SONGS,
         maxArtists: MONTHLY_TOP_ARTISTS,
       }),
@@ -560,7 +568,7 @@ export const useStatsStore = defineStore('stats', () => {
         totalPlays: ownTotalPlays.value,
         daily: pruneDailyBuckets({ ...ownDaily.value }, 35),
         monthly: pruneMonthlyBuckets(ownMonthly.value, {
-          maxMonths: MONTHLY_HISTORY_MONTHS,
+          maxMonths: LOCAL_REPLAY_MONTHS,
           maxSongs: MONTHLY_TOP_SONGS,
           maxArtists: MONTHLY_TOP_ARTISTS,
         }),
@@ -615,7 +623,7 @@ export const useStatsStore = defineStore('stats', () => {
       ownArtists.value = cleanOwnSource.artists && typeof cleanOwnSource.artists === 'object' ? { ...cleanOwnSource.artists } : {};
       if (cleanOwnSource.monthly && typeof cleanOwnSource.monthly === 'object') {
         ownMonthly.value = pruneMonthlyBuckets(cleanOwnSource.monthly, {
-          maxMonths: MONTHLY_HISTORY_MONTHS,
+          maxMonths: LOCAL_REPLAY_MONTHS,
           maxSongs: MONTHLY_TOP_SONGS,
           maxArtists: MONTHLY_TOP_ARTISTS,
         });
@@ -662,13 +670,18 @@ export const useStatsStore = defineStore('stats', () => {
     }
     if (loaded && scope === archiveScope.value) return;
     const switching = loaded;
-    const savedV2 = await echoSystem.kvGetJson<Partial<PersistedListeningStatsV2> | null>(STATS_KEY_V2 + scope, null);
+    const [savedV2, savedTracks] = await Promise.all([
+      echoSystem.kvGetJson<Partial<PersistedListeningStatsV2> | null>(STATS_KEY_V2 + scope, null),
+      echoSystem.kvGetJson<Record<string, ListenedTrack>>(TRACKS_KEY + scope, {}),
+    ]);
     if (loaded && saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
       await echoSystem.kvSetJson(storageKey.value, exportSnapshot());
     }
     archiveScope.value = scope;
+    listenedTracks.value = savedTracks || {};
+    previousPlay = { key: '', day: '', consecutive: 0 };
     loaded = true;
     if (savedV2 && typeof savedV2 === 'object') {
       await importSnapshot(savedV2);
@@ -710,7 +723,11 @@ export const useStatsStore = defineStore('stats', () => {
     nextHours[h] = { seconds: nextHours[h].seconds, plays: nextHours[h].plays + 1 };
     hourly.value = nextHours;
 
-    const key = song.hash ? song.hash.toLowerCase() : song.id;
+    const key = listeningKey(song);
+    const consecutive = previousPlay.key === key && previousPlay.day === today ? previousPlay.consecutive + 1 : 1;
+    previousPlay = { key, day: today, consecutive };
+    listenedTracks.value[key] = addListenedTrack(listenedTracks.value[key], song, consecutive);
+    void echoSystem.kvSetJson(TRACKS_KEY + archiveScope.value, toRaw(listenedTracks.value)).catch(() => {});
     const monthKey = today.slice(0, 7);
     ownMonthly.value = bumpMonthlyPlayMap(ownMonthly.value, monthKey, today, h, song, key);
     const prevOwnSong = ownSongs.value[key];
@@ -718,7 +735,7 @@ export const useStatsStore = defineStore('stats', () => {
       key,
       title: song.title,
       artist: song.artist,
-      coverUrl: song.coverUrl || prevOwnSong?.coverUrl || '',
+      coverUrl: listenedTracks.value[key].song.coverUrl || prevOwnSong?.coverUrl || '',
       count: (prevOwnSong?.count || 0) + 1,
       lastPlayedAt: Date.now(),
     };
@@ -752,7 +769,12 @@ export const useStatsStore = defineStore('stats', () => {
     ownMonthly.value = bumpMonthlyDeltaMap(ownMonthly.value, monthKey, today, h, deltaSec);
     monthly.value = bumpMonthlyDeltaMap(monthly.value, monthKey, today, h, deltaSec);
 
-    recomputeAggregatedFromShards({ recomputeMonthly: false });
+    // These ticks arrive many times a second. Only duration counters changed,
+    // so leave track rankings and peer shards untouched.
+    const prevDay = daily.value[today] || { seconds: 0, plays: 0 };
+    daily.value[today] = { seconds: prevDay.seconds + deltaSec, plays: prevDay.plays };
+    todaySeconds.value = daily.value[today].seconds;
+    totalSeconds.value += deltaSec;
     schedulePersist();
   }
 
@@ -801,6 +823,7 @@ export const useStatsStore = defineStore('stats', () => {
     monthly,
     hourly,
     songs,
+    listenedTracks,
     last7DaysSeries,
     today24HourSeries,
     topSongs,

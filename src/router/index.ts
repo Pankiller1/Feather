@@ -99,6 +99,12 @@ const router = createRouter({
       meta: { tab: 'library', depth: 1, title: 'Plugin' },
     },
     {
+      path: '/desktop/mixes',
+      name: 'desktop-mixes',
+      component: () => import('@/desktop/views/DesktopMixesView.vue'),
+      meta: { tab: 'library', depth: 0, title: 'Smart playlists' },
+    },
+    {
       path: '/desktop/replay',
       name: 'desktop-replay',
       component: () => import('@/desktop/views/DesktopReplayView.vue'),

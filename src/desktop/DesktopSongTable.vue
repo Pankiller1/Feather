@@ -80,6 +80,7 @@ const playlistsStore = usePlaylistsStore();
 const plugins = usePluginsStore();
 const connect = useConnectStore();
 const settings = useSettingsStore();
+const rowHeight = computed(() => settings.desktopRowDensity === 'compact' ? 38 : settings.desktopRowDensity === 'comfortable' ? 60 : ROW_HEIGHT);
 const ui = useUiStore();
 const desktop = useDesktopStore();
 const desktopDownloads = useDesktopDownloadStore();
@@ -172,7 +173,7 @@ const displayedRows = computed(() => {
 
 const virtual = useDesktopVirtualList({
   items: displayedRows,
-  itemHeight: ROW_HEIGHT,
+  itemHeight: rowHeight,
   overscan: 10,
   containerRef: externalScrollRef,
   anchorRef: rowsAnchorRef,
@@ -210,7 +211,7 @@ function isCurrent(song: Song): boolean {
 }
 
 function isFavorite(song: Song): boolean {
-  return Boolean(song.hash && player.favoriteHashes.has(song.hash.toLowerCase()));
+  return player.isSongFavorite(song);
 }
 
 function formatDuration(sec?: number): string {
@@ -726,6 +727,7 @@ defineExpose({
         <div
           v-for="{ item: entry, index: displayIdx } in virtual.visibleEntries.value"
           :key="songRowKey(entry.song, entry.originalIndex)"
+          :style="{ height: rowHeight + 'px' }"
           :data-song-key="songIdentityKey(entry.song)"
           draggable="true"
           class="dt-table-grid group grid items-center gap-3 h-12 px-3 rounded-[8px] transition-colors cursor-default"
@@ -798,7 +800,8 @@ defineExpose({
 
           <!-- Artwork + Song Title + Quality / VIP Badges -->
           <div class="flex items-center gap-3 min-w-0">
-            <div class="w-10 h-10 rounded-[8px] overflow-hidden bg-[var(--bg-subtle)] shrink-0">
+            <div class="w-10 h-10 rounded-[8px] overflow-hidden bg-[var(--bg-subtle)] shrink-0"
+              :style="{ width: (rowHeight - 8) + 'px', height: (rowHeight - 8) + 'px' }">
               <DesktopSmartImage :src="entry.song.coverUrl" :alt="entry.song.title" />
             </div>
 

@@ -21,7 +21,7 @@ const router = useRouter();
 const player = usePlayerStore();
 const ui = useUiStore();
 const desktop = useDesktopStore();
-const { t } = useI18n();
+const { t, effectiveLocale } = useI18n();
 
 const scrollRef = ref<HTMLElement | null>(null);
 const filterInputRef = ref<HTMLInputElement | null>(null);
@@ -50,38 +50,67 @@ const filteredSongs = computed(() => {
   );
 });
 
-const subtitleMeta = computed(() => {
-  const parts: string[] = [];
-  if (displayArtist.value) parts.push(displayArtist.value);
-  if (album.value?.publishDate) parts.push(album.value.publishDate);
-  if (album.value?.language) parts.push(album.value.language);
-  return parts.join(' · ');
+const releaseBadge = computed(() => {
+  const date = album.value?.publishDate?.trim();
+  if (!date || date === '0000-00-00') return t('album.badge');
+  const release = new Date(`${date}T00:00:00Z`);
+  const label = Number.isFinite(release.getTime())
+    ? new Intl.DateTimeFormat(effectiveLocale.value, { dateStyle: 'long', timeZone: 'UTC' }).format(release)
+    : date;
+  return `${t('album.badge')} · ${label}`;
 });
 
+const albumDuration = computed(() => {
+  const list = songs.value;
+  if (!list.length || list.some((s) => !Number.isFinite(s.duration) || s.duration <= 0)) return '';
+  const seconds = Math.round(list.reduce((total, song) => total + song.duration, 0));
+  const unit = (value: number, name: string) => value
+    ? new Intl.NumberFormat(effectiveLocale.value, { style: 'unit', unit: name, unitDisplay: 'narrow' }).format(value)
+    : '';
+  return [
+    unit(Math.floor(seconds / 3600), 'hour'),
+    unit(Math.floor(seconds / 60) % 60, 'minute'),
+    unit(seconds % 60, 'second'),
+  ].filter(Boolean).join(effectiveLocale.value === 'en' ? ' ' : '');
+});
+const subtitleMeta = computed(() => [album.value?.language, albumDuration.value].filter(Boolean).join(' · '));
+
+let loadSeq = 0;
 async function loadAlbum() {
+  const seq = ++loadSeq;
+  album.value = null;
   loading.value = true;
   filterQuery.value = '';
   dynamicCoverVideoUrl.value = '';
   try {
-    album.value = await kugouApi.getAlbumDetail(albumId.value);
+    const detail = await kugouApi.getAlbumDetail(albumId.value);
+    if (seq !== loadSeq) return;
+    album.value = detail;
     const firstTrack = album.value?.songs?.[0];
     if (firstTrack?.mixSongId) {
       void kugouApi
         .getAlbumDynamicCover(firstTrack.mixSongId, albumId.value)
         .then((dc) => {
-          if (dc?.videoUrl) dynamicCoverVideoUrl.value = dc.videoUrl;
+          if (seq === loadSeq && dc?.videoUrl) dynamicCoverVideoUrl.value = dc.videoUrl;
         })
         .catch(() => {});
     }
   } catch {
-    album.value = null;
+    if (seq === loadSeq) album.value = null;
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
 
+// An in-album search locates a track without changing the record's playing order.
+function playAlbum(from?: Song) {
+  const list = songs.value;
+  const index = from ? list.indexOf(from) : 0;
+  if (list.length && index >= 0) void player.playQueue(list, index, 'sequence');
+}
+
 function shufflePlay() {
-  const list = filteredSongs.value;
+  const list = songs.value;
   if (!list.length) return;
   const idx = Math.floor(Math.random() * list.length);
   void player.playQueue(list, idx, 'shuffle');
@@ -125,9 +154,9 @@ onMounted(() => void loadAlbum());
         :description="album?.intro || ''"
         :cover-url="displayCover"
         :dynamic-cover-video-url="dynamicCoverVideoUrl"
-        badge-text="ALBUM"
-        :track-count="filteredSongs.length"
-        @play-all="filteredSongs.length && player.playQueue(filteredSongs, 0)"
+        :badge-text="releaseBadge"
+        :track-count="songs.length"
+        @play-all="playAlbum()"
         @shuffle-all="shufflePlay"
       />
 
@@ -135,7 +164,8 @@ onMounted(() => void loadAlbum());
         <button
           v-if="displayArtist"
           type="button"
-          class="dt-liquid-pill h-8.5 px-3.5 rounded-full text-[12.5px] font-semibold am-accent-text hover:underline cursor-pointer"
+          class="dt-liquid-pill h-8.5 px-3.5 rounded-full text-[12.5px] font-semibold am-accent-text hover:underline cursor-pointer truncate max-w-full"
+          :title="displayArtist"
           @click="openArtist"
         >
           {{ displayArtist }} →
@@ -172,7 +202,7 @@ onMounted(() => void loadAlbum());
         :songs="filteredSongs"
         :scroll-container="scrollRef"
         :empty-text="t('desktop.table.empty')"
-        @play="(_, idx) => player.playQueue(filteredSongs, idx)"
+        @play="playAlbum"
       />
     </div>
   </div>

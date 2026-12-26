@@ -1,3 +1,4 @@
+import { navIds, orderedNav } from '@/desktop/sidebarLayout';
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import type { AudioQuality, PlaylistSortMode } from '@/types/music';
@@ -52,6 +53,10 @@ export {
 
 export type AppearanceMode = 'system' | 'light' | 'dark';
 export type AccentThemeMode = 'dynamic' | 'apple-music-red' | 'moonlit-indigo';
+export type DesktopRowDensity = 'compact' | 'standard' | 'comfortable';
+function rowDensity(value: unknown): DesktopRowDensity {
+  return value === 'compact' || value === 'comfortable' ? value : 'standard';
+}
 export type DesktopDoubleClickMode = 'play-all' | 'insert-single';
 export type DesktopFontPreset = 'system' | 'pingfang' | 'source-han' | 'harmony' | 'lxgw';
 export type AppLocale = 'system' | 'zh-CN' | 'zh-TW' | 'en';
@@ -61,6 +66,7 @@ export type LyricHighlightColor = 'white' | 'accent' | 'gold' | 'cyan';
 export type LyricLineSpacing = 'compact' | 'normal' | 'relaxed';
 export type LyricAlignMode = 'auto' | 'center' | 'left';
 export type LyricRenderMode = 'karaoke' | 'line';
+export type PoemStyle = 'quill' | 'classic';
 export type TrackTransitionFadeMs = 0 | 1500 | 3000 | 5000;
 export type { OutputGainDb, TransitionModeId };
 export type DesktopLyricsColorPreset = 'dynamic' | 'white' | 'gold' | 'cyan';
@@ -85,6 +91,7 @@ export interface PersistedSettings {
   lyricLineSpacing?: LyricLineSpacing;
   lyricAlign?: LyricAlignMode;
   lyricRenderMode: LyricRenderMode;
+  poemStyle?: PoemStyle;
   quality: AudioQuality;
   songEffectId: SongEffectId;
   eqPreset: EqPresetId;
@@ -134,6 +141,9 @@ export interface PersistedSettings {
   desktopImmersiveMotion?: boolean;
   desktopImmersiveKeepScreenOn?: boolean;
   desktopCustomShortcuts?: Record<string, string>;
+  desktopRowDensity?: DesktopRowDensity;
+  desktopSidebarOrder?: string[];
+  desktopPinnedNavIds?: string[];
   desktopHiddenSidebarItems?: string[];
   desktopPinnedPluginIds?: string[];
   desktopUnpinnedPluginIds?: string[];
@@ -166,6 +176,7 @@ const DEFAULTS: PersistedSettings = {
   lyricLineSpacing: 'normal',
   lyricAlign: 'auto',
   lyricRenderMode: 'karaoke',
+  poemStyle: 'quill',
   quality: 'flac',
   songEffectId: 'off',
   eqPreset: 'flat',
@@ -386,6 +397,10 @@ export function sanitizeLyricAlign(raw: unknown): LyricAlignMode {
   return 'auto';
 }
 
+function sanitizePoemStyle(raw: unknown): PoemStyle {
+  return raw === 'classic' ? 'classic' : 'quill';
+}
+
 export function sanitizeDefaultPlaylistSort(raw: unknown): PlaylistSortMode {
   if (raw === 'newest' || raw === 'oldest' || raw === 'title' || raw === 'artist' || raw === 'default') {
     return raw;
@@ -465,6 +480,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const lyricLineSpacing = ref<LyricLineSpacing>(DEFAULTS.lyricLineSpacing ?? 'normal');
   const lyricAlign = ref<LyricAlignMode>(DEFAULTS.lyricAlign ?? 'auto');
   const lyricRenderMode = ref<LyricRenderMode>(DEFAULTS.lyricRenderMode);
+  const poemStyle = ref<PoemStyle>(sanitizePoemStyle(DEFAULTS.poemStyle));
   const quality = ref<AudioQuality>(DEFAULTS.quality);
   const songEffectId = ref<SongEffectId>(DEFAULTS.songEffectId);
   const eqPreset = ref<EqPresetId>(DEFAULTS.eqPreset);
@@ -512,6 +528,9 @@ export const useSettingsStore = defineStore('settings', () => {
   const desktopImmersiveMotion = ref<boolean>(DEFAULTS.desktopImmersiveMotion ?? true);
   const desktopImmersiveKeepScreenOn = ref<boolean>(DEFAULTS.desktopImmersiveKeepScreenOn ?? true);
   const desktopCustomShortcuts = ref<Record<string, string>>({});
+  const desktopRowDensity = ref<DesktopRowDensity>('standard');
+  const desktopSidebarOrder = ref<string[]>(orderedNav([]));
+  const desktopPinnedNavIds = ref<string[]>([]);
   const desktopHiddenSidebarItems = ref<string[]>([]);
   const desktopPinnedPluginIds = ref<string[]>([]);
   const desktopUnpinnedPluginIds = ref<string[]>([]);
@@ -810,6 +829,7 @@ export const useSettingsStore = defineStore('settings', () => {
     lyricLineSpacing.value = sanitizeLyricLineSpacing(saved.lyricLineSpacing);
     lyricAlign.value = sanitizeLyricAlign(saved.lyricAlign);
     lyricRenderMode.value = sanitizeLyricRenderMode(saved.lyricRenderMode);
+    poemStyle.value = sanitizePoemStyle(saved.poemStyle);
     quality.value = sanitizeQuality(saved.quality);
     // Always cold-start in original vocal mix ('off') so a previous track's accompaniment session
     // never traps subsequent launches in track 0 accompaniment.
@@ -889,6 +909,9 @@ export const useSettingsStore = defineStore('settings', () => {
             ),
           )
         : {};
+    desktopRowDensity.value = rowDensity(saved.desktopRowDensity);
+    desktopSidebarOrder.value = orderedNav(saved.desktopSidebarOrder);
+    desktopPinnedNavIds.value = navIds(saved.desktopPinnedNavIds);
     desktopHiddenSidebarItems.value = Array.isArray(saved.desktopHiddenSidebarItems)
       ? Array.from(
           new Set(
@@ -991,6 +1014,7 @@ export const useSettingsStore = defineStore('settings', () => {
       lyricLineSpacing,
       lyricAlign,
       lyricRenderMode,
+      poemStyle,
       quality,
       songEffectId,
       eqPreset,
@@ -1039,6 +1063,9 @@ export const useSettingsStore = defineStore('settings', () => {
       desktopImmersiveKeepScreenOn,
       macosMenuBarLyrics,
       desktopCustomShortcuts,
+      desktopRowDensity,
+      desktopSidebarOrder,
+      desktopPinnedNavIds,
       desktopHiddenSidebarItems,
       desktopPinnedPluginIds,
       desktopUnpinnedPluginIds,
@@ -1115,6 +1142,7 @@ export const useSettingsStore = defineStore('settings', () => {
       lyricLineSpacing: sanitizeLyricLineSpacing(lyricLineSpacing.value),
       lyricAlign: sanitizeLyricAlign(lyricAlign.value),
       lyricRenderMode: lyricRenderMode.value,
+      poemStyle: sanitizePoemStyle(poemStyle.value),
       quality: quality.value,
       songEffectId: sanitizeSongEffectId(songEffectId.value),
       eqPreset: eqPreset.value,
@@ -1164,6 +1192,9 @@ export const useSettingsStore = defineStore('settings', () => {
       desktopImmersiveMotion: desktopImmersiveMotion.value,
       desktopImmersiveKeepScreenOn: desktopImmersiveKeepScreenOn.value,
       desktopCustomShortcuts: { ...desktopCustomShortcuts.value },
+      desktopRowDensity: desktopRowDensity.value,
+      desktopSidebarOrder: [...desktopSidebarOrder.value],
+      desktopPinnedNavIds: [...desktopPinnedNavIds.value],
       desktopHiddenSidebarItems: [...desktopHiddenSidebarItems.value],
       desktopPinnedPluginIds: [...desktopPinnedPluginIds.value],
       desktopUnpinnedPluginIds: [...desktopUnpinnedPluginIds.value],
@@ -1204,6 +1235,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     if (saved.lyricAlign !== undefined) lyricAlign.value = sanitizeLyricAlign(saved.lyricAlign);
     if (saved.lyricRenderMode) lyricRenderMode.value = sanitizeLyricRenderMode(saved.lyricRenderMode);
+    if (saved.poemStyle !== undefined) poemStyle.value = sanitizePoemStyle(saved.poemStyle);
     if (saved.quality) quality.value = sanitizeQuality(saved.quality);
     if (saved.songEffectId !== undefined) songEffectId.value = sanitizeSongEffectId(saved.songEffectId);
     if (saved.eqPreset) eqPreset.value = sanitizeEqPreset(saved.eqPreset);
@@ -1305,6 +1337,9 @@ export const useSettingsStore = defineStore('settings', () => {
         ),
       );
     }
+    if (saved.desktopRowDensity) desktopRowDensity.value = rowDensity(saved.desktopRowDensity);
+    if (saved.desktopSidebarOrder) desktopSidebarOrder.value = orderedNav(saved.desktopSidebarOrder);
+    if (saved.desktopPinnedNavIds) desktopPinnedNavIds.value = navIds(saved.desktopPinnedNavIds);
     if (Array.isArray(saved.desktopHiddenSidebarItems)) {
       desktopHiddenSidebarItems.value = Array.from(
         new Set(
@@ -1468,6 +1503,8 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   function resetDesktopSidebarItems() {
+    desktopSidebarOrder.value = orderedNav([]);
+    desktopPinnedNavIds.value = [];
     desktopHiddenSidebarItems.value = [];
     desktopPinnedPluginIds.value = [];
     desktopUnpinnedPluginIds.value = [];
@@ -1525,6 +1562,7 @@ export const useSettingsStore = defineStore('settings', () => {
     lyricLineSpacing,
     lyricAlign,
     lyricRenderMode,
+    poemStyle,
     quality,
     songEffectId,
     eqPreset,
@@ -1582,6 +1620,9 @@ export const useSettingsStore = defineStore('settings', () => {
     desktopImmersiveMotion,
     desktopImmersiveKeepScreenOn,
     desktopCustomShortcuts,
+    desktopRowDensity,
+    desktopSidebarOrder,
+    desktopPinnedNavIds,
     desktopHiddenSidebarItems,
     desktopPinnedPluginIds,
     desktopUnpinnedPluginIds,

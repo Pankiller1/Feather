@@ -13,8 +13,9 @@ import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
 import iconDevices from '@iconify/icons-tabler/devices';
 import type { AccountProfile } from '@/stores/accounts';
 import { useAccountsStore } from '@/stores/accounts';
-import { usePlayerStore } from '@/stores/player';
-import { useStatsStore, type SongPlayStat } from '@/stores/stats';
+import { useReplayCatalog } from '../useReplayCatalog';
+import DesktopReplayPeriod from '../components/DesktopReplayPeriod.vue';
+import { useStatsStore } from '@/stores/stats';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import ListeningStatsChart from '@/components/ListeningStatsChart.vue';
@@ -22,7 +23,7 @@ import MonthlyListeningReport from '@/components/MonthlyListeningReport.vue';
 import LoginDevicesSheet from '@/components/LoginDevicesSheet.vue';
 
 const accounts = useAccountsStore();
-const player = usePlayerStore();
+const catalog = useReplayCatalog();
 const stats = useStatsStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -121,20 +122,6 @@ const vipMatrix = computed(() => {
 
 const topSongMaxCount = computed(() => Math.max(1, stats.topSongs[0]?.count || 1));
 
-function playTopStatSong(stat: SongPlayStat) {
-  const matched =
-    player.recentPlays.find(
-      (s) =>
-        (s.hash || s.id).toLowerCase() === stat.key.toLowerCase() ||
-        (s.title === stat.title && s.artist === stat.artist),
-    ) || null;
-  if (matched) {
-    void player.playSong(matched);
-    return;
-  }
-  ui.showToast(`${stat.title} — ${stat.artist}`);
-}
-
 async function onRefreshProfile() {
   if (!active.value || accounts.refreshing) return;
   await accounts.refreshAccountProfile(active.value.userid);
@@ -184,7 +171,9 @@ async function onRefreshProfile() {
         </div>
       </header>
 
-      <MonthlyListeningReport variant="narrative" />
+      <DesktopReplayPeriod :catalog="catalog">
+        <MonthlyListeningReport variant="narrative" />
+      </DesktopReplayPeriod>
 
       <!-- Apple ID Minimalist Editorial Profile Banner (Zero Gaudy Colored Boxes!) -->
       <section
@@ -330,7 +319,7 @@ async function onRefreshProfile() {
                 :key="item.key"
                 type="button"
                 class="group w-full px-3 py-2.5 rounded-[10px] border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-3 text-left cursor-pointer transition-colors"
-                @click="playTopStatSong(item)"
+                @click="catalog.play(item)"
               >
                 <span class="w-5 text-center text-[12.5px] font-bold tabular-nums text-[var(--text-tertiary)] shrink-0">
                   {{ idx + 1 }}

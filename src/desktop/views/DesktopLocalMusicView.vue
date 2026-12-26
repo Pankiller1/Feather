@@ -28,11 +28,13 @@ import DesktopSongTable from '../DesktopSongTable.vue';
 import DesktopSegmentedGlider from '../components/DesktopSegmentedGlider.vue';
 import {
   hydrateLocalTrackCovers,
+  localAlbumArtist,
+  localAlbumKey,
   normalizeAlbumBucket,
   normalizeArtistBucket,
   type CoverHydrationProgress,
 } from '../desktopCoverHydrator';
-import { formatFileSize, importDroppedAudioFiles, localTrackToSong } from '../localAudioHelper';
+import { compareLocalAlbumTracks, formatFileSize, importDroppedAudioFiles, localTrackToSong } from '../localAudioHelper';
 
 const player = usePlayerStore();
 const connect = useConnectStore();
@@ -46,7 +48,7 @@ const { scanning, hasScanned, customFolders, tracks, discoveredFolders } = store
 const matchingCovers = ref(false);
 const coverProgress = ref<CoverHydrationProgress>({ done: 0, total: 0, matched: 0 });
 const viewMode = ref<LocalViewMode>('songs');
-const drillGroup = ref<{ kind: 'album' | 'artist' | 'folder'; name: string } | null>(null);
+const drillGroup = ref<{ kind: 'album' | 'artist' | 'folder'; name: string; key: string } | null>(null);
 const activeFormat = ref<string>('all');
 const keyword = ref('');
 const zoneDragOver = ref(false);
@@ -83,16 +85,13 @@ const missingCoverCount = computed(() =>
 const filteredTracks = computed<LocalAudioTrackInfo[]>(() => {
   const q = keyword.value.trim().toLowerCase();
   const group = drillGroup.value;
-  return tracks.value.filter((tr) => {
+  const filtered = tracks.value.filter((tr) => {
     if (viewMode.value === 'favorites' && !group) {
       if (!player.isSongFavorite(localTrackToSong(tr))) return false;
     }
     if (group) {
       if (group.kind === 'folder' && tr.folder !== group.name) return false;
-      if (group.kind === 'album') {
-        const albumName = normalizeAlbumBucket(tr.album) || t('desktop.local.unknownAlbum');
-        if (albumName !== group.name) return false;
-      }
+      if (group.kind === 'album' && localAlbumKey(tr) !== group.key) return false;
       if (group.kind === 'artist') {
         const artistName = normalizeArtistBucket(tr.artist) || t('desktop.local.unknownArtist');
         if (artistName !== group.name) return false;
@@ -103,10 +102,12 @@ const filteredTracks = computed<LocalAudioTrackInfo[]>(() => {
     return (
       tr.title.toLowerCase().includes(q) ||
       tr.artist.toLowerCase().includes(q) ||
+      localAlbumArtist(tr).toLowerCase().includes(q) ||
       tr.album.toLowerCase().includes(q) ||
       tr.fileName.toLowerCase().includes(q)
     );
   });
+  return group?.kind === 'album' ? filtered.sort(compareLocalAlbumTracks) : filtered;
 });
 
 const tableSongs = computed(() => filteredTracks.value.map(localTrackToSong));
@@ -126,22 +127,26 @@ interface LocalGroupCard {
   tracks: LocalAudioTrackInfo[];
 }
 
-const albumGroups = computed<LocalGroupCard[]>(() => {
-  const map = new Map<string, LocalGroupCard>();
+type LocalAlbumCard = LocalGroupCard & { key: string };
+const albumGroups = computed(() => {
+  const map = new Map<string, LocalAlbumCard>();
   const q = keyword.value.trim().toLowerCase();
   for (const tr of tracks.value) {
     const albumName = normalizeAlbumBucket(tr.album) || t('desktop.local.unknownAlbum');
-    if (q && !albumName.toLowerCase().includes(q) && !tr.artist.toLowerCase().includes(q)) continue;
-    let bucket = map.get(albumName);
+    const albumArtist = localAlbumArtist(tr);
+    if (q && ![albumName, albumArtist, tr.artist].some((v) => v.toLowerCase().includes(q))) continue;
+    const key = localAlbumKey(tr);
+    let bucket = map.get(key);
     if (!bucket) {
       bucket = {
+        key,
         name: albumName,
-        subtitle: normalizeArtistBucket(tr.artist) || t('desktop.local.unknownArtist'),
+        subtitle: albumArtist || t('desktop.local.unknownArtist'),
         count: 0,
         coverUrl: '',
         tracks: [],
       };
-      map.set(albumName, bucket);
+      map.set(key, bucket);
     }
     bucket.count += 1;
     bucket.tracks.push(tr);
@@ -206,16 +211,6 @@ const folderGroups = computed<LocalGroupCard[]>(() => {
   return Array.from(map.values()).sort((a, b) => b.count - a.count);
 });
 
-function patchTrackCover(trackId: string, coverUrl: string) {
-  const idx = tracks.value.findIndex((t) => t.id === trackId);
-  if (idx >= 0) {
-    tracks.value[idx] = {
-      ...tracks.value[idx],
-      coverUrl,
-    };
-  }
-}
-
 async function runCoverHydration(allowOnline: boolean, opts?: { silent?: boolean }) {
   if (!tracks.value.length) return;
   const silent = Boolean(opts?.silent);
@@ -227,6 +222,11 @@ async function runCoverHydration(allowOnline: boolean, opts?: { silent?: boolean
     matchingCovers.value = true;
   }
   try {
+    const byId = new Map(tracks.value.map((tr) => [tr.id, tr]));
+    const patchTrackCover = (id: string, url: string) => {
+      const track = byId.get(id);
+      if (!sig.aborted && track) track.coverUrl = url;
+    };
     const res = await hydrateLocalTrackCovers(tracks.value, patchTrackCover, {
       allowOnline,
       maxOnlineLookups: allowOnline ? 80 : 0,
@@ -317,14 +317,15 @@ function playAll(shuffle = false) {
 }
 
 function playGroupTracks(group: LocalGroupCard) {
-  const songs = group.tracks.map(localTrackToSong);
+  const isAlbum = 'key' in group;
+  const songs = (isAlbum ? [...group.tracks].sort(compareLocalAlbumTracks) : group.tracks).map(localTrackToSong);
   if (songs.length) {
-    void player.playQueue(songs, 0);
+    void player.playQueue(songs, 0, isAlbum ? 'sequence' : undefined);
   }
 }
 
-function openGroup(kind: 'album' | 'artist' | 'folder', name: string) {
-  drillGroup.value = { kind, name };
+function openGroup(kind: 'album' | 'artist' | 'folder', name: string, key = name) {
+  drillGroup.value = { kind, name, key };
 }
 
 function onSwitchViewMode(mode: string) {
@@ -558,9 +559,9 @@ onUnmounted(() => {
       >
         <div
           v-for="alb in albumGroups"
-          :key="alb.name"
+          :key="alb.key"
           class="dt-card-lift group p-3 rounded-[12px] bg-[var(--dt-glass-card-bg)] border border-[var(--dt-panel-border)] cursor-pointer"
-          @click="openGroup('album', alb.name)"
+          @click="openGroup('album', alb.name, alb.key)"
         >
           <div class="relative aspect-square rounded-[10px] overflow-hidden bg-[var(--bg-subtle)] border border-[var(--dt-hairline)] mb-2.5">
             <img v-if="alb.coverUrl" :src="alb.coverUrl" alt="" loading="lazy" class="w-full h-full object-cover" />

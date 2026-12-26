@@ -2,6 +2,9 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
+import { navGroups } from './sidebarLayout';
+import { useDesktopText } from './desktopText';
+import iconWand from '@iconify/icons-tabler/wand';
 import iconHome from '@iconify/icons-tabler/home';
 import iconSparkles from '@iconify/icons-tabler/sparkles';
 import iconRadio from '@iconify/icons-tabler/radio';
@@ -64,6 +67,7 @@ const desktop = useDesktopStore();
 const downloads = useDesktopDownloadStore();
 const connect = useConnectStore();
 const { t } = useI18n();
+const tr = useDesktopText();
 
 type SidebarPlaylistTab = 'created' | 'collected';
 type SidebarSortMode = 'default' | 'count' | 'name';
@@ -138,12 +142,24 @@ const discoverNav = computed(() =>
 const libraryNav = computed(() =>
   [
     { id: 'library', path: '/library', label: t('desktop.nav.library'), icon: iconBooks },
+    { id: 'mixes', path: '/desktop/mixes', label: tr('智能歌单', '智慧型播放列表', 'Smart Playlists'), icon: iconWand },
     { id: 'local', path: '/desktop/local', label: t('desktop.nav.local'), icon: iconFileMusic },
     { id: 'cloud', path: '/desktop/cloud', label: t('desktop.nav.cloud'), icon: iconCloud },
     { id: 'recent', path: '/recent', label: t('desktop.nav.recent'), icon: iconClock },
     { id: 'replay', path: '/desktop/replay', label: t('desktop.nav.replay'), icon: iconChartBar },
   ].filter((item) => settings.isDesktopSidebarItemVisible(item.id)),
 );
+
+const sections = computed(() => {
+  const groups = navGroups(settings.desktopSidebarOrder, settings.desktopPinnedNavIds);
+  const visible = [...discoverNav.value, ...libraryNav.value];
+  const items = (group: string[]) => group.flatMap(id => visible.filter(item => item.id === id));
+  return [
+    { id: 'pinned', label: tr('置顶','置頂','Pinned'), items: items(groups.pinned) },
+    { id: 'discover', label: t('desktop.nav.discover'), items: items(groups.discover) },
+    { id: 'library', label: t('desktop.nav.librarySection'), items: items(groups.library) },
+  ].filter(section => section.items.length);
+});
 
 const pinnedExtensionNav = computed(() => {
   if (plugins.safeMode) return [];
@@ -413,17 +429,16 @@ onUnmounted(() => {
       data-sidebar-wheel-scroll
       @wheel="onSidebarWheel"
     >
-      <!-- Discover -->
-      <div>
+      <div v-for="section in sections" :key="section.id">
         <div
           v-if="!desktop.sidebarCollapsed"
           class="px-2.5 pb-1.5 text-[11.5px] font-semibold text-[var(--text-secondary)]"
         >
-          {{ t('desktop.nav.discover') }}
+          {{ section.label }}
         </div>
         <div class="space-y-0.5">
           <button
-            v-for="item in discoverNav"
+            v-for="item in section.items"
             :key="item.id"
             type="button"
             class="dt-nav-item w-full h-8.5 rounded-lg border-0 flex items-center gap-2.5 text-[13.5px] transition-colors cursor-pointer"
@@ -437,37 +452,7 @@ onUnmounted(() => {
             :title="desktop.sidebarCollapsed ? item.label : undefined"
             @click="router.push(item.path)"
           >
-            <Icon :icon="item.icon" class="w-[18px] h-[18px] shrink-0 am-accent-text" />
-            <span v-if="!desktop.sidebarCollapsed" class="truncate">{{ item.label }}</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- My Music -->
-      <div v-if="libraryNav.length">
-        <div
-          v-if="!desktop.sidebarCollapsed"
-          class="px-2.5 pb-1.5 text-[11.5px] font-semibold text-[var(--text-secondary)]"
-        >
-          {{ t('desktop.nav.librarySection') }}
-        </div>
-        <div class="space-y-0.5">
-          <button
-            v-for="item in libraryNav"
-            :key="item.id"
-            type="button"
-            class="dt-nav-item w-full h-8.5 rounded-lg border-0 flex items-center gap-2.5 text-[13.5px] transition-colors cursor-pointer"
-            :class="[
-              desktop.sidebarCollapsed ? 'justify-center px-0' : 'px-2.5',
-              isRouteActive(item.path)
-                ? 'dt-nav-active'
-                : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--dt-hover-row)]',
-            ]"
-            :aria-current="isRouteActive(item.path) ? 'page' : undefined"
-            :title="desktop.sidebarCollapsed ? item.label : undefined"
-            @click="router.push(item.path)"
-          >
-            <Icon :icon="item.icon" class="w-[18px] h-[18px] shrink-0 am-accent-text" />
+            <Icon :icon="item.icon" class="w-[18px] h-[18px] shrink-0" :class="isRouteActive(item.path) ? 'am-accent-text' : 'text-[var(--text-secondary)]'" />
             <span v-if="!desktop.sidebarCollapsed" class="truncate flex-1 text-left">{{ item.label }}</span>
           </button>
         </div>
@@ -515,7 +500,7 @@ onUnmounted(() => {
       </div>
 
       <!-- EchoMusic Dual-Category Playlists (Section Toolbar + Full-Width Tab Switcher) -->
-      <div v-if="!desktop.sidebarCollapsed && settings.isDesktopSidebarItemVisible('playlists')" data-sidebar-playlists-section>
+      <div v-if="!desktop.sidebarCollapsed && accounts.isLoggedIn && settings.isDesktopSidebarItemVisible('playlists')" data-sidebar-playlists-section>
         <div class="px-2 pb-1.5 flex items-center justify-between gap-1">
           <span class="text-[11.5px] font-semibold text-[var(--text-secondary)] select-none">
             {{ t('desktop.nav.playlists') }}

@@ -14,7 +14,7 @@ import type { BoxRect } from '@/utils/heroMorph';
 
 export type DesktopInspectorTab = 'lyrics' | 'queue' | 'comments' | 'similar';
 export type DesktopImmersiveMode = 'studio' | 'centered' | 'vinyl' | 'covers' | 'solo' | 'theater';
-export type DesktopDockPopover = 'none' | 'audioFx' | 'playbackOptions' | 'connect';
+export type DesktopDockPopover = 'none' | 'audioFx' | 'playbackOptions' | 'connect' | 'more';
 
 export function sanitizeDesktopImmersiveMode(mode: unknown): DesktopImmersiveMode {
   if (mode === 'centered') return 'centered';

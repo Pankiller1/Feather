@@ -20,6 +20,7 @@ import { tauriSystemBridge } from '@/platform/tauriBridges';
 import { usePlayerStore } from '@/stores/player';
 import { useI18n } from '@/i18n';
 import { useDesktopStore } from './desktopState';
+import { useDesktopQueue } from './useDesktopQueue';
 
 const player = usePlayerStore();
 const desktop = useDesktopStore();
@@ -33,6 +34,11 @@ const scrubRatio = ref(0);
 const progressBarRef = ref<HTMLElement | null>(null);
 const volumeHudVisible = ref(false);
 const queueExpanded = ref(false);
+const miniQueueScroller = ref<HTMLElement | null>(null);
+const { text: queueText, miniQueue, pinned, summary: queueSummary } = useDesktopQueue();
+watch(() => player.currentIndex, () => {
+  if (miniQueueScroller.value) miniQueueScroller.value.scrollTop = 0;
+}, { flush: 'post' });
 const alwaysOnTop = ref(true);
 let volumeHudTimer: ReturnType<typeof setTimeout> | null = null;
 let rafId: number | null = null;
@@ -111,7 +117,7 @@ function toggleAlwaysOnTop() {
 
 function playMiniQueueAt(index: number) {
   if (index < 0 || index >= player.queue.length) return;
-  void player.playQueue(player.queue, index);
+  void player.playQueueIndex(index);
 }
 
 const progressPct = computed(() => {
@@ -363,19 +369,20 @@ function onWheelVolume(e: WheelEvent) {
     <!-- Expandable Frosted Glass Mini Up-Next Queue Drawer -->
     <div
       v-if="queueExpanded"
+      ref="miniQueueScroller"
       class="relative z-10 flex-1 min-h-0 border-t border-[var(--hairline)] px-2.5 py-2 overflow-y-auto dt-scroll space-y-1"
       data-mini-queue-drawer
       @wheel.stop
     >
       <div class="px-1.5 pb-0.5 flex items-center justify-between text-[10.5px] font-semibold text-[var(--text-tertiary)]">
-        <span>待播队列</span>
-        <span class="tabular-nums">{{ player.queue.length }} 首</span>
+        <span>{{ player.stopAfterCurrent ? queueText.stopped : t('desktop.inspector.tabQueue') }}</span>
+        <span class="tabular-nums">{{ queueSummary }}</span>
       </div>
       <div v-if="!player.queue.length" class="py-6 text-center text-[11.5px] text-[var(--text-tertiary)]">
-        暂无待播歌曲
+        {{ t('desktop.inspector.queueEmpty') }}
       </div>
       <button
-        v-for="(item, idx) in player.queue.slice(0, 24)"
+        v-for="{ song: item, index: idx } in miniQueue"
         :key="`${item.id}-${idx}`"
         type="button"
         class="w-full px-2 py-1.5 rounded-[9px] border-0 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
@@ -388,7 +395,10 @@ function onWheelVolume(e: WheelEvent) {
       >
         <div class="min-w-0 flex-1">
           <div class="text-[11.5px] truncate">{{ item.title }}</div>
-          <div class="text-[10px] text-[var(--text-secondary)] truncate">{{ item.artist }}</div>
+          <div class="text-[10px] text-[var(--text-secondary)] truncate">
+            <span v-if="pinned.has(idx)" class="am-accent-text">{{ queueText.pinned }} · </span>
+            {{ item.artist }}
+          </div>
         </div>
         <span v-if="idx === player.currentIndex" class="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0" />
       </button>

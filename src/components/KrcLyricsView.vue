@@ -21,6 +21,7 @@ const props = withDefaults(
     centered?: boolean;
     compact?: boolean;
     poem?: boolean;
+    previewTimeMs?: number;
     hideHover?: boolean;
     motion?: boolean;
     theme?: 'dark' | 'light';
@@ -43,6 +44,7 @@ const emit = defineEmits<{
 const player = usePlayerStore();
 const settings = useSettingsStore();
 const { t } = useI18n();
+const quill = computed(() => props.poem && settings.poemStyle === 'quill');
 
 const cues = computed<readonly PoemLine[]>(() =>
   props.poem ? preparePoemLines(player.lyrics.lines) : player.lyrics.lines,
@@ -58,8 +60,15 @@ const currentTrackOffsetKey = computed(() => {
 });
 const lyricOffsetMs = computed(() => settings.getLyricOffset(currentTrackOffsetKey.value));
 
+// The first interpolated position after resuming can include the time spent
+// paused. Bound it by the time since resume until the first new audio sample.
+let quillResume: { at: number; position: number } | null = null;
 function getRawShiftedTimeMs(): number {
-  return Math.max(0, player.getInterpolatedTimeMs() + lyricOffsetMs.value);
+  let position = props.previewTimeMs ?? player.getInterpolatedTimeMs();
+  if (quillResume && props.previewTimeMs === undefined) {
+    position = Math.min(position, quillResume.position + (performance.now() - quillResume.at) * player.playbackSpeed);
+  }
+  return Math.max(0, position + lyricOffsetMs.value);
 }
 
 const viewportRef = ref<HTMLElement | null>(null);
@@ -182,6 +191,8 @@ function rebuildLayout(snapToActive = false) {
       compact: props.compact,
       centered: props.centered,
       poem: props.poem,
+      quill: quill.value,
+      animatePoem: props.motion,
       renderMode: effectiveRenderMode.value,
     },
     measureTextWidth,
@@ -300,7 +311,8 @@ function scrollToActive(smooth = true) {
 function syncClock(forceSnap = false): boolean {
   const rawMs = getRawShiftedTimeMs();
   displayTimeMs = forceSnap ? rawMs : advanceMonotonicLyricTime(displayTimeMs, rawMs, player.isPlaying);
-  const nextIdx = findActiveLyricIndex(cues.value, displayTimeMs, 90);
+  // Let the last syllable finish before moving the nib to the next cue.
+  const nextIdx = findActiveLyricIndex(cues.value, displayTimeMs, quill.value ? 0 : 90);
   if (nextIdx !== activeIndex) {
     activeIndex = nextIdx;
     if (props.poem && (forceSnap || !props.motion)) {
@@ -645,10 +657,15 @@ function onWheel(e: WheelEvent) {
 }
 
 watch(
-  () => [props.active, player.isPlaying],
-  ([isActive]) => {
+  () => [props.active, player.isPlaying, player.isBuffering] as const,
+  ([isActive, playing, buffering], previous) => {
+    quillResume = null;
     if (isActive) {
-      syncClock(!player.isPlaying);
+      const continuing = quill.value && previous?.[0] && displayTimeMs >= 0 && props.previewTimeMs === undefined;
+      if (continuing && playing && !buffering) {
+        quillResume = { at: performance.now(), position: displayTimeMs - lyricOffsetMs.value };
+      }
+      if (!continuing || (playing && !buffering)) syncClock(!playing);
       void nextTick(() => {
         syncCanvasResolution(false);
         drawNow();
@@ -665,6 +682,7 @@ watch(
 watch(
   () => player.currentTimeMs,
   () => {
+    quillResume = null;
     if (!props.active) return;
     const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const rawMs = getRawShiftedTimeMs();
@@ -694,6 +712,13 @@ watch(lyricOffsetMs, () => {
   }
 });
 
+// While scrubbing, render the candidate time (including backwards drags)
+// without seeking the decoder. Re-anchor on both commit and cancellation.
+watch(() => props.previewTimeMs, () => {
+  quillResume = null;
+  if (props.active) snapToActiveNow();
+});
+
 watch(
   () => [
     cues.value,
@@ -708,10 +733,12 @@ watch(
     props.compact,
     props.centered,
     props.poem,
+    quill.value,
     props.motion,
     props.theme,
   ],
   () => {
+    quillResume = null;
     measureCache.clear();
     cancelMotion();
     displayTimeMs = -1;

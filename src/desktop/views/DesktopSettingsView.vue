@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconSearch from '@iconify/icons-tabler/search';
@@ -57,6 +57,8 @@ import {
   parsePureToneBackupJson,
   restoreLocalBackupJson,
 } from '@/services/backup/backupService';
+import DesktopSidebarLayout from '../components/DesktopSidebarLayout.vue';
+import { useDesktopText } from '../desktopText';
 import DesktopSegmentedGlider from '../components/DesktopSegmentedGlider.vue';
 import AudioSourcePriorityCard from '@/components/AudioSourcePriorityCard.vue';
 import { getDesktopVisibleInstalledPlugins } from '../desktopPlugins';
@@ -66,14 +68,12 @@ import {
   formatKeyboardEventToCombo,
   type DesktopShortcutActionId,
 } from '../useDesktopShortcuts';
-
-type CategoryId =
-  | 'appearance'
-  | 'window'
-  | 'playback'
-  | 'eq'
-  | 'lyrics'
-  | 'storage';
+import {
+  buildSettingIndex,
+  findSettingTargets,
+  type SettingCategory as CategoryId,
+  type SettingTarget,
+} from '../desktopSettingSearch';
 
 const VALID_CATEGORIES = new Set<CategoryId>([
   'appearance',
@@ -98,10 +98,13 @@ const pluginsStore = usePluginsStore();
 const stats = useStatsStore();
 const ui = useUiStore();
 const desktop = useDesktopStore();
-const { t } = useI18n();
+const { t, effectiveLocale } = useI18n();
 
 const activeCategory = ref<CategoryId>('appearance');
 const searchQuery = ref('');
+const searchInput = ref<HTMLInputElement | null>(null);
+const settingsRoot = ref<HTMLElement | null>(null);
+const engineExpanded = ref(false);
 const deviceMenuOpen = ref(false);
 const importInputRef = ref<HTMLInputElement | null>(null);
 
@@ -132,6 +135,7 @@ watch(
       void router.replace('/desktop/plugins');
       return;
     }
+    if (val === 'engine') engineExpanded.value = true;
     const mapped = LEGACY_CATEGORY_ALIASES[val] || (val as CategoryId);
     if (VALID_CATEGORIES.has(mapped)) {
       activeCategory.value = mapped;
@@ -208,18 +212,8 @@ const categories = computed<
 
 const normalizedSearch = computed(() => searchQuery.value.trim().toLowerCase());
 
-const visibleCategories = computed(() => {
-  const q = normalizedSearch.value;
-  if (!q) {
-    return categories.value.filter((c) => c.id === activeCategory.value);
-  }
-  return categories.value.filter(
-    (c) => c.label.toLowerCase().includes(q) || c.keywords.toLowerCase().includes(q),
-  );
-});
-
 function shows(id: CategoryId): boolean {
-  return visibleCategories.value.some((c) => c.id === id);
+  return !normalizedSearch.value && activeCategory.value === id;
 }
 
 const themeOptions = computed(() => [
@@ -235,6 +229,7 @@ const liquidGlassOptions = computed(() => [
   { id: 'crystal' as LiquidGlassPreset, label: '晶莹折射' },
 ]);
 
+const layoutText = useDesktopText();
 const sidebarCustomizableItems = computed(() => [
   { id: 'home', label: t('desktop.nav.home'), group: '发现音乐', locked: true },
   { id: 'daily', label: t('desktop.nav.daily'), group: '发现音乐', locked: false },
@@ -242,6 +237,7 @@ const sidebarCustomizableItems = computed(() => [
   { id: 'rankings', label: t('desktop.nav.rankings'), group: '发现音乐', locked: false },
   { id: 'new-songs', label: t('desktop.nav.newSongs'), group: '发现音乐', locked: false },
   { id: 'library', label: t('desktop.nav.library'), group: '我的音乐', locked: true },
+  { id: 'mixes', label: layoutText('智能歌单','智慧型播放列表','Smart Playlists'), group: '我的音乐', locked: false },
   { id: 'local', label: t('desktop.nav.local'), group: '我的音乐', locked: false },
   { id: 'cloud', label: t('desktop.nav.cloud'), group: '我的音乐', locked: false },
   { id: 'recent', label: t('desktop.nav.recent'), group: '我的音乐', locked: false },
@@ -409,6 +405,100 @@ const shortcutItems = computed<EditableShortcutRow[]>(() => {
       isCustom: Boolean(customCombo && customCombo !== DEFAULT_DESKTOP_SHORTCUTS[r.id]),
     };
   });
+});
+
+const settingIndex = computed(() => buildSettingIndex({
+  locale: effectiveLocale.value,
+  mac: isMacDesktopRuntime(),
+  shortcuts: shortcutItems.value,
+  options: {
+    themeMode: themeOptions.value.map((option) => option.label),
+    accentColor: accentOptions.value.map((option) => option.label),
+    language: localeOptions.value.map((option) => option.label),
+    glass: liquidGlassOptions.value.map((option) => option.label),
+    sidebar: sidebarCustomizableItems.value.map((item) => item.label),
+    fontFamily: fontOptions.value.map((option) => option.label),
+    qualityTitle: qualityOptions.value.map((option) => option.label),
+    doubleClickAction: [t('desktop.settings.dblPlayAll'), t('desktop.settings.dblInsertSingle')],
+    transitionMode: [t('desktop.settings.transOff'), t('desktop.settings.transGapless')],
+    catEngine: [t('desktop.settings.engineCardTitle')],
+    outputDevice: desktop.outputDevices.map((device) => device.name),
+    eqPresetLabel: eqPresetList.value.map((option) => option.label),
+    songEffectsQuick: SONG_EFFECT_OPTIONS.map((option) => option.label),
+    lyricMode: [t('desktop.settings.lyricLine'), t('desktop.settings.lyricKaraoke')],
+    floatingLyrics: [t('desktop.settings.lyricsResetPos'), t('desktop.settings.lockLyrics')],
+    lyricsColor: lyricsColorOptions.value.map((option) => option.label),
+    audioCache: [t('desktop.settings.openCacheDir'), t('desktop.settings.clean')],
+    cacheLimit: cacheCapOptions.value.map((option) => option.label),
+    backupCenterTitle: [t('desktop.settings.backupTitle')],
+  },
+}));
+
+const searchResults = computed<SettingTarget[]>(() => {
+  const q = normalizedSearch.value;
+  if (!q) return [];
+  const results = findSettingTargets(settingIndex.value, q);
+  if (results.length) return results;
+  return categories.value.filter((c) => c.label.toLowerCase().includes(q) || c.keywords.includes(q))
+    .map((c) => ({ category: c.id, id: '', label: c.label, keywords: '' }));
+});
+
+async function revealSetting(result: SettingTarget) {
+  searchQuery.value = '';
+  activeCategory.value = result.category;
+  deviceMenuOpen.value = false;
+  if (result.id === 'catEngine' || result.id === 'outputDevice') engineExpanded.value = true;
+  await nextTick();
+  const root = settingsRoot.value;
+  if (!root) return;
+  if (!result.id) {
+    root.scrollTop = 0;
+    return;
+  }
+
+  // When leveling is off, take the user to its switch without changing their audio.
+  const target = result.id === 'lufs' && !settings.volumeLeveling ? 'loudnessTitle' : result.id;
+  const selector = target === 'sidebar' ? '[data-settings-sidebar-customizer]' : `[data-setting="${target}"]`;
+  const row = root.querySelector<HTMLElement>(selector);
+  if (!row) return;
+  const motion = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  row.scrollIntoView({ block: 'center', behavior: motion ? 'smooth' : 'auto' });
+  row.classList.add('dt-setting-found');
+  // Focus the match itself. Some groups start with a reset or export action.
+  if (!row.matches('button')) row.tabIndex = -1;
+  row.focus({ preventScroll: true });
+}
+
+function onResultKeydown(event: KeyboardEvent) {
+  const button = event.currentTarget as HTMLButtonElement;
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const next = event.key === 'ArrowDown' ? button.nextElementSibling : button.previousElementSibling;
+    if (next instanceof HTMLElement) next.focus();
+    else if (event.key === 'ArrowUp') searchInput.value?.focus();
+  } else if (event.key === 'Escape') {
+    event.stopPropagation();
+    searchInput.value?.focus();
+  }
+}
+
+function onSearchKeydown(event: KeyboardEvent) {
+  if (event.isComposing || !normalizedSearch.value) return;
+  if (event.key === 'Escape') {
+    event.stopPropagation();
+    searchQuery.value = '';
+  } else if (event.key === 'Enter' && searchResults.value.length) {
+    event.preventDefault();
+    void revealSetting(searchResults.value[0]);
+  } else if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    settingsRoot.value?.querySelector<HTMLButtonElement>('[data-settings-result]')?.focus();
+  }
+}
+
+watch(() => desktop.pageFilterFocusSeq, () => {
+  searchInput.value?.focus();
+  searchInput.value?.select();
 });
 
 const hasCustomShortcuts = computed(() => Object.keys(settings.desktopCustomShortcuts || {}).length > 0);
@@ -668,6 +758,7 @@ function bandHeightPct(db: number): number {
 <template>
   <div
     class="h-full overflow-y-auto dt-scroll px-8 pt-6 pb-28 select-none dt-stage-pad relative"
+    ref="settingsRoot"
     data-desktop-settings-view
   >
     <div class="dt-ambient-top-glow" aria-hidden="true" />
@@ -687,7 +778,10 @@ function bandHeightPct(db: number): number {
           <div class="h-8.5 px-3 rounded-full bg-[var(--dt-glass-pill-bg)] border border-[var(--dt-panel-border)] focus-within:border-[var(--accent)] flex items-center gap-2 min-w-[228px] transition-colors">
             <Icon :icon="iconSearch" class="w-3.5 h-3.5 text-[var(--text-tertiary)] shrink-0" />
             <input
+              ref="searchInput"
               v-model="searchQuery"
+              :aria-label="t('desktop.settings.searchPlaceholder')"
+              @keydown="onSearchKeydown"
               type="text"
               class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
               :placeholder="t('desktop.settings.searchPlaceholder')"
@@ -758,10 +852,28 @@ function bandHeightPct(db: number): number {
         <!-- Detail Inset Groups -->
         <div class="flex-1 min-w-0 w-full space-y-6">
           <div
-            v-if="visibleCategories.length === 0"
+            v-if="normalizedSearch && !searchResults.length"
             class="rounded-[16px] bg-[var(--dt-glass-card-bg)] border border-[var(--dt-panel-border)] p-10 text-center text-[13.5px] text-[var(--text-secondary)]"
           >
             {{ t('desktop.settings.searchEmpty') }}
+          </div>
+
+          <div v-else-if="normalizedSearch" class="dt-settings-group" data-settings-results>
+            <button
+              v-for="result in searchResults"
+              :key="result.category + '-' + result.id"
+              type="button"
+              class="dt-settings-row w-full border-0 bg-transparent text-left text-[13px] font-medium text-[var(--text-primary)] cursor-pointer hover:bg-[var(--dt-hover-row)] focus-visible:bg-[var(--dt-selected-row)]"
+              :data-settings-result="result.id || result.category"
+              @click="revealSetting(result)"
+              @keydown="onResultKeydown"
+            >
+              <span>{{ result.label }}</span>
+              <span class="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+                <span v-if="result.id">{{ categories.find((c) => c.id === result.category)?.label }}</span>
+                <Icon :icon="iconChevronDown" class="w-3.5 h-3.5 -rotate-90" />
+              </span>
+            </button>
           </div>
 
           <!-- ==================== 1. APPEARANCE & TYPOGRAPHY ==================== -->
@@ -827,7 +939,7 @@ function bandHeightPct(db: number): number {
               </div>
 
               <div class="dt-settings-group">
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="themeMode">
                   <span class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.themeMode') }}</span>
                   <DesktopSegmentedGlider
                     :model-value="settings.appearance"
@@ -836,7 +948,7 @@ function bandHeightPct(db: number): number {
                   />
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="accentColor">
                   <span class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.accentColor') }}</span>
                   <DesktopSegmentedGlider
                     :model-value="settings.accentMode"
@@ -845,7 +957,16 @@ function bandHeightPct(db: number): number {
                   />
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="density">
+                  <span class="text-[13.5px] font-medium">{{ layoutText('歌曲列表密度','歌曲列表密度','Song list density') }}</span>
+                  <DesktopSegmentedGlider :model-value="settings.desktopRowDensity" :options="[
+                    { id: 'compact', label: layoutText('紧凑','精簡','Compact') },
+                    { id: 'standard', label: layoutText('标准','標準','Standard') },
+                    { id: 'comfortable', label: layoutText('舒适','舒適','Comfortable') },
+                  ]" @update:model-value="value => settings.desktopRowDensity = value === 'compact' || value === 'comfortable' ? value : 'standard'" />
+                </div>
+
+                <div class="dt-settings-row" data-setting="uiScale">
                   <div class="min-w-0 max-w-md">
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.uiScale') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.uiScaleSub') }}</div>
@@ -878,7 +999,7 @@ function bandHeightPct(db: number): number {
                   </div>
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="language">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.language') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.languageSub') }}</div>
@@ -890,7 +1011,7 @@ function bandHeightPct(db: number): number {
                   />
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="ambientGlow">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.ambientGlow') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.ambientGlowSub') }}</div>
@@ -907,7 +1028,7 @@ function bandHeightPct(db: number): number {
                   </button>
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="immersiveMotion">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.immersiveMotion') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.immersiveMotionDesc') }}</div>
@@ -925,7 +1046,7 @@ function bandHeightPct(db: number): number {
                   </button>
                 </div>
 
-                <div v-if="isMacDesktopRuntime()" class="dt-settings-row" data-settings-immersive-keep-awake-row>
+                <div v-if="isMacDesktopRuntime()" class="dt-settings-row" data-setting="immersiveKeepAwake" data-settings-immersive-keep-awake-row>
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.immersiveKeepAwake') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.immersiveKeepAwakeDesc') }}</div>
@@ -944,7 +1065,7 @@ function bandHeightPct(db: number): number {
                 </div>
 
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="glass">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">液态玻璃材质强度</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">调节侧边栏、底栏与卡片的光学折射通透度（Apple macOS 26 风格）</div>
@@ -958,7 +1079,7 @@ function bandHeightPct(db: number): number {
                   />
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="searchHotwords">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.searchHotwords') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.searchHotwordsSub') }}</div>
@@ -980,7 +1101,7 @@ function bandHeightPct(db: number): number {
             <!-- Sidebar Visibility & Pinned Extensions Customizer -->
             <div class="space-y-2.5" data-settings-sidebar-customizer>
               <div class="flex items-center justify-between gap-2">
-                <div class="dt-settings-outer-label">侧边栏显示项与已固定扩展</div>
+                <div class="dt-settings-outer-label">{{ layoutText('侧边栏布局与置顶','側邊欄配置與置頂','Sidebar layout and pins') }}</div>
                 <button
                   type="button"
                   class="dt-ghost-btn !h-7 !px-2.5 !rounded-full !text-[11.5px]"
@@ -990,41 +1111,7 @@ function bandHeightPct(db: number): number {
                 </button>
               </div>
               <div class="dt-settings-group p-4 space-y-4">
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  <button
-                    v-for="item in sidebarCustomizableItems"
-                    :key="item.id"
-                    type="button"
-                    :disabled="item.locked"
-                    class="px-3 py-2.5 rounded-[12px] border flex items-center justify-between gap-2 text-left transition-all"
-                    :class="
-                      item.locked
-                        ? 'border-[var(--dt-hairline)] bg-[var(--bg-subtle)]/55 opacity-75 cursor-default'
-                        : settings.isDesktopSidebarItemVisible(item.id)
-                          ? 'border-[var(--accent)]/45 bg-[var(--accent)]/10 text-[var(--text-primary)] cursor-pointer'
-                          : 'border-[var(--dt-hairline)] bg-transparent text-[var(--text-secondary)] hover:bg-[var(--dt-hover-row)] cursor-pointer'
-                    "
-                    :data-sidebar-toggle-item="item.id"
-                    @click="settings.toggleDesktopSidebarItem(item.id)"
-                  >
-                    <div class="min-w-0">
-                      <div class="text-[12.5px] font-semibold truncate">{{ item.label }}</div>
-                      <div class="text-[10.5px] text-[var(--text-tertiary)]">
-                        {{ item.locked ? '核心常驻' : item.group }}
-                      </div>
-                    </div>
-                    <span
-                      class="w-4.5 h-4.5 rounded-full flex items-center justify-center shrink-0"
-                      :class="
-                        settings.isDesktopSidebarItemVisible(item.id)
-                          ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                          : 'border border-[var(--dt-panel-border)]'
-                      "
-                    >
-                      <Icon v-if="settings.isDesktopSidebarItemVisible(item.id)" :icon="iconCheck" class="w-3 h-3" />
-                    </span>
-                  </button>
-                </div>
+                <DesktopSidebarLayout :items="sidebarCustomizableItems" />
 
                 <div v-if="desktopInstalledPlugins.length" class="pt-3 border-t border-[var(--dt-hairline)] space-y-2">
                   <div class="text-[11.5px] font-semibold text-[var(--text-secondary)]">
@@ -1061,7 +1148,7 @@ function bandHeightPct(db: number): number {
             </div>
 
             <!-- Merged Typography & Fonts Sub-Group -->
-            <div class="space-y-2.5">
+            <div class="space-y-2.5" data-setting="fontFamily">
               <div class="dt-settings-outer-label">{{ t('desktop.settings.catTypography') }}</div>
               <div class="dt-settings-group p-5 space-y-3">
                 <div>
@@ -1099,7 +1186,7 @@ function bandHeightPct(db: number): number {
             <div class="space-y-2.5">
               <div class="dt-settings-outer-label">{{ t('desktop.settings.catWindow') }}</div>
               <div class="dt-settings-group">
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="closeToTray">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.closeToTray') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.closeToTraySub') }}</div>
@@ -1116,7 +1203,7 @@ function bandHeightPct(db: number): number {
                   </button>
                 </div>
 
-                <div v-if="isMacDesktopRuntime()" class="dt-settings-row" data-macos-menubar-lyrics-row>
+                <div v-if="isMacDesktopRuntime()" class="dt-settings-row" data-setting="menubar" data-macos-menubar-lyrics-row>
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">macOS 顶部菜单栏实时歌词</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">
@@ -1139,7 +1226,7 @@ function bandHeightPct(db: number): number {
                   </button>
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="titlebarFullscreen">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.titlebarFullscreen') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.titlebarFullscreenSub') }}</div>
@@ -1156,7 +1243,7 @@ function bandHeightPct(db: number): number {
                   </button>
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="mini">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.titlebar.miniMode') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.mini.restore') }}</div>
@@ -1189,7 +1276,7 @@ function bandHeightPct(db: number): number {
                 </button>
               </div>
               <div class="dt-settings-group p-5 space-y-4">
-                <div class="flex items-center justify-between gap-4">
+                <div class="flex items-center justify-between gap-4" data-setting="globalShortcuts">
                   <p class="text-[12.5px] text-[var(--text-secondary)] m-0">{{ t('desktop.settings.globalShortcutsSub') }}</p>
                   <button
                     type="button"
@@ -1214,6 +1301,7 @@ function bandHeightPct(db: number): number {
                         : 'border-[var(--dt-hairline)] hover:border-[var(--accent)]/40'
                     "
                     :data-shortcut-row="sc.id"
+                    :data-setting="'shortcut-' + sc.id"
                   >
                     <span class="text-[12.5px] font-medium text-[var(--text-primary)] truncate">{{ sc.label }}</span>
                     <div class="flex items-center gap-1.5 shrink-0">
@@ -1254,7 +1342,7 @@ function bandHeightPct(db: number): number {
             <div class="space-y-2.5">
               <div class="dt-settings-outer-label">{{ t('desktop.settings.catPlayback') }}</div>
               <div class="dt-settings-group">
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="qualityTitle">
                   <span class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.qualityTitle') }}</span>
                   <DesktopSegmentedGlider
                     :model-value="settings.quality"
@@ -1263,9 +1351,11 @@ function bandHeightPct(db: number): number {
                   />
                 </div>
 
-                <AudioSourcePriorityCard variant="desktop" @open-plugins="router.push('/desktop/plugins')" />
+                <div data-setting="sources">
+                  <AudioSourcePriorityCard variant="desktop" @open-plugins="router.push('/desktop/plugins')" />
+                </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="doubleClickAction">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.doubleClickAction') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.doubleClickSub') }}</div>
@@ -1280,7 +1370,7 @@ function bandHeightPct(db: number): number {
                   />
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="transitionMode">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.transitionMode') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.transitionSub') }}</div>
@@ -1302,7 +1392,7 @@ function bandHeightPct(db: number): number {
                   />
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="loudnessTitle">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.loudnessTitle') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.loudnessSub') }}</div>
@@ -1322,7 +1412,7 @@ function bandHeightPct(db: number): number {
                   </button>
                 </div>
 
-                <div v-if="settings.volumeLeveling" class="dt-settings-row" data-desktop-lufs-target-row>
+                <div v-if="settings.volumeLeveling" class="dt-settings-row" data-setting="lufs" data-desktop-lufs-target-row>
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">目标响度基准</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">控制 ReplayGain / EBU R128 目标响度（推荐 -14 LUFS）</div>
@@ -1344,7 +1434,7 @@ function bandHeightPct(db: number): number {
                   />
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="outputGain">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.outputGain') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.outputGainSub') }}</div>
@@ -1366,7 +1456,7 @@ function bandHeightPct(db: number): number {
                   />
                 </div>
 
-                <div class="dt-settings-row">
+                <div class="dt-settings-row" data-setting="spectrum">
                   <div>
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.spectrum') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.spectrumDesc') }}</div>
@@ -1388,8 +1478,21 @@ function bandHeightPct(db: number): number {
 
             <!-- Merged Pure-Rust Audio Engine & Output Devices -->
             <div class="space-y-2.5">
-              <div class="dt-settings-outer-label">{{ t('desktop.settings.catEngine') }}</div>
-              <div class="dt-settings-group p-5 space-y-4">
+              <button
+                type="button"
+                class="w-full flex items-center justify-between gap-2 py-3 px-4 rounded-[14px] border border-[var(--dt-panel-border)] bg-[var(--dt-glass-card-bg)] text-[13px] text-[var(--text-primary)] font-semibold cursor-pointer hover:bg-[var(--dt-hover-row)]"
+                data-setting="catEngine"
+                aria-controls="desktop-engine-details"
+                :aria-expanded="engineExpanded"
+                @click="engineExpanded = !engineExpanded; deviceMenuOpen = false"
+              >
+                <span>{{ t('desktop.settings.catEngine') }}</span>
+                <span class="flex items-center gap-2 min-w-0 text-[12px] font-normal text-[var(--text-secondary)]">
+                  <span class="truncate">{{ selectedOutputDeviceLabel }}</span>
+                  <Icon :icon="iconChevronDown" class="w-4 h-4 transition-transform" :class="{ 'rotate-180': engineExpanded }" />
+                </span>
+              </button>
+              <div v-show="engineExpanded" id="desktop-engine-details" class="dt-settings-group p-5 space-y-4 !overflow-visible">
                 <div class="rounded-[12px] p-4 bg-[var(--bg-subtle)] border border-[var(--dt-hairline)] flex flex-wrap items-center justify-between gap-4">
                   <div class="min-w-0">
                     <div class="text-[13.5px] font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
@@ -1408,7 +1511,7 @@ function bandHeightPct(db: number): number {
                   </button>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[var(--dt-hairline)] relative">
+                <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[var(--dt-hairline)] relative" data-setting="outputDevice">
                   <div class="min-w-0">
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.outputDevice') }}</div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.outputDeviceSub') }}</div>
@@ -1435,7 +1538,7 @@ function bandHeightPct(db: number): number {
 
                     <div
                       v-if="deviceMenuOpen"
-                      class="dt-popover absolute right-0 top-11 z-40 w-[300px] p-1.5 rounded-[14px] shadow-xl space-y-0.5"
+                      class="dt-popover absolute right-0 bottom-11 z-40 w-[300px] max-h-[36vh] overflow-y-auto p-1.5 rounded-[14px] shadow-xl space-y-0.5"
                     >
                       <button
                         v-for="dev in desktop.outputDevices"
@@ -1477,6 +1580,7 @@ function bandHeightPct(db: number): number {
                 <button
                   type="button"
                   class="dt-spring-press h-8 px-3.5 rounded-full border-0 bg-[var(--accent)] text-[var(--accent-fg)] text-[12px] font-semibold cursor-pointer"
+                  data-setting="openEq"
                   @click="desktop.toggleDockPopover('audioFx')"
                 >
                   {{ t('desktop.settings.openEq') }}
@@ -1486,7 +1590,7 @@ function bandHeightPct(db: number): number {
 
             <div class="dt-settings-group p-5 space-y-4">
               <!-- Presets -->
-              <div>
+              <div data-setting="eqPresetLabel">
                 <div class="text-[12px] font-medium text-[var(--text-secondary)] mb-2">{{ t('desktop.settings.eqPresetLabel') }}</div>
                 <div class="flex flex-wrap gap-1.5">
                   <button
@@ -1559,7 +1663,7 @@ function bandHeightPct(db: number): number {
               </div>
 
               <!-- Kugou Multi-Track Song Effects -->
-              <div class="pt-3 border-t border-[var(--dt-hairline)]">
+              <div data-setting="songEffectsQuick" class="pt-3 border-t border-[var(--dt-hairline)]">
                 <div class="text-[13px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.songEffectsQuick') }}</div>
                 <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5 mb-2.5">{{ t('desktop.settings.songEffectsSub') }}</div>
                 <div class="flex flex-wrap gap-1.5">
@@ -1602,7 +1706,7 @@ function bandHeightPct(db: number): number {
             </div>
 
             <div class="dt-settings-group">
-              <div class="dt-settings-row">
+              <div class="dt-settings-row" data-setting="lyricMode">
                 <span class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.lyricMode') }}</span>
                 <DesktopSegmentedGlider
                   :model-value="settings.lyricRenderMode"
@@ -1614,7 +1718,7 @@ function bandHeightPct(db: number): number {
                 />
               </div>
 
-              <div class="dt-settings-row">
+              <div class="dt-settings-row" data-setting="lyricSize">
                 <span class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.lyricSize') }}</span>
                 <DesktopSegmentedGlider
                   :model-value="settings.lyricFontSize"
@@ -1627,7 +1731,7 @@ function bandHeightPct(db: number): number {
                 />
               </div>
 
-              <div class="dt-settings-row">
+              <div class="dt-settings-row" data-setting="showTrans">
                 <div>
                   <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.showTrans') }}</div>
                   <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.showTransSub') }}</div>
@@ -1644,7 +1748,7 @@ function bandHeightPct(db: number): number {
                 </button>
               </div>
 
-              <div class="dt-settings-row" data-dt-romanization-setting>
+              <div class="dt-settings-row" data-setting="romanization" data-dt-romanization-setting>
                 <div>
                   <div class="text-[13.5px] font-medium text-[var(--text-primary)]">显示音译 / 罗马音</div>
                   <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">日韩等外语歌曲自动展示罗马音或音译（可独立开关）</div>
@@ -1661,7 +1765,7 @@ function bandHeightPct(db: number): number {
                 </button>
               </div>
 
-              <div class="dt-settings-row" data-dt-default-playlist-sort-setting>
+              <div class="dt-settings-row" data-setting="playlistSort" data-dt-default-playlist-sort-setting>
                 <div>
                   <div class="text-[13.5px] font-medium text-[var(--text-primary)]">歌单默认排序</div>
                   <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">应用于未单独改过排序的自建与收藏歌单</div>
@@ -1679,7 +1783,7 @@ function bandHeightPct(db: number): number {
                 />
               </div>
 
-              <div class="dt-settings-row">
+              <div class="dt-settings-row" data-setting="floatingLyrics">
                 <div>
                   <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.floatingLyrics') }}</div>
                   <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.floatingLyricsSub') }}</div>
@@ -1712,7 +1816,7 @@ function bandHeightPct(db: number): number {
                 </div>
               </div>
 
-              <div class="dt-settings-row">
+              <div class="dt-settings-row" data-setting="lyricsDualLine">
                 <div>
                   <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.lyricsDualLine') }}</div>
                   <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.lyricsDualLineSub') }}</div>
@@ -1729,7 +1833,7 @@ function bandHeightPct(db: number): number {
                 </button>
               </div>
 
-              <div class="dt-settings-row">
+              <div class="dt-settings-row" data-setting="lyricsColor">
                 <span class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.lyricsColor') }}</span>
                 <DesktopSegmentedGlider
                   :model-value="settings.desktopLyricsColor"
@@ -1748,7 +1852,7 @@ function bandHeightPct(db: number): number {
 
               <div class="rounded-[16px] bg-[var(--dt-glass-card-bg)] border border-[var(--dt-panel-border)] overflow-hidden">
                 <!-- Visual Multi-Segment Storage Bar -->
-                <div class="p-5 space-y-3 border-b border-[var(--dt-hairline)]" data-settings-storage-bar>
+                <div class="p-5 space-y-3 border-b border-[var(--dt-hairline)]" data-settings-storage-bar data-setting="storageOverviewTitle">
                   <div class="flex items-baseline justify-between gap-3">
                     <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">
                       {{ t('desktop.settings.storageOverviewTitle') }}
@@ -1785,7 +1889,7 @@ function bandHeightPct(db: number): number {
 
                 <!-- Inset Cache Control Rows -->
                 <div class="divide-y divide-[var(--dt-hairline)]">
-                  <div class="dt-settings-row">
+                  <div class="dt-settings-row" data-setting="audioCache">
                     <div>
                       <div class="text-[13.5px] font-medium text-[var(--text-primary)]">
                         {{ t('desktop.settings.audioCache') }}
@@ -1815,7 +1919,7 @@ function bandHeightPct(db: number): number {
                     </div>
                   </div>
 
-                  <div class="dt-settings-row">
+                  <div class="dt-settings-row" data-setting="cacheLimit">
                     <div>
                       <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.cacheLimit') }}</div>
                       <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.cacheLimitSub') }}</div>
@@ -1827,7 +1931,7 @@ function bandHeightPct(db: number): number {
                     />
                   </div>
 
-                  <div class="dt-settings-row">
+                  <div class="dt-settings-row" data-setting="snapshotCache">
                     <div>
                       <div class="text-[13.5px] font-medium text-[var(--text-primary)]">
                         {{ t('desktop.settings.snapshotCache') }}
@@ -1856,7 +1960,7 @@ function bandHeightPct(db: number): number {
 
               <div
                 class="rounded-[16px] bg-[var(--dt-glass-card-bg)] border border-[var(--dt-panel-border)] overflow-hidden"
-                data-settings-backup-card
+                data-settings-backup-card data-setting="backupCenterTitle"
               >
                 <!-- Header + Privacy Badge + Scope Summary -->
                 <div class="p-5 space-y-4 border-b border-[var(--dt-hairline)]">
@@ -1903,7 +2007,7 @@ function bandHeightPct(db: number): number {
                       type="button"
                       class="dt-spring-press h-9 px-4 rounded-full border-0 bg-[var(--accent)] text-[var(--accent-fg)] text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       :disabled="exportingBackup"
-                      data-backup-export-file-btn
+                      data-backup-export-file-btn data-setting="exportFile"
                       @click="onExportJsonFile"
                     >
                       <Icon :icon="iconDownload" class="w-4 h-4" />
@@ -1913,7 +2017,7 @@ function bandHeightPct(db: number): number {
                     <button
                       type="button"
                       class="dt-ghost-btn !h-9 !px-4 !rounded-full !text-[12.5px]"
-                      data-backup-copy-json-btn
+                      data-backup-copy-json-btn data-setting="copyJson"
                       @click="onCopyBackupJson"
                     >
                       <Icon :icon="iconCopy" class="w-4 h-4" />
@@ -1923,7 +2027,7 @@ function bandHeightPct(db: number): number {
                     <button
                       type="button"
                       class="dt-ghost-btn !h-9 !px-4 !rounded-full !text-[12.5px]"
-                      data-backup-import-file-btn
+                      data-backup-import-file-btn data-setting="importRestore"
                       @click="triggerImportFile"
                     >
                       <Icon :icon="iconUpload" class="w-4 h-4" />
@@ -1934,7 +2038,7 @@ function bandHeightPct(db: number): number {
                 </div>
 
                 <!-- Paste JSON Direct Restore Area -->
-                <div class="p-5 space-y-3">
+                <div class="p-5 space-y-3" data-setting="backupPasteTitle">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)]">
                       <Icon :icon="iconClipboardText" class="w-4 h-4 am-accent-text" />
@@ -2005,6 +2109,19 @@ function bandHeightPct(db: number): number {
 </template>
 
 <style scoped>
+.dt-setting-found {
+  animation: dt-setting-reveal 2.2s ease-out;
+}
+
+@keyframes dt-setting-reveal {
+  0%, 40% { box-shadow: inset 0 0 0 2px var(--accent); background-color: var(--dt-selected-row); }
+  100% { box-shadow: inset 0 0 0 2px transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dt-setting-found { animation-timing-function: step-end; }
+}
+
 .dt-settings-layout {
   flex-direction: row;
   align-items: flex-start;

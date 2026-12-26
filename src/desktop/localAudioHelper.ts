@@ -8,6 +8,17 @@ const AUDIO_EXT_SET = new Set<string>(LOCAL_AUDIO_EXTENSIONS);
 const LOSSLESS_EXT_SET = new Set<string>(['flac', 'wav', 'alac', 'dsf', 'dff', 'dsd']);
 const DSD_EXT_SET = new Set<string>(['dsf', 'dff', 'dsd']);
 const MAX_DROPPED_FILE_BYTES = 600 * 1024 * 1024;
+const albumFileOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+function albumTrackNumber(track: LocalAudioTrackInfo): number {
+  return track.trackNumber || Number(track.fileName.match(/^\s*(\d+)[ ._-]/)?.[1]) || Number.MAX_SAFE_INTEGER;
+}
+
+export function compareLocalAlbumTracks(a: LocalAudioTrackInfo, b: LocalAudioTrackInfo): number {
+  return (a.discNumber || 1) - (b.discNumber || 1) ||
+    albumTrackNumber(a) - albumTrackNumber(b) ||
+    albumFileOrder.compare(a.fileName, b.fileName);
+}
 
 export function getFileExtension(fileName: string): string {
   const clean = String(fileName || '').trim();

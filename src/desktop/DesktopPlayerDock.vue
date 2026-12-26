@@ -16,6 +16,9 @@ import iconMessageQuote from '@iconify/icons-tabler/blockquote';
 import iconPlaylist from '@iconify/icons-tabler/playlist';
 import iconMessageCircle from '@iconify/icons-tabler/message-circle';
 import iconAdjustments from '@iconify/icons-tabler/adjustments';
+import { useDesktopText } from './desktopText';
+import iconWave from '@iconify/icons-tabler/wave-sine';
+import iconDots from '@iconify/icons-tabler/dots';
 import iconBadgeCc from '@iconify/icons-tabler/badge-cc';
 import iconVolume from '@iconify/icons-tabler/volume';
 import iconVolume2 from '@iconify/icons-tabler/volume-2';
@@ -48,6 +51,8 @@ const ui = useUiStore();
 const desktop = useDesktopStore();
 const connect = useConnectStore();
 const { t } = useI18n();
+const tr = useDesktopText();
+const moreAnchor = ref<HTMLButtonElement>();
 
 const scrubbing = ref(false);
 const scrubRatio = ref(0);
@@ -362,6 +367,10 @@ async function pickOutputDevice(deviceId: string, name: string) {
 
 function onGlobalClick(e: MouseEvent) {
   const target = e.target as Node | null;
+  if (desktop.activeDockPopover === 'more' && target &&
+    !moreAnchor.value?.contains(target) && !(target as HTMLElement).closest?.('[data-dock-popover-layer="more"]')) {
+    desktop.closeDockPopover();
+  }
   if (deviceMenuOpen.value && target) {
     const insideAnchor = devicePopoverRef.value?.contains(target);
     const insidePopover = (target as HTMLElement)?.closest?.('[data-desktop-output-popover]');
@@ -429,6 +438,26 @@ onUnmounted(() => {
       data-dock-popover-layer="connect"
     >
       <DesktopConnectPopover :open="desktop.activeDockPopover === 'connect'" />
+    </div>
+
+    <div v-if="desktop.activeDockPopover === 'more'" data-dock-popover-layer="more" class="absolute right-2 z-[96]">
+      <div class="dt-popover dock-tools">
+        <button type="button" :aria-pressed="desktop.desktopLyricsState.visible"
+          @click="desktop.closeDockPopover(); desktop.toggleDesktopLyrics()">
+          <Icon :icon="iconBadgeCc" />{{ t('desktop.dock.floatingLyrics') }}
+          <Icon v-if="desktop.desktopLyricsState.visible" :icon="iconCheck" class="ml-auto am-accent-text" />
+        </button>
+        <button type="button" :aria-pressed="desktop.inspectorOpen && desktop.inspectorTab === 'comments'"
+          @click="desktop.closeDockPopover(); desktop.toggleInspector('comments')">
+          <Icon :icon="iconMessageCircle" />{{ t('desktop.dock.commentsPanel') }}
+        </button>
+        <button type="button" ref="devicePopoverRef" data-dock-output-btn @click.stop="toggleDeviceMenu">
+          <Icon :icon="iconHeadphones" />{{ t('desktop.dock.outputDevice') }}
+        </button>
+        <button type="button" @click.stop="togglePlaybackOptionsPopover">
+          <Icon :icon="iconWave" />{{ tr('音质与播放设置','音質與播放設定','Quality and playback') }}
+        </button>
+      </div>
     </div>
 
     <!-- Anchored Audio Output Device Switcher Popover (isolated above optical lens rim!) -->
@@ -731,20 +760,6 @@ onUnmounted(() => {
           type="button"
           class="dt-dock-util-btn w-8 h-8 rounded-full border-0 flex items-center justify-center cursor-pointer transition-colors"
           :class="
-            desktop.desktopLyricsState.visible
-              ? 'bg-[var(--dt-selected-row)] am-accent-text'
-              : 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--dt-hover-row)] hover:text-[var(--text-primary)]'
-          "
-          :title="t('desktop.dock.floatingLyrics')"
-          @click="desktop.toggleDesktopLyrics()"
-        >
-          <Icon :icon="iconBadgeCc" class="w-[17px] h-[17px]" />
-        </button>
-
-        <button
-          type="button"
-          class="dt-dock-util-btn w-8 h-8 rounded-full border-0 flex items-center justify-center cursor-pointer transition-colors"
-          :class="
             desktop.inspectorOpen && desktop.inspectorTab === 'lyrics'
               ? 'bg-[var(--dt-selected-row)] am-accent-text'
               : 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--dt-hover-row)] hover:text-[var(--text-primary)]'
@@ -767,20 +782,6 @@ onUnmounted(() => {
           @click="desktop.toggleInspector('queue')"
         >
           <Icon :icon="iconPlaylist" class="w-[17px] h-[17px]" />
-        </button>
-
-        <button
-          type="button"
-          class="dt-dock-util-btn dt-dock-comments-btn w-8 h-8 rounded-full border-0 flex items-center justify-center cursor-pointer transition-colors"
-          :class="
-            desktop.inspectorOpen && desktop.inspectorTab === 'comments'
-              ? 'bg-[var(--dt-selected-row)] am-accent-text'
-              : 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--dt-hover-row)] hover:text-[var(--text-primary)]'
-          "
-          :title="t('desktop.dock.commentsPanel')"
-          @click="desktop.toggleInspector('comments')"
-        >
-          <Icon :icon="iconMessageCircle" class="w-[17px] h-[17px]" />
         </button>
 
         <!-- Plugin-Gated MELUNE Connect Device Handoff Button -->
@@ -807,23 +808,14 @@ onUnmounted(() => {
           />
         </button>
 
-        <!-- Output Device Switcher -->
-        <div ref="devicePopoverRef" class="relative">
-          <button
-            type="button"
-            class="dt-dock-util-btn w-8 h-8 rounded-full border-0 flex items-center justify-center cursor-pointer transition-colors"
-            :class="
-              deviceMenuOpen
-                ? 'bg-[var(--dt-selected-row)] am-accent-text'
-                : 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--dt-hover-row)] hover:text-[var(--text-primary)]'
-            "
-            :title="t('desktop.dock.outputDevice')"
-            data-dock-output-btn
-            @click.stop="toggleDeviceMenu"
-          >
-            <Icon :icon="iconHeadphones" class="w-[17px] h-[17px]" />
-          </button>
-        </div>
+        <button
+          ref="moreAnchor" type="button" class="dt-dock-util-btn rounded-full inline-flex items-center justify-center cursor-pointer"
+          :class="desktop.activeDockPopover === 'more' || deviceMenuOpen || desktop.desktopLyricsState.visible ? 'bg-[var(--dt-selected-row)] am-accent-text' : 'text-[var(--text-secondary)] hover:bg-[var(--dt-hover-row)]'"
+          :aria-expanded="desktop.activeDockPopover === 'more'" :title="tr('更多播放选项','更多播放選項','More controls')"
+          @click.stop="deviceMenuOpen = false; desktop.toggleDockPopover('more')"
+        >
+          <Icon :icon="iconDots" class="w-[18px] h-[18px]" />
+        </button>
 
         <!-- Custom Liquid Glass Volume Capsule Slider + Mouse Wheel -->
         <div
@@ -934,7 +926,7 @@ onUnmounted(() => {
 
 @container (max-width: 860px) {
   .dt-dock-shell {
-    grid-template-columns: minmax(164px, 0.96fr) minmax(204px, 1.2fr) auto;
+    grid-template-columns: minmax(182px, 1.05fr) minmax(204px, 1.2fr) auto;
     gap: 8px;
     padding-inline: 11px;
   }
@@ -965,7 +957,7 @@ onUnmounted(() => {
 
 @container (max-width: 720px) {
   .dt-dock-shell {
-    grid-template-columns: minmax(142px, 0.92fr) minmax(186px, 1.18fr) auto;
+    grid-template-columns: minmax(150px, 1fr) minmax(186px, 1.18fr) auto;
     gap: 6px;
     padding-inline: 10px;
   }
@@ -979,9 +971,6 @@ onUnmounted(() => {
   .dt-dock-util-btn {
     width: 26px;
     height: 26px;
-  }
-  .dt-dock-comments-btn {
-    display: none;
   }
   .dt-dock-vol-wrap {
     gap: 4px;
@@ -1041,4 +1030,25 @@ onUnmounted(() => {
     display: none;
   }
 }
+.dock-tools {
+  width: 218px;
+  padding: 6px;
+  border-radius: 14px;
+  overflow: auto;
+}
+.dock-tools button {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  font-size: 13px;
+  padding: 9px 10px;
+  cursor: pointer;
+  border-radius: 9px;
+  color: var(--text-primary);
+}
+.dock-tools button svg { font-size: 17px; color: var(--text-secondary); }
+.dock-tools button:hover { background: var(--dt-hover-row); }
+.dock-tools button[aria-pressed=true] { color: var(--accent); }
 </style>

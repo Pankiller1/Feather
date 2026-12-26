@@ -75,6 +75,7 @@ pub struct DsdProbedMetadata {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub album: Option<String>,
+    pub album_tags: crate::local_media::LocalAlbumTags,
     pub cover_bytes: Option<Vec<u8>>,
     pub cover_mime: Option<String>,
 }
@@ -389,6 +390,7 @@ pub fn probe_dsd_metadata(path: &Path) -> Option<DsdProbedMetadata> {
                 if let Ok(probed) = Probe::new(cursor).guess_file_type() {
                     if let Ok(tagged) = probed.read() {
                         if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
+                            meta.album_tags = tag.into();
                             if let Some(t) = tag.title() {
                                 if !t.trim().is_empty() {
                                     meta.title = Some(t.trim().to_string());

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, inject, nextTick, ref, watch } from 'vue';
 import { Icon } from '@iconify/vue';
 import iconCalendar from '@iconify/icons-tabler/calendar';
 import iconChevronLeft from '@iconify/icons-tabler/chevron-left';
@@ -26,6 +26,7 @@ import { replayMonthLabel, useMonthlyReplayStore } from '@/stores/monthlyReplay'
 import ReplaySleeve from './ReplaySleeve.vue';
 import ReplayReminderSettings from './ReplayReminderSettings.vue';
 import { echoSystem } from '@/native/echoSystem';
+import { replaySelection } from '@/utils/replayPeriod';
 import {
   buildMonthlyReport,
   listAvailableMonthKeys,
@@ -62,7 +63,8 @@ const chapter = ref(-1);
 const chapters = [
   'monthly.chapterRhythm', 'monthly.chapterCalendar', 'monthly.chapterFavorites', 'monthly.chapterClosing',
 ] as const;
-const chosenMonth = ref('');
+const desktopReplay = inject(replaySelection, null);
+const chosenMonth = desktopReplay?.month ?? ref('');
 const availableMonthKeys = computed(() => listAvailableMonthKeys(stats.monthly, replay.now));
 const selectedMonthKey = computed(() =>
   availableMonthKeys.value.includes(chosenMonth.value) ? chosenMonth.value : replay.latest,
@@ -314,8 +316,12 @@ function hourBarClass(item: MonthlyReportHour): string {
 }
 
 function playStatSong(stat: SongPlayStat) {
+  if (desktopReplay) {
+    desktopReplay.play(stat);
+    return;
+  }
   const targetKey = stat.key.toLowerCase();
-  const matched =
+  const matched = stats.listenedTracks[stat.key]?.song ||
     player.recentPlays.find((song) => {
       const key = song.hash ? song.hash.toLowerCase() : song.id;
       return (

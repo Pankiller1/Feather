@@ -9,9 +9,10 @@ describe('macOS Desktop Song Table Refinement & Themed Accent Surfaces', () => {
   it('2. refines the desktop song table to an Apple Music style list', () => {
     const table = readText('src/desktop/DesktopSongTable.vue');
 
-    // 48px row height aligned with the virtual list item height.
+    // Standard density defaults to 48px. All densities share the same measured row height.
     expect(table).toContain('const ROW_HEIGHT = 48;');
-    expect(table).toContain('itemHeight: ROW_HEIGHT');
+    expect(table).toContain('itemHeight: rowHeight');
+    expect(table).toContain("height: rowHeight + 'px'");
     expect(table).toContain('h-12 px-3 rounded-[8px]');
 
     // Larger 40px artwork with a calm 8px radius.

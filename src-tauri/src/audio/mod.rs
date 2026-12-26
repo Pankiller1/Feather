@@ -240,6 +240,8 @@ pub struct AudioEngineState {
     transition_mode: Mutex<TransitionMode>,
     transition_fade_ms: AtomicU32,
     upcoming_ready: Mutex<Option<PreparedUpcomingItem>>,
+    // A queue edit can replace the next song without changing the playing track.
+    upcoming_generation: AtomicU64,
     auto_crossfade_armed_seq: AtomicU64,
     smtc_tx: Mutex<Option<mpsc::Sender<SmtcMsg>>>,
 }
@@ -459,6 +461,7 @@ impl AudioEngineState {
             transition_mode: Mutex::new(TransitionMode::Fade),
             transition_fade_ms: AtomicU32::new(2600),
             upcoming_ready: Mutex::new(None),
+            upcoming_generation: AtomicU64::new(0),
             auto_crossfade_armed_seq: AtomicU64::new(0),
             smtc_tx: Mutex::new(Some(smtc_tx)),
         })
@@ -637,6 +640,7 @@ impl AudioEngineState {
             return;
         }
 
+        let generation = self.upcoming_generation.load(Ordering::Acquire);
         let candidate = self
             .upcoming_ready
             .lock()
@@ -646,6 +650,17 @@ impl AudioEngineState {
             return;
         };
         if !item.local_file.exists() {
+            return;
+        }
+        // Serialize the final staging decision with clear_upcoming. File access
+        // above stays outside the lock, so an external drive can't block edits.
+        let Ok(mut ready) = self.upcoming_ready.lock() else {
+            return;
+        };
+        if self.track_seq.load(Ordering::Acquire) != active_seq
+            || self.upcoming_generation.load(Ordering::Acquire) != generation
+            || ready.as_ref().map(|x| &x.payload.media_id) != Some(&item.payload.media_id)
+        {
             return;
         }
         if self
@@ -697,11 +712,10 @@ impl AudioEngineState {
             if let Ok(mut slots) = self.mixer.decks.lock() {
                 slots.staged_gapless = Some(slot);
             }
-            if let Ok(mut up) = self.upcoming_ready.lock() {
-                if let Some(u) = up.as_mut() {
-                    u.staged_seq = Some(next_seq);
-                }
+            if let Some(u) = ready.as_mut() {
+                u.staged_seq = Some(next_seq);
             }
+            drop(ready);
 
             let file_path = item.local_file.clone();
             let track_idx = item.payload.audio_track_index.filter(|&i| i >= 0);
@@ -734,9 +748,8 @@ impl AudioEngineState {
         // Crossfade mode: overlap Deck A fading out with Deck B fading in right now!
         let fade_u32 = (remaining_ms.min(fade_ms)).clamp(500, 12_000) as u32;
         self.track_seq.store(next_seq, Ordering::Relaxed);
-        if let Ok(mut up) = self.upcoming_ready.lock() {
-            up.take();
-        }
+        ready.take();
+        drop(ready);
         self.start_file_on_mixer(
             item.local_file,
             item.payload.audio_track_index.filter(|&i| i >= 0),
@@ -1128,8 +1141,8 @@ impl AudioEngineState {
         is_crossfade: bool,
     ) -> Result<(), String> {
         let seq = options.track_seq;
-        self.track_seq.store(seq, Ordering::Relaxed);
-        self.auto_crossfade_armed_seq.store(0, Ordering::Release);
+        self.track_seq.store(seq, Ordering::Release);
+        self.clear_upcoming();
 
         let xfade_override = if is_crossfade {
             Some(
@@ -1289,10 +1302,13 @@ impl AudioEngineState {
             return;
         }
         let expected_seq = engine.track_seq.load(Ordering::Relaxed);
+        let generation = engine.upcoming_generation.load(Ordering::Acquire);
         // Pre-warm the next 2 tracks in background into DiskAudioCache so next / crossfade / gapless has 0ms wait!
         tauri::async_runtime::spawn(async move {
             for (idx, item) in tracks.into_iter().take(2).enumerate() {
-                if engine.track_seq.load(Ordering::Relaxed) != expected_seq {
+                if engine.track_seq.load(Ordering::Relaxed) != expected_seq
+                    || engine.upcoming_generation.load(Ordering::Acquire) != generation
+                {
                     return;
                 }
                 let raw_url = item.url.trim();
@@ -1330,6 +1346,14 @@ impl AudioEngineState {
                 if idx == 0 {
                     if let Some(local_file) = resolved_path {
                         if let Ok(mut g) = engine.upcoming_ready.lock() {
+                            // A completed fetch must not recreate a cleared queue or
+                            // overwrite an already staged deck on incremental prefetch.
+                            if engine.upcoming_generation.load(Ordering::Acquire) != generation
+                                || engine.track_seq.load(Ordering::Acquire) != expected_seq
+                                || g.as_ref().and_then(|x| x.staged_seq).is_some()
+                            {
+                                return;
+                            }
                             *g = Some(PreparedUpcomingItem {
                                 payload: item,
                                 local_file,
@@ -1344,6 +1368,8 @@ impl AudioEngineState {
 
     pub fn clear_upcoming(&self) {
         if let Ok(mut g) = self.upcoming_ready.lock() {
+            self.upcoming_generation.fetch_add(1, Ordering::AcqRel);
+            self.auto_crossfade_armed_seq.store(0, Ordering::Release);
             g.take();
         }
         if let Ok(mut slots) = self.mixer.decks.lock() {

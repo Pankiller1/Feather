@@ -2,13 +2,14 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type { LocalAudioFolderInfo, LocalAudioTrackInfo } from '@/native/echoSystem';
 import { echoSystem } from '@/native/echoSystem';
-import { isDesktopRuntime } from '@/platform/runtime';
+import { isDesktopRuntime, tauriConvertFileSrc } from '@/platform/runtime';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
 
 const FOLDERS_KV_KEY = 'desktop.localFolders.v1';
 const CACHE_KV_KEY = 'desktop.localLibraryCache.v1';
 
 interface CachedLocalLibrarySnapshot {
+  schemaVersion?: number;
   folders: string[];
   tracks: LocalAudioTrackInfo[];
   discoveredFolders: LocalAudioFolderInfo[];
@@ -24,25 +25,28 @@ interface CachedLocalLibrarySnapshot {
 export const useDesktopLocalLibraryStore = defineStore('desktopLocalLibrary', () => {
   const scanning = ref(false);
   const hasScanned = ref(false);
-  const hydrated = ref(false);
   const lastScannedAt = ref(0);
   const customFolders = ref<string[]>([]);
   const tracks = ref<LocalAudioTrackInfo[]>([]);
   const discoveredFolders = ref<LocalAudioFolderInfo[]>([]);
 
   let activeScanPromise: Promise<void> | null = null;
+  let hydration: Promise<void> | null = null;
+  let upgradingSnapshot = false;
 
   async function persistFolders() {
     await echoSystem.kvSetJson(FOLDERS_KV_KEY, customFolders.value).catch(() => {});
   }
 
   async function persistSnapshot() {
-    const compactTracks: LocalAudioTrackInfo[] = tracks.value.slice(0, 4000).map((t) => ({
+    const compactTracks: LocalAudioTrackInfo[] = tracks.value.map((t) => ({
       ...t,
-      // Omit large inline base64 data URLs from SQLite snapshot so KV stays compact & instant
+      // The bridge also puts inline images in coverUrl. Persist a path once instead.
       coverDataUrl: undefined,
+      coverUrl: t.coverFilePath || t.coverUrl?.startsWith('data:') ? undefined : t.coverUrl,
     }));
     const payload: CachedLocalLibrarySnapshot = {
+      schemaVersion: 2,
       folders: [...customFolders.value],
       tracks: compactTracks,
       discoveredFolders: [...discoveredFolders.value],
@@ -51,9 +55,13 @@ export const useDesktopLocalLibraryStore = defineStore('desktopLocalLibrary', ()
     await echoSystem.kvSetJson(CACHE_KV_KEY, payload).catch(() => {});
   }
 
-  async function hydrateOnce() {
-    if (hydrated.value) return;
-    hydrated.value = true;
+  function hydrateOnce() {
+    // Replay, search, and the library may request the same snapshot concurrently.
+    // Wait for its actual folders before starting any fresh scan.
+    return hydration ??= loadSnapshot();
+  }
+
+  async function loadSnapshot() {
     const [savedFolders, savedCache] = await Promise.all([
       echoSystem.kvGetJson<string[]>(FOLDERS_KV_KEY, []).catch(() => []),
       echoSystem.kvGetJson<CachedLocalLibrarySnapshot | null>(CACHE_KV_KEY, null).catch(() => null),
@@ -69,10 +77,23 @@ export const useDesktopLocalLibraryStore = defineStore('desktopLocalLibrary', ()
         savedCache.folders.length === customFolders.value.length &&
         savedCache.folders.every((f, idx) => f === customFolders.value[idx]);
       if (sameFolders) {
+        if (isDesktopRuntime()) {
+          for (const track of savedCache.tracks) {
+            if (track.coverFilePath) track.coverUrl = tauriConvertFileSrc(track.coverFilePath);
+          }
+        }
         tracks.value = savedCache.tracks;
         discoveredFolders.value = Array.isArray(savedCache.discoveredFolders) ? savedCache.discoveredFolders : [];
         lastScannedAt.value = Number(savedCache.scannedAt || 0);
         hasScanned.value = true;
+        // Old scans may be truncated and have no album artist or track numbers.
+        // Refresh once, retaining individually imported files outside scan roots.
+        upgradingSnapshot = savedCache.schemaVersion !== 2 &&
+          (discoveredFolders.value.length > 0 || customFolders.value.length > 0);
+        if (upgradingSnapshot) {
+          await scanLibrary(true);
+          return;
+        }
         const connect = useConnectStore();
         void connect.syncPcLocalLibraryToNas(tracks.value);
       }
@@ -91,13 +112,22 @@ export const useDesktopLocalLibraryStore = defineStore('desktopLocalLibrary', ()
     scanning.value = true;
     activeScanPromise = (async () => {
       try {
-        const res = await echoSystem.scanLocalAudio({
-          minDurationSec: 5,
-          limit: 4000,
-          excludeRecordings: true,
-          safTreeUris: customFolders.value.length ? customFolders.value : undefined,
-        });
-        tracks.value = res.tracks || [];
+        const res = await echoSystem.scanLocalAudio(
+          {
+            minDurationSec: 5,
+            excludeRecordings: true,
+            safTreeUris: customFolders.value.length ? customFolders.value : undefined,
+          },
+          'library',
+        );
+        if (!res.granted) return;
+        if (upgradingSnapshot) {
+          const scanned = new Set(res.tracks.map((track) => track.id));
+          tracks.value = [...tracks.value.filter((track) => !scanned.has(track.id)), ...res.tracks];
+          upgradingSnapshot = false;
+        } else {
+          tracks.value = res.tracks;
+        }
         discoveredFolders.value = res.folders || [];
         lastScannedAt.value = Date.now();
         hasScanned.value = true;

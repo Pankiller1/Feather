@@ -1,4 +1,5 @@
 import type { LyricLine } from '@/types/music';
+import { drawPoemQuill, poemTypesetter, POEM_SCRIPT, POEM_SERIF, quillPoseAt, type InkRun } from './poemQuill';
 import type {
   LyricAlignMode,
   LyricFontFamily,
@@ -23,6 +24,7 @@ export interface CanvasWrappedRow {
   width: number;
   lineHeight: number;
   tokens: CanvasLyricToken[];
+  runs?: InkRun[];
 }
 
 export interface CanvasLyricLineLayout {
@@ -56,6 +58,7 @@ export interface CanvasLyricMetrics {
   bottomPadding: number;
   anchorRatio: number;
   poem?: boolean;
+  quill?: boolean;
   centered?: boolean;
 }
 
@@ -109,11 +112,13 @@ export function resolveCanvasLyricMetrics(options: {
   compact?: boolean;
   centered?: boolean;
   poem?: boolean;
+  quill?: boolean;
   viewportHeight: number;
   renderMode?: LyricRenderMode;
 }): CanvasLyricMetrics {
   const vh = Math.max(240, options.viewportHeight || 640);
   const fontStack = resolveLyricFontStack(options.fontFamily);
+  const quill = options.poem && options.quill;
   const spacingMode = options.lineSpacing || 'normal';
   const gapMult = spacingMode === 'compact' ? 0.72 : spacingMode === 'relaxed' ? 1.42 : 1;
   const lineHeightRatio = spacingMode === 'compact' ? 1.24 : spacingMode === 'relaxed' ? 1.44 : 1.32;
@@ -147,21 +152,22 @@ export function resolveCanvasLyricMetrics(options: {
   return {
     mainFontSize,
     mainLineHeight,
-    mainFont: `${options.poem ? 650 : 700} ${mainFontSize}px ${fontStack}`,
+    mainFont: quill ? `300 ${mainFontSize}px ${POEM_SCRIPT}` : `${options.poem ? 650 : 700} ${mainFontSize}px ${fontStack}`,
     romaFontSize,
     romaLineHeight,
-    romaFont: `500 ${romaFontSize}px ${fontStack}`,
+    romaFont: quill ? `400 ${romaFontSize}px ${POEM_SERIF}` : `500 ${romaFontSize}px ${fontStack}`,
     romaGap: 4,
     transFontSize,
     transLineHeight,
-    transFont: `500 ${transFontSize}px ${fontStack}`,
+    transFont: quill ? `400 ${transFontSize}px ${POEM_SERIF}` : `500 ${transFontSize}px ${fontStack}`,
     transGap: 6,
-    lineGap,
-    padX,
+    lineGap: quill ? Math.max(lineGap, Math.ceil(mainFontSize * .8)) : lineGap,
+    padX: quill ? Math.max(padX, Math.ceil(mainFontSize * 1.2)) : padX,
     topPadding: Math.round(vh * anchorRatio),
     bottomPadding: Math.round(vh * 0.52),
     anchorRatio,
     ...(options.poem ? { poem: true, centered: options.centered } : {}),
+    ...(quill ? { quill: true } : {}),
   };
 }
 
@@ -302,6 +308,8 @@ export function layoutLyricLines(
     compact?: boolean;
     centered?: boolean;
     poem?: boolean;
+    quill?: boolean;
+    animatePoem?: boolean;
     renderMode?: LyricRenderMode;
   },
   measure: TextWidthMeasurer,
@@ -316,7 +324,8 @@ export function layoutLyricLines(
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    const hasWords = Boolean(line.words && line.words.length > 0);
+    const hasWords = Boolean(line.words?.length && (!metrics.quill || line.words.some(w => w.durationMs > 0)));
+    const script = metrics.quill ? poemTypesetter(line.text, metrics.mainFontSize, measure) : undefined;
     const mainRawTokens = hasWords
       ? line.words!.map((w) => ({ text: w.text, startMs: w.startMs, durationMs: w.durationMs }))
       : tokenizePlainText(line.text).map((text) => ({ text, startMs: line.startMs, durationMs: 0 }));
@@ -329,11 +338,21 @@ export function layoutLyricLines(
       metrics.padX,
       centered,
       options.viewportWidth,
-      measure,
+      script?.width ?? measure,
       options.poem && centered,
     );
 
-    const mainHeight = Math.max(metrics.mainLineHeight, mainRows.length * metrics.mainLineHeight);
+    if (script) {
+      // Keep the plume inside the gap above a wrapped row, away from the
+      // previous row's descenders. The first row uses the normal cue gap.
+      const reserve = hasWords && options.animatePoem && options.renderMode !== 'line';
+      const step = reserve ? Math.round(metrics.mainFontSize * 2.14) : metrics.mainLineHeight;
+      mainRows.forEach((row, index) => {
+        script.position(row, centered, options.viewportWidth);
+        row.y = index * step;
+      });
+    }
+    const mainHeight = (mainRows.at(-1)?.y ?? 0) + metrics.mainLineHeight;
     let romaRows: CanvasWrappedRow[] = [];
     let romaHeight = 0;
 
@@ -521,6 +540,19 @@ function formatLyricTimestamp(ms: number): string {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 }
 
+function paintMainRow(ctx: CanvasRenderingContext2D, row: CanvasWrappedRow, top: number, size: number) {
+  if (!row.runs) {
+    ctx.fillText(row.text, row.x, top + row.y);
+    return;
+  }
+  ctx.textBaseline = 'alphabetic';
+  for (const run of row.runs) {
+    ctx.font = run.font;
+    ctx.fillText(run.text, run.x, top + row.y + size * .9);
+  }
+  ctx.textBaseline = 'top';
+}
+
 function drawRoundedRectPath(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -571,7 +603,9 @@ export function renderLyricCanvas(params: CanvasRenderParams): void {
 
   const isLight = theme === 'light';
   const inkRgb = isLight ? '15, 23, 42' : '255, 255, 255';
-  const activeInkRgb = resolveLyricHighlightRgb(highlightColor, theme, accentHex);
+  const activeInkRgb = doc.metrics.quill && !isLight && highlightColor === 'white'
+    ? '255, 245, 226'
+    : resolveLyricHighlightRgb(highlightColor, theme, accentHex);
   const transRgb = isLight ? '51, 65, 85' : '255, 255, 255';
 
   const { metrics } = doc;
@@ -653,46 +687,54 @@ export function renderLyricCanvas(params: CanvasRenderParams): void {
 
     if (useKaraoke) {
       // Pass 1: Soft translucent base text for unsung syllables
-      const unsungAlpha = Math.max(0.28, baseAlpha * (metrics.poem ? 0.52 : 0.36));
+      const unsungAlpha = Math.max(0.28, baseAlpha * (metrics.quill ? 0.42 : metrics.poem ? 0.52 : 0.36));
       ctx.fillStyle = `rgba(${inkRgb}, ${unsungAlpha.toFixed(3)})`;
       for (let r = 0; r < line.mainRows.length; r += 1) {
         const row = line.mainRows[r];
-        ctx.fillText(row.text, row.x, screenY + row.y);
+        paintMainRow(ctx, row, screenY, metrics.mainFontSize);
       }
 
       // Pass 2: Pure crisp left-to-right clipped sweep per wrapped row
+      const pose = metrics.quill && params.animatePoem && !params.userScrolling
+        ? quillPoseAt(line.mainRows, nowMs) : null;
       ctx.fillStyle = `rgba(${activeInkRgb}, ${Math.min(1, baseAlpha).toFixed(3)})`;
       for (let r = 0; r < line.mainRows.length; r += 1) {
         const row = line.mainRows[r];
         const sweepW = computeRowKaraokeSweepWidth(row, nowMs);
-        if (sweepW <= 0.25) continue;
         if (sweepW >= row.width - 0.25) {
-          ctx.fillText(row.text, row.x, screenY + row.y);
-        } else {
+          paintMainRow(ctx, row, screenY, metrics.mainFontSize);
+        } else if (sweepW > .25) {
           ctx.save();
           if (metrics.poem) {
             const edge = row.x + sweepW;
-            const fade = ctx.createLinearGradient(edge - 7, 0, edge, 0);
+            const fade = ctx.createLinearGradient(edge - (metrics.quill ? metrics.mainFontSize * .68 : 7), 0, edge, 0);
             fade.addColorStop(0, `rgba(${activeInkRgb}, ${baseAlpha})`);
+            if (metrics.quill) fade.addColorStop(.76, `rgba(${isLight ? inkRgb : '255, 255, 255'}, ${baseAlpha})`);
             fade.addColorStop(1, `rgba(${activeInkRgb}, 0)`);
             ctx.fillStyle = fade;
           }
           ctx.beginPath();
-          ctx.rect(row.x - 1, screenY + row.y - 4, sweepW + 1, row.lineHeight + 8);
+          const overhang = metrics.quill ? metrics.mainFontSize * .24 : 1;
+          ctx.rect(row.x - overhang, screenY + row.y - 4, sweepW + overhang, row.lineHeight + 8);
           ctx.clip();
-          ctx.fillText(row.text, row.x, screenY + row.y);
+          paintMainRow(ctx, row, screenY, metrics.mainFontSize);
           ctx.restore();
+        }
+        if (pose?.row === r) {
+          const penSize = metrics.mainFontSize * (line.mainRows.length > 1 ? .88 : 1);
+          drawPoemQuill(ctx, pose, row.x + sweepW, screenY + row.y + metrics.mainFontSize * .1,
+            penSize, activeInkRgb, baseAlpha);
         }
       }
     } else {
       ctx.fillStyle = `rgba(${isActive ? activeInkRgb : inkRgb}, ${baseAlpha.toFixed(3)})`;
       for (let r = 0; r < line.mainRows.length; r += 1) {
         const row = line.mainRows[r];
-        ctx.fillText(row.text, row.x, screenY + row.y);
+        paintMainRow(ctx, row, screenY, metrics.mainFontSize);
       }
     }
 
-    const mainHeightPx = Math.max(metrics.mainLineHeight, line.mainRows.length * metrics.mainLineHeight);
+    const mainHeightPx = (line.mainRows.at(-1)?.y ?? 0) + metrics.mainLineHeight;
     let secondaryOffsetY = mainHeightPx;
 
     if (line.romaRows.length > 0) {

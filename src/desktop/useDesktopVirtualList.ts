@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, ref, watch, type Ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, unref, watch, type Ref } from 'vue';
 
 export interface VirtualSliceRange {
   startIndex: number;
@@ -49,11 +49,12 @@ export function computeVirtualSlice(params: {
  */
 export function useDesktopVirtualList<T>(options: {
   items: Ref<readonly T[]> | (() => readonly T[]);
-  itemHeight: number;
+  itemHeight: number | Ref<number>;
   overscan?: number;
   containerRef: Ref<HTMLElement | null>;
   anchorRef?: Ref<HTMLElement | null>;
 }) {
+  const itemHeight = computed(() => unref(options.itemHeight));
   const scrollTop = ref(0);
   const viewportHeight = ref(760);
   const headerOffset = ref(0);
@@ -135,7 +136,7 @@ export function useDesktopVirtualList<T>(options: {
       totalCount: list.value.length,
       scrollTop: scrollTop.value,
       viewportHeight: viewportHeight.value,
-      itemHeight: options.itemHeight,
+      itemHeight: itemHeight.value,
       overscan: options.overscan ?? 10,
       headerOffset: headerOffset.value,
     }),
@@ -157,19 +158,19 @@ export function useDesktopVirtualList<T>(options: {
     const clamped = Math.max(0, Math.min(list.value.length - 1, index));
     if (clamped < 0) return;
     measureHeaderOffset();
-    const rowTop = headerOffset.value + clamped * options.itemHeight;
+    const rowTop = headerOffset.value + clamped * itemHeight.value;
     const vpH = scroller.clientHeight || viewportHeight.value || 720;
 
     let targetTop = rowTop;
     if (align === 'center') {
-      targetTop = Math.max(0, rowTop - (vpH - options.itemHeight) * 0.44);
+      targetTop = Math.max(0, rowTop - (vpH - itemHeight.value) * 0.44);
     } else if (align === 'nearest') {
       const curTop = scroller.scrollTop;
       const curBottom = curTop + vpH - 110;
-      if (rowTop >= curTop && rowTop + options.itemHeight <= curBottom) {
+      if (rowTop >= curTop && rowTop + itemHeight.value <= curBottom) {
         return;
       }
-      targetTop = rowTop < curTop ? Math.max(0, rowTop - 52) : Math.max(0, rowTop - vpH + options.itemHeight + 120);
+      targetTop = rowTop < curTop ? Math.max(0, rowTop - 52) : Math.max(0, rowTop - vpH + itemHeight.value + 120);
     }
 
     if (typeof scroller.scrollTo === 'function') {

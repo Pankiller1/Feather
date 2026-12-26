@@ -344,6 +344,20 @@ body.is-desktop-mode *::-webkit-scrollbar-corner,
 
 .dt-rail-search .dt-search-field {
   border-radius: var(--dt-radius-thumb);
+  border: 1px solid var(--dt-hairline);
+  background: color-mix(in srgb, var(--dt-frame-bg) 75%, transparent);
+}
+.dt-rail-search .dt-search-field:focus-within {
+  border-color: var(--accent);
+}
+.dt-mac-workspace .dt-window-tools > button:not(:hover, :focus-visible) { opacity: .78; }
+.dt-mac-workspace .dt-nav-active {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.dt-mac-workspace .dt-nav-item { height: 32px; }
+.dt-mac-workspace .dt-player-dock {
+  --dt-dock-bg: color-mix(in srgb, var(--dt-frame-bg) 89%, transparent);
+  --lg-refract-bg: var(--dt-dock-bg);
 }
 
 .dt-rail-search .dt-search-results {

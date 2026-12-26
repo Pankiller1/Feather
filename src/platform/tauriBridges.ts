@@ -551,8 +551,8 @@ export const tauriSystemBridge = {
   importDroppedAudio(fileName: string, dataBase64: string): Promise<LocalAudioTrackInfo> {
     return tauriInvoke<LocalAudioTrackInfo>('echo_sys_import_dropped_audio', { fileName, dataBase64 });
   },
-  scanLocalAudio(options: LocalAudioScanOptions): Promise<LocalAudioScanResult> {
-    return tauriInvoke<LocalAudioScanResult>('echo_sys_scan_local_audio', { options });
+  scanLocalAudio(options: LocalAudioScanOptions, fullLibrary = false): Promise<LocalAudioScanResult> {
+    return tauriInvoke<LocalAudioScanResult>('echo_sys_scan_local_audio', { options, fullLibrary });
   },
   readCoverDataUrl(path: string): Promise<string | null> {
     return tauriInvoke<string | null>('echo_sys_read_cover_data_url', { path });

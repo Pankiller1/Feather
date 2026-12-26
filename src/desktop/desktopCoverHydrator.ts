@@ -3,7 +3,8 @@ import { echoSystem } from '@/native/echoSystem';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import type { CloudSongItem } from '@/types/music';
 
-const LOCAL_COVER_CACHE_KEY = 'desktop.local.coverCache.v1';
+// Earlier entries may have been copied from a namesake album by another artist.
+const LOCAL_COVER_CACHE_KEY = 'desktop.local.coverCache.v2';
 const CLOUD_COVER_CACHE_KEY = 'desktop.cloud.coverCache.v1';
 const MAX_CACHE_ENTRIES = 800;
 
@@ -47,9 +48,33 @@ export function normalizeAlbumBucket(album?: string): string {
   return GENERIC_ALBUM_SET.has(clean.toLowerCase()) ? '' : clean;
 }
 
-export function normalizeArtistBucket(artist?: string): string {
+export function normalizeArtistBucket(artist?: string | null): string {
   const clean = String(artist || '').trim();
   return GENERIC_ARTIST_SET.has(clean.toLowerCase()) ? '' : clean;
+}
+
+type AlbumMetadata = Partial<Pick<LocalAudioTrackInfo,
+  'album' | 'albumArtist' | 'artist' | 'isCompilation' | 'folder' | 'relativePath' | 'contentUri'
+>>;
+
+export function localAlbumArtist(track: AlbumMetadata): string {
+  return normalizeArtistBucket(track.albumArtist) ||
+    (track.isCompilation ? 'Various Artists' : normalizeArtistBucket(track.artist));
+}
+
+/** Use the same identity for album cards, playback and cover propagation. */
+export function localAlbumKey(track: AlbumMetadata): string {
+  const album = normalizeAlbumBucket(track.album).toLowerCase();
+  const artist = localAlbumArtist(track).toLowerCase();
+  // No reliable tags, or a compilation with no album artist. Avoid combining
+  // unrelated collections from different folders. Keep CD1/CD2 together.
+  let folder = '';
+  if (!album || !artist || (track.isCompilation && !normalizeArtistBucket(track.albumArtist))) {
+    const path = (track.relativePath || track.contentUri || '').replace(/\\/g, '/');
+    const parent = path.slice(0, Math.max(0, path.lastIndexOf('/'))) || track.folder || '';
+    folder = parent.replace(/\/(?:cd|disc|disk)[ _-]*\d+$/i, '');
+  }
+  return JSON.stringify([album, artist, folder]);
 }
 
 /**
@@ -57,13 +82,14 @@ export function normalizeArtistBucket(artist?: string): string {
  * (purely offline & instant).
  */
 export function propagateSharedAlbumCovers<
-  T extends { id: string; album?: string; coverUrl?: string; coverDataUrl?: string },
+  T extends AlbumMetadata & { id: string; coverUrl?: string; coverDataUrl?: string },
 >(items: readonly T[]): Record<string, string> {
   const albumMap = new Map<string, string>();
   for (const item of items) {
     const cover = (item.coverDataUrl || item.coverUrl || '').trim();
-    const albumKey = normalizeAlbumBucket(item.album).toLowerCase();
-    if (cover && albumKey && !albumMap.has(albumKey)) {
+    if (!cover || !normalizeAlbumBucket(item.album)) continue;
+    const albumKey = localAlbumKey(item);
+    if (!albumMap.has(albumKey)) {
       albumMap.set(albumKey, cover);
     }
   }
@@ -74,8 +100,7 @@ export function propagateSharedAlbumCovers<
   for (const item of items) {
     const existing = (item.coverDataUrl || item.coverUrl || '').trim();
     if (existing) continue;
-    const albumKey = normalizeAlbumBucket(item.album).toLowerCase();
-    const shared = albumKey ? albumMap.get(albumKey) : undefined;
+    const shared = albumMap.get(localAlbumKey(item));
     if (shared) {
       patches[item.id] = shared;
     }
@@ -94,14 +119,24 @@ async function writeCoverCache(key: string, cache: Record<string, string>): Prom
   await echoSystem.kvSetJson(key, Object.fromEntries(trimmed)).catch(() => {});
 }
 
-async function matchCoverOnlineByMetadata(title: string, artist: string, durationSec?: number): Promise<string> {
+async function matchCoverOnlineByMetadata(
+  title: string, artist: string, durationSec?: number, localTrack?: LocalAudioTrackInfo,
+): Promise<string> {
   const cleanTitle = cleanTrackSearchTitle(title);
   if (!cleanTitle || cleanTitle.length < 1) return '';
   const cleanArtist = normalizeArtistBucket(artist);
   const query = cleanArtist ? `${cleanTitle} ${cleanArtist}` : cleanTitle;
   try {
     const res = await kugouApi.searchSongs(query, 1, 6);
-    const candidates = (res?.songs || []).filter((s) => Boolean(s.coverUrl));
+    // A local match may be propagated to the rest of the record. Never seed
+    // that pass with a different artist's or a different release's cover.
+    const localAlbum = normalizeAlbumBucket(localTrack?.album).toLowerCase();
+    const candidates = (res?.songs || []).filter((s) => {
+      if (!s.coverUrl) return false;
+      if (!localTrack) return true;
+      if (cleanArtist && normalizeArtistBucket(s.artist).toLowerCase() !== cleanArtist.toLowerCase()) return false;
+      return !localAlbum || normalizeAlbumBucket(s.album).toLowerCase() === localAlbum;
+    });
     if (!candidates.length) return '';
 
     const dur = Number(durationSec || 0);
@@ -164,7 +199,7 @@ export async function hydrateLocalTrackCovers(
   for (const tr of working) {
     if (options?.signal?.aborted) return { matched };
     if (tr.coverDataUrl) continue;
-    if (tr.coverFilePath && (!tr.coverUrl || tr.coverUrl.startsWith('http://asset.localhost/'))) {
+    if (tr.coverFilePath && !tr.coverUrl) {
       const dataUrl = await echoSystem.readLocalCoverDataUrl(tr.coverFilePath).catch(() => null);
       if (dataUrl) {
         tr.coverDataUrl = dataUrl;
@@ -183,11 +218,11 @@ export async function hydrateLocalTrackCovers(
 
   // Pass 2: offline album cover propagation
   const sharedPatches = propagateSharedAlbumCovers(working);
-  for (const [id, url] of Object.entries(sharedPatches)) {
-    const target = working.find((x) => x.id === id);
-    if (target) {
+  for (const target of working) {
+    const url = sharedPatches[target.id];
+    if (url) {
       target.coverUrl = url;
-      onPatch(id, url);
+      onPatch(target.id, url);
       matched += 1;
     }
   }
@@ -213,7 +248,8 @@ export async function hydrateLocalTrackCovers(
     while (cursor < pending.length) {
       if (options?.signal?.aborted) return;
       const tr = pending[cursor++];
-      const url = await matchCoverOnlineByMetadata(tr.title || tr.fileName, tr.artist, tr.duration);
+      const artist = normalizeArtistBucket(tr.artist) || normalizeArtistBucket(tr.albumArtist);
+      const url = await matchCoverOnlineByMetadata(tr.title || tr.fileName, artist, tr.duration, tr);
       done += 1;
       if (url && !options?.signal?.aborted) {
         tr.coverUrl = url;

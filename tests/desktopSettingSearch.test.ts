@@ -1,0 +1,46 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { buildSettingIndex, findSettingTargets } from '@/desktop/desktopSettingSearch';
+
+const context = {
+  locale: 'zh-CN' as const, mac: true,
+  options: { outputDevice: ['Studio Display'], fontFamily: ['霞鹜文楷'], sidebar: ['智能歌单'] },
+  shortcuts: [{ id: 'focusSearch', label: '聚焦搜索', combo: 'Mod+K', displayKey: '⌘ K' }],
+};
+const index = buildSettingIndex(context);
+const first = (q: string) => findSettingTargets(index, q)[0]?.id;
+
+describe('Desktop setting search', () => {
+  it('resolves setting names, aliases, choices, shortcuts and hardware to individual rows', () => {
+    expect(first('歌曲列表密度')).toBe('density');
+    expect(first('智能歌单')).toBe('sidebar');
+    expect(first('无缝衔接')).toBe('transitionMode');
+    expect(first('LUFS')).toBe('lufs');
+    expect(first('输出设备')).toBe('outputDevice');
+    expect(first('Audio Output')).toBe('outputDevice');
+    expect(first('Studio display')).toBe('outputDevice');
+    expect(first('  ＤＡＣ ')).toBe('outputDevice');
+    expect(first('⌘ K')).toBe('shortcut-focusSearch');
+    expect(first('霞鹜文楷')).toBe('fontFamily');
+    expect(first('罗马音')).toBe('romanization');
+    expect(first('音频引擎')).toBe('catEngine');
+    expect(first('  ')).toBeUndefined();
+  });
+
+  it('uses localized labels and excludes macOS-only settings on other platforms', () => {
+    const english = buildSettingIndex({ ...context, locale: 'en', mac: false });
+    expect(findSettingTargets(english, '歌曲列表密度')[0].label).toBe('Song list density');
+    expect(english.some((item) => ['menubar', 'immersiveKeepAwake'].includes(item.id))).toBe(false);
+    expect(first('菜单栏')).toBe('menubar');
+  });
+
+  it('keeps every indexed row reachable within its own preferences section', () => {
+    const view = readFileSync(new URL('../src/desktop/views/DesktopSettingsView.vue', import.meta.url), 'utf8');
+    for (const target of index) {
+      const section = view.split(`<section v-if="shows('${target.category}')"`)[1].split('</section>')[0];
+      const selector = target.id === 'sidebar' ? 'data-settings-sidebar-customizer' :
+        target.id.startsWith('shortcut-') ? ':data-setting="\'shortcut-\' + sc.id"' : `data-setting="${target.id}"`;
+      expect(section, target.id).toContain(selector);
+    }
+  });
+});

@@ -52,8 +52,11 @@ const needsMacTrafficInset = computed(() => isMac.value && !desktop.windowState.
 
 const { displayedCoverUrl } = useDecodedCover(() => player.currentSong?.coverUrl || '');
 
-// 3-second mouse-idle HUD auto-hide
+// Three seconds of inactivity, counted from the end of an interaction.
+const stageRootRef = ref<HTMLElement | null>(null);
 const hudVisible = ref(true);
+const pointerHeld = ref(false);
+let keyboardNavigation = true;
 const stageAudioFxOpen = ref(false);
 const stageLyricAppearanceOpen = ref(false);
 const stageModeMenuOpen = ref(false);
@@ -97,16 +100,35 @@ function clearIdleTimer() {
   }
 }
 
+const hudBusy = computed(() => pointerHeld.value || scrubbing.value || stageLyricAppearanceOpen.value ||
+  stageAudioFxOpen.value || stageModeMenuOpen.value || Boolean(ui.lyricPosterSong));
+
 function wakeHud() {
   hudVisible.value = true;
   clearIdleTimer();
-  if (!desktop.immersiveOpen) return;
-  if (stageLyricAppearanceOpen.value || stageAudioFxOpen.value || stageModeMenuOpen.value) return;
+  if (!desktop.immersiveOpen || hudBusy.value) return;
   idleTimer = setTimeout(() => {
-    if (!stageLyricAppearanceOpen.value && !stageAudioFxOpen.value && !stageModeMenuOpen.value) {
-      hudVisible.value = false;
-    }
+    idleTimer = null;
+    if (keyboardNavigation && stageRootRef.value?.contains(document.activeElement)) return;
+    if (!hudBusy.value) hudVisible.value = false;
   }, 3000);
+}
+
+watch(hudBusy, wakeHud);
+
+function beginStagePointer() {
+  keyboardNavigation = false;
+  pointerHeld.value = true;
+  wakeHud();
+}
+
+function endStagePointer() {
+  pointerHeld.value = false;
+}
+
+function resetStagePointer() {
+  endStagePointer();
+  onScrubCancel();
 }
 
 const durationMs = computed(() => Math.max(0, player.durationMs || (player.currentSong?.duration || 0) * 1000));
@@ -175,7 +197,10 @@ watch(
       clearIdleTimer();
       stopClockLoop();
       hudVisible.value = true;
+      keyboardNavigation = true;
+      resetStagePointer();
       stageAudioFxOpen.value = false;
+      stageLyricAppearanceOpen.value = false;
       stageModeMenuOpen.value = false;
     }
   },
@@ -193,8 +218,17 @@ watch(
 );
 
 function onStageEscapeCapture(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || !desktop.immersiveOpen) return;
+  if (!desktop.immersiveOpen) return;
   if (ui.lyricPosterSong) return; // Let DesktopShell/ui.closeTopOverlay close the higher z-[145] Lyric Poster first!
+  keyboardNavigation = true;
+  wakeHud();
+  if (e.key !== 'Escape') return;
+  if (stageLyricAppearanceOpen.value) {
+    stageLyricAppearanceOpen.value = false;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    return;
+  }
   if (stageModeMenuOpen.value) {
     stageModeMenuOpen.value = false;
     e.stopImmediatePropagation();
@@ -217,22 +251,27 @@ function onStageEscapeCapture(e: KeyboardEvent) {
 
 watch(
   () => desktop.immersiveOpen,
-  (open) => {
+  (open, _, onCleanup) => {
     if (typeof window === 'undefined') return;
     if (open) {
       window.addEventListener('keydown', onStageEscapeCapture, true);
+      window.addEventListener('pointerup', endStagePointer, true);
+      window.addEventListener('pointercancel', resetStagePointer, true);
+      window.addEventListener('blur', resetStagePointer);
+      onCleanup(() => {
+        window.removeEventListener('keydown', onStageEscapeCapture, true);
+        window.removeEventListener('pointerup', endStagePointer, true);
+        window.removeEventListener('pointercancel', resetStagePointer, true);
+        window.removeEventListener('blur', resetStagePointer);
+      });
     } else {
       vinylLyricsOpen.value = false;
-      window.removeEventListener('keydown', onStageEscapeCapture, true);
     }
   },
   { immediate: true },
 );
 
 onUnmounted(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('keydown', onStageEscapeCapture, true);
-  }
   cancelStageAnimations();
   clearIdleTimer();
   stopClockLoop();
@@ -639,10 +678,15 @@ function onScrubCancel() {
   <Transition :css="false" @before-enter="onStageBeforeEnter" @enter="onStageEnter" @leave="onStageLeave">
     <div
       v-if="desktop.immersiveOpen"
+      ref="stageRootRef"
       class="dt-immersive-stage fixed inset-0 z-[105] overflow-hidden bg-[#0a0c12] text-white select-none flex flex-col will-change-transform"
       :style="stagePaletteVars"
       data-desktop-immersive-stage
-      @mousemove="wakeHud"
+      @pointermove="wakeHud"
+      @pointerdown.capture="beginStagePointer"
+      @lostpointercapture="resetStagePointer"
+      @focusin="wakeHud"
+      @focusout="wakeHud"
       @mousedown="
         wakeHud();
         stageAudioFxOpen = false;
@@ -808,9 +852,11 @@ function onScrubCancel() {
               "
               title="歌词外观（字号 / 字体 / 配色 / 行距 / 对齐）"
               data-lyric-appearance-btn
+              @mousedown.stop
               @click.stop="
                 stageLyricAppearanceOpen = !stageLyricAppearanceOpen;
                 stageAudioFxOpen = false;
+                stageModeMenuOpen = false;
                 wakeHud();
               "
             >
@@ -819,6 +865,7 @@ function onScrubCancel() {
             <div class="absolute right-0 top-[46px] z-[40]">
               <LyricAppearancePopover
                 :open="stageLyricAppearanceOpen"
+                :poem="desktop.immersiveMode === 'centered'"
                 variant="stage"
                 @close="stageLyricAppearanceOpen = false; wakeHud()"
               />
@@ -886,7 +933,11 @@ function onScrubCancel() {
             "
             :title="t('desktop.dock.audioFx')"
             @mousedown.stop
-            @click.stop="stageAudioFxOpen = !stageAudioFxOpen"
+            @click.stop="
+              stageAudioFxOpen = !stageAudioFxOpen;
+              stageLyricAppearanceOpen = false;
+              stageModeMenuOpen = false;
+            "
           >
             <Icon :icon="iconAdjustments" class="w-4 h-4" />
           </button>
@@ -1212,7 +1263,7 @@ function onScrubCancel() {
         <div
           v-else-if="desktop.immersiveMode === 'centered'"
           class="dt-poem"
-          :class="{ 'is-idle': !hudVisible && !scrubbing, 'is-still': !poemMotion }"
+          :class="{ 'is-idle': !hudVisible && !scrubbing, 'is-still': !poemMotion, 'is-quill': settings.poemStyle === 'quill' }"
           data-stage-poem
         >
           <div
@@ -1243,6 +1294,7 @@ function onScrubCancel() {
               :active="desktop.immersiveOpen && desktop.immersiveMode === 'centered'"
               centered
               poem
+              :preview-time-ms="scrubbing && settings.poemStyle === 'quill' ? displayedCurrentMs : undefined"
               :hide-hover="!hudVisible"
               :motion="poemMotion"
               theme="dark"
@@ -1889,7 +1941,12 @@ function onScrubCancel() {
 .dt-poem-art img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .dt-poem-meta { min-width: 0; display: flex; align-items: baseline; gap: 10px; }
 .dt-poem-meta h2 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
-.dt-poem-meta span { font-size: 14px; max-width: 44%; color: #ffffffa6; }
+.dt-poem.is-quill .dt-poem-meta h2 {
+  font-family: Baskerville, Georgia, "Songti SC", STSong, SimSun, serif;
+  font-weight: 500;
+  letter-spacing: .045em;
+}
+.dt-poem-meta span { font-size: 14px; max-width: 30cqw; color: #ffffffa6; }
 .dt-poem-info.is-instrumental { align-self: center; flex-direction: column; gap: 3.5cqh; margin-top: 0; }
 .dt-poem-info.is-instrumental .dt-poem-art { width: min(42cqh, 34cqw, 420px); border-radius: 6%; box-shadow: 0 18px 44px #0004; }
 .dt-poem-info.is-instrumental .dt-poem-meta { display: block; text-align: center; max-width: 100%; }
