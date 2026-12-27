@@ -88,13 +88,20 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Installation failed: $($process.ExitCode)" }
           $app = Get-Item "$installDir\feather-desktop.exe"
           if ($app.VersionInfo.ProductVersion -ne $version) { throw "Unexpected app version: $($app.VersionInfo.ProductVersion)" }
-          $bytes = [IO.File]::ReadAllBytes($app.FullName)
-          $peOffset = [BitConverter]::ToInt32($bytes, 0x3c)
-          if ([BitConverter]::ToUInt16($bytes, $peOffset + 4) -ne 0x8664) { throw 'Expected an x64 application' }
-          if ((Get-FileHash $app.FullName).Hash -ne (Get-FileHash "$releaseDir\feather-desktop.exe").Hash) {
-            throw 'Installed app differs from the release binary'
+          @'
+          const { readFileSync } = require('node:fs');
+          const [built, installed] = process.argv.slice(2).map(file => readFileSync(file));
+          const peOffset = installed.readUInt32LE(0x3c);
+          if (installed.readUInt16LE(peOffset + 4) !== 0x8664) throw Error('Expected an x64 application');
+          // Tauri patches the bundle type for NSIS and then restores the standalone executable.
+          const marker = built.indexOf('__TAURI_BUNDLE_TYPE_VAR_UNK');
+          if (marker >= 0) built.write('__TAURI_BUNDLE_TYPE_VAR_NSS', marker, 'ascii');
+          if (!installed.equals(built)) throw Error('Installed app differs from the expected NSIS payload');
+          '@ | node --input-type=commonjs - "$releaseDir\feather-desktop.exe" $app.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash "$installDir\WebView2Loader.dll").Hash -ne (Get-FileHash "src-tauri\resources\WebView2Loader.dll").Hash) {
+            throw 'WebView2Loader.dll differs from the bundled resource'
           }
-          if (!(Test-Path "$installDir\WebView2Loader.dll")) { throw 'Missing WebView2Loader.dll' }
           Write-Host "Verified Feather $version. Installer SHA-256: $((Get-FileHash $setup.FullName).Hash)"
 
       - name: Upload Feather installer
