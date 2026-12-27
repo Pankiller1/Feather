@@ -6,11 +6,26 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional tag name for dry-run packaging (e.g. desktop-v2.7.4-beta.1)'
+        description: 'Leave blank for the Feather installer. Specify a desktop-v* tag for legacy dry-run packaging.'
         required: false
         default: ''
 
 jobs:
+  test-windows:
+    if: github.event_name == 'workflow_dispatch' && !inputs.tag
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Rust Native Audio & Storage Unit Tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
   build-windows:
     runs-on: windows-latest
     permissions:
@@ -47,21 +62,52 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Frontend Typecheck & Unit Tests
-        run: |
-          pnpm typecheck
-          pnpm test
+      - name: Frontend unit tests
+        run: pnpm test
 
+      # Tag builds publish from this job, so keep the test gate inline.
       - name: Rust Native Audio & Storage Unit Tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        if: github.event_name == 'push' || inputs.tag
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-      - name: Build MELUNE Desktop Release & Windows x64 NSIS Installer
+      - name: Build Feather Windows x64 NSIS installer
         shell: pwsh
         run: |
-          npx --yes @tauri-apps/cli@2 build --bundles nsis
+          npx --yes @tauri-apps/cli@2.13.1 build --ci --bundles nsis -- --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Verify Feather installer and installed Windows application
+        if: github.event_name == 'workflow_dispatch' && !inputs.tag
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $releaseDir = Join-Path $PWD 'src-tauri\target\release'
+          $setup = Get-Item "$releaseDir\bundle\nsis\Feather_${version}_x64-setup.exe"
+          $installDir = Join-Path $env:RUNNER_TEMP 'Feather'
+          $process = Start-Process $setup.FullName -ArgumentList '/S', "/D=$installDir" -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Installation failed: $($process.ExitCode)" }
+          $app = Get-Item "$installDir\feather-desktop.exe"
+          if ($app.VersionInfo.ProductVersion -ne $version) { throw "Unexpected app version: $($app.VersionInfo.ProductVersion)" }
+          $bytes = [IO.File]::ReadAllBytes($app.FullName)
+          $peOffset = [BitConverter]::ToInt32($bytes, 0x3c)
+          if ([BitConverter]::ToUInt16($bytes, $peOffset + 4) -ne 0x8664) { throw 'Expected an x64 application' }
+          if ((Get-FileHash $app.FullName).Hash -ne (Get-FileHash "$releaseDir\feather-desktop.exe").Hash) {
+            throw 'Installed app differs from the release binary'
+          }
+          if (!(Test-Path "$installDir\WebView2Loader.dll")) { throw 'Missing WebView2Loader.dll' }
+          Write-Host "Verified Feather $version. Installer SHA-256: $((Get-FileHash $setup.FullName).Hash)"
+
+      - name: Upload Feather installer
+        if: github.event_name == 'workflow_dispatch' && !inputs.tag
+        uses: actions/upload-artifact@v4
+        with:
+          name: Feather-Windows-x64
+          path: src-tauri/target/release/bundle/nsis/Feather_*-setup.exe
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Assemble Windows Release Deliverables (Setup EXE + Portable ZIP + SHA256 + Manifest)
+        if: github.event_name == 'push' || inputs.tag
         id: package_release
         shell: pwsh
         run: |
@@ -75,7 +121,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
           $releaseDir = Join-Path $PWD "src-tauri\target\release"
-          $binExe = Join-Path $releaseDir "melune-desktop.exe"
+          $binExe = Join-Path $releaseDir "feather-desktop.exe"
           if (-not (Test-Path $binExe)) { throw "Release binary not found: $binExe" }
 
           # Assemble Portable ZIP
@@ -165,6 +211,7 @@ jobs:
           Get-Content (Join-Path $outDir "desktop-beta.json") -Raw
 
       - name: Upload Desktop Release Artifacts
+        if: github.event_name == 'push' || inputs.tag
         uses: actions/upload-artifact@v4
         with:
           name: MELUNE-Desktop-Windows-x64

@@ -85,7 +85,8 @@ describe('MELUNE PC v2.8.0 Flagship Overhaul & Dual-Device Synergy', () => {
     expect(echoPlayerTs).toContain('tauriPlayerBridge.onAudioSpec');
 
     const cargo = readText('src-tauri/Cargo.toml');
-    expect(cargo).toContain('version = "1.0.0"');
+    const pkg = JSON.parse(readText('package.json'));
+    expect(cargo).toContain(`version = "${pkg.version}"`);
     expect(cargo).toContain('rustfft = "6"');
 
     const popover = readText('src/desktop/components/DesktopPlaybackOptionsPopover.vue');

@@ -17,17 +17,17 @@ const rootDir = resolve(__dirname, '..');
 const readText = (rel: string) => readFileSync(resolve(rootDir, rel), 'utf8');
 
 describe('MELUNE v2.8.5-beta.1 Flagship macOS & iOS Architecture', () => {
-  it('aligns all cross-platform manifests and fallbacks to Feather v1.0.0 (code 84)', () => {
+  it('keeps Feather desktop versions aligned and checks the independent mobile manifests', () => {
     const pkg = JSON.parse(readText('package.json'));
     const tauriConf = JSON.parse(readText('src-tauri/tauri.conf.json'));
     const cargoToml = readText('src-tauri/Cargo.toml');
     const gradle = readText('android/app/build.gradle');
     const pbxproj = readText('ios/App/App.xcodeproj/project.pbxproj');
 
-    expect(pkg.version).toBe('1.0.0');
-    expect(tauriConf.version).toBe('1.0.0');
-    expect(FALLBACK_APP_VERSION).toBe('1.0.0');
-    expect(cargoToml).toContain('version = "1.0.0"');
+    expect(pkg.version).toBe('1.0.1');
+    expect(tauriConf.version).toBe(pkg.version);
+    expect(FALLBACK_APP_VERSION).toBe(pkg.version);
+    expect(cargoToml).toContain(`version = "${pkg.version}"`);
     expect(cargoToml).toContain('"macos-private-api"');
     expect(gradle).toContain('versionCode 84');
     expect(gradle).toContain('versionName "1.0.0"');

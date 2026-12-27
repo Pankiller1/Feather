@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { version } from '../../package.json';
 import {
   isDesktopRuntime,
-  isDesktopUiMode,
   tauriConvertFileSrc,
   type DeviceFormFactor,
 } from '@/platform/runtime';
@@ -648,17 +648,14 @@ export const echoSystem = {
       return tauriSystemBridge.getLaunchFlags().catch(() => ({
         openNowPlaying: false,
         pendingDeepLink: '',
-        versionName: '1.0.0',
+        versionName: version,
         versionCode: 1,
       }));
     }
     if (Capacitor.isNativePlatform()) {
       return EchoSystemNative.getLaunchFlags();
     }
-    if (isDesktopUiMode()) {
-      return { openNowPlaying: false, pendingDeepLink: '', versionName: '1.0.0', versionCode: 1 };
-    }
-    return { openNowPlaying: false, pendingDeepLink: '', versionName: '1.0.0', versionCode: 1 };
+    return { openNowPlaying: false, pendingDeepLink: '', versionName: version, versionCode: 1 };
   },
 
   async checkNotificationPermission(): Promise<{ granted: boolean; systemEnabled: boolean; runtimeGranted: boolean }> {

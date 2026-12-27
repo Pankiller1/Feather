@@ -1,4 +1,27 @@
-# 弥音 · MELUNE PC 桌面端更新日志
+# Feather 桌面端更新日志
+
+## feather-v1.0.1 · 2026-12-27
+
+Feather 1.0.1 首次提供 **Windows x64 安装包**，并更新了 macOS 和 Windows 上的三种歌词舞台。播放歌曲时，点击底部的专辑封面，即可在舞台顶部切换模式。
+
+### 歌词舞台
+
+- **独角戏**会逐字点亮歌词，近、远两层倒影依次跟上。拖动进度条可以预览对应位置的歌词。遇到只有逐行时间的歌曲，或逐字内容与歌词不匹配时，仍会显示完整的一句。
+- **粉墨登场**让整句歌词和译文同时出现。每句背后都有一块单色喷漆涂鸦，配色取自专辑封面。开启减少动态效果后，涂鸦会直接显示。
+- **音你而在**是原来的 KTV 跟唱模式，英文名为 Musicman。新版重绘了「复古羽毛」霓虹灯牌，调小了三档歌词字号。原有的灯牌和高亮颜色设置会保留，可在 **Aa** 菜单中更改。
+
+### 下载与安装
+
+| 平台 | 安装包 | 安装方法 |
+| --- | --- | --- |
+| macOS 12 及以上，Apple Silicon（M 系列） | [Feather_1.0.1_aarch64.dmg](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.1/Feather_1.0.1_aarch64.dmg) | 打开 DMG，将 Feather 拖入「应用程序」。应用采用临时签名，未经 Apple 公证。 |
+| Windows x64 | [Feather_1.0.1_x64-setup.exe](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.1/Feather_1.0.1_x64-setup.exe) | 双击 EXE，按向导完成安装。安装包未经数字签名，Windows 可能会提示发布者未知。 |
+
+可下载 [SHA256SUMS.txt](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.1/SHA256SUMS.txt) 核对安装包的 SHA-256 校验值。
+
+[查看从 1.0.0 到 1.0.1 的全部更改](https://github.com/Pankiller1/Feather/compare/feather-v1.0.0...feather-v1.0.1)
+
+## 弥音 · MELUNE 桌面端历史版本
 
 ## desktop-v2.8.5
 

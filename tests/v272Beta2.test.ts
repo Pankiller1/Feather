@@ -160,8 +160,7 @@ describe('MELUNE v2.7.2-beta.2 Unified Wave A + Wave B Release', () => {
     }
 
     const pkg = JSON.parse(read('package.json')) as { version: string };
-    expect(pkg.version).toBe('1.0.0');
-    expect(FALLBACK_APP_VERSION).toBe('1.0.0');
+    expect(FALLBACK_APP_VERSION).toBe(pkg.version);
     const gradle = read('android/app/build.gradle');
     expect(gradle).toContain('versionCode 84');
     expect(gradle).toContain('versionName "1.0.0"');

@@ -21,8 +21,7 @@ describe('v2.8.4-beta.1 — Low-Android 32-Bit Compat, Car 2.5K/BYD/Inline Lyric
     expect(buildGradle).toContain('versionName "1.0.0"');
 
     const pkg = JSON.parse(readApp('package.json'));
-    expect(pkg.version).toBe('1.0.0');
-    expect(FALLBACK_APP_VERSION).toBe('1.0.0');
+    expect(FALLBACK_APP_VERSION).toBe(pkg.version);
     expect(pkg.devDependencies['@vitejs/plugin-legacy']).toBeTruthy();
 
     const viteCfg = readApp('vite.config.ts');

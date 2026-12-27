@@ -6,11 +6,16 @@
 
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="README.zh-TW.md">繁體中文</a></p>
 
-Feather is an open-source music player for macOS. Start with a folder of music, then click the album cover in the player bar to fill the window with lyrics, a spinning record, or a gallery of covers.
+Feather is an open-source music player for macOS and Windows. Start with a folder of music, then click the album cover in the player bar to fill the window with lyrics, a spinning record, or a gallery of covers.
 
-**[Download Feather 1.0.0 (DMG)](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.0/Feather_1.0.0_aarch64.dmg)** · [Latest release](https://github.com/Pankiller1/Feather/releases/latest)
+## Download Feather 1.0.1
 
-Requires a Mac with Apple silicon and macOS 12 or later. Open the DMG and drag Feather to your Applications folder. Apple has not notarized this build. Other platforms have not been verified for this release.
+| Platform | Installer | How to install |
+| --- | --- | --- |
+| macOS 12 or later · Apple silicon | [Download DMG](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.1/Feather_1.0.1_aarch64.dmg) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows x64 | [Download EXE](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.1/Feather_1.0.1_x64-setup.exe) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+
+[Release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.0.1) · [Latest release](https://github.com/Pankiller1/Feather/releases/latest)
 
 ## Features
 
@@ -19,12 +24,12 @@ Requires a Mac with Apple silicon and macOS 12 or later. Open the DMG and drag F
 | **Local library** | Drop FLAC, MP3, or WAV files into the window to play them. Scan a folder to read embedded artwork and tags, then browse by album, artist, or folder. |
 | **Discovery** | Explore daily picks, personal FM, charts, and new releases, or search for songs, artists, albums, and playlists. |
 | **Play queue** | See the play order and remaining time in the main window and mini player. Play a song next, drag to reorder, undo removals, or clear upcoming songs to stop after the current track. Previous retraces your listening history on shuffle. |
-| **Smart Playlists** | Listen to your most played tracks from the last seven days or combine rules for artists, likes and play counts. Playlists saved from the queue and Replay keep their order. Feather stores them and your custom rules on this Mac for each account. |
+| **Smart Playlists** | Listen to your most played tracks from the last seven days or combine rules for artists, likes and play counts. Playlists saved from the queue and Replay keep their order. Feather stores them and your custom rules locally for each account. |
 | **Interface** | Change song list density, pin or hide sidebar items, and rearrange them in appearance settings. Search settings to jump directly to a control. |
 | **Transitions and timing** | Use gapless playback for live albums or fades between tracks on a mixed playlist. Choose from five speeds between 0.75× and 2×. Stop after the current track or set a timer for 15, 30, or 60 minutes. |
 | **Sound controls** | Adjust bass, vocals, and treble with a ten-band equalizer. Normalize loudness across albums or import an impulse response to hear how a track sounds in a different space. |
 | **Immersive stages** | Choose from seven layouts, follow lines or individual words, and adjust timing. Soft Glow pairs Chinese calligraphy and English italics with a quill that follows word timings. Select **Aa** to switch back to Classic Glow. |
-| **KTV sing-along** | Two staggered lines of lyrics sit near the bottom of the window. Words change color as you sing. During the last four seconds of the intro or a longer instrumental break, four dots fade out one by one to cue your entrance. |
+| **Musicman** | Sing along with two staggered lines of lyrics near the bottom of the window. Words change color as you sing. During the last four seconds of the intro or a longer instrumental break, four dots fade out one by one to cue your entrance. |
 | **Desktop lyrics** | Drag lyrics into position, then lock the overlay so clicks pass through to the window underneath. Show the next line or a translation when available. |
 | **Replay** | Explore monthly, quarterly and yearly listening time, peak hours, top tracks and artists. Play the tracks or export a poster. New plays count after 30 seconds or half the track, whichever comes first. Optional LAN sync shares Replay statistics between computers signed in to the same account. |
 
@@ -32,21 +37,21 @@ Requires a Mac with Apple silicon and macOS 12 or later. Open the DMG and drag F
 
 1. Open **Local Music → Add Folder** in the sidebar and select a music folder.
 2. Play a track and click its cover in the bottom bar to open the immersive stage.
-3. To sing along, choose **KTV** from the mode menu at the top of the stage. The Flow background blends colors from the album cover into a slow-moving gradient behind a gently pulsing Feather neon sign.
+3. To sing along, choose **Musicman** (formerly KTV) from the mode menu at the top of the stage. The Flow background blends colors from the album cover into a slow-moving gradient behind a gently pulsing Feather neon sign.
 
-Choose **Studio Split**, **Soft Glow**, or **Solo** to follow the lyrics. Try **Vinyl Stage** or **Cover Gallery** for album art. **Ink & Rouge** draws the lyrics stroke by stroke.
+Try **Studio Split** or **Soft Glow** to read along. In **Solo**, each word lights up as it’s sung, followed by two reflections in turn. Songs without word timings show a full line at once. **Ink & Rouge** pairs each line and its optional translation with a splash of spray paint in a single color. For album art, switch to **Vinyl Stage** or **Cover Gallery**.
 
-In Feather, press `⌘ D` to show lyrics over other windows. Press `⌘ K` to search and Space to play or pause. Open **Replay** in the sidebar to revisit the songs you played most this month.
+Press `⌘ D` (`Ctrl+D` on Windows) to toggle desktop lyrics, `⌘ K` (`Ctrl+K` on Windows) to search, and Space to play or pause. Open **Replay** in the sidebar to revisit the songs you played most this month.
 
 ## Extensions and online services
 
 Sign in with a KuGou account to access cloud playlists and your private music library. Feather is an independent third-party client with no affiliation to KuGou.
 
-**Extensions → Desktop Store** uses [MELUNE’s desktop catalog](https://github.com/HaydenXue/melune-plugins). Availability changes as the upstream catalog evolves. Feather 1.0.0 checks plugin compatibility against the MELUNE 2.8.5 host API. Review the source and permissions before importing local extensions. See the [plugin specification](docs/PLUGIN_SPEC.md) for development details.
+**Extensions → Desktop Store** uses [MELUNE’s desktop catalog](https://github.com/HaydenXue/melune-plugins). Availability changes as the upstream catalog evolves. Feather 1.0.1 checks plugin compatibility against the MELUNE 2.8.5 host API. Review the source and permissions before importing local extensions. See the [plugin specification](docs/PLUGIN_SPEC.md) for development details.
 
-## Build on macOS
+## Build from source
 
-Install the Xcode Command Line Tools, stable Rust, Node.js 22 or later, and pnpm. Clone the repository with its `server` submodule.
+Install stable Rust, Node.js 22 or later, and pnpm. On macOS, install the Xcode Command Line Tools. On Windows, install Visual Studio’s Desktop development with C++ workload and the WebView2 Runtime. Clone the repository with its `server` submodule.
 
 ```sh
 git clone --recurse-submodules https://github.com/Pankiller1/Feather.git
@@ -55,13 +60,12 @@ pnpm install --frozen-lockfile
 npx @tauri-apps/cli@2 dev
 ```
 
-Stop the development server, then run the following command from the repository root to build the app and disk image.
+Stop the development server and run the command for your platform from the repository root. Find the output under `src-tauri/target/release/bundle/`.
 
-```sh
-npx @tauri-apps/cli@2 build --bundles app,dmg --ci
-```
-
-Under `src-tauri/target/release/bundle/`, look for `macos/Feather.app` and the disk image in `dmg/`. The default build uses an ad hoc signature and is not notarized by Apple.
+| Platform | Build command | Output |
+| --- | --- | --- |
+| macOS | `npx @tauri-apps/cli@2 build --bundles app,dmg --ci` | `macos/Feather.app`, `dmg/*.dmg` |
+| Windows x64 | `npx @tauri-apps/cli@2 build --bundles nsis --ci` | `nsis/*-setup.exe` |
 
 ### Run the tests
 

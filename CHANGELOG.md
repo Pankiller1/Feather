@@ -1,4 +1,12 @@
-# MELUNE 更新日志
+# Feather 更新日志
+
+## feather-v1.0.1 · 2026-12-27
+
+首次提供 Windows x64 安装包，更新 macOS Apple Silicon 版。「独角戏」支持逐字高亮和双层倒影，「粉墨登场」整句显示歌词与译文，KTV 跟唱更名为「音你而在」。
+
+[桌面端更新详情](CHANGELOG-DESKTOP.md#feather-v101--2026-12-27) · [下载安装包与校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.0.1)
+
+## 弥音 · MELUNE 历史版本
 
 ## v2.8.5
 

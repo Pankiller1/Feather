@@ -165,7 +165,8 @@ describe('MELUNE v2.8.5 Formal Release — Login Risk Rescue, Followed Artists, 
   });
 
   it('5. Compiles all modified/new Vue SFCs cleanly with zero v-html and aligns v2.8.5 metadata', () => {
-    expect(FALLBACK_APP_VERSION).toBe('1.0.0');
+    const pkg = JSON.parse(readText('package.json'));
+    expect(FALLBACK_APP_VERSION).toBe(pkg.version);
     expect(readText('CHANGELOG.md')).toContain('## v2.8.5');
     expect(readText('CHANGELOG-DESKTOP.md')).toContain('## desktop-v2.8.5');
 

@@ -1,8 +1,9 @@
 import { echoSystem } from '@/native/echoSystem';
+import { version } from '../../package.json';
 
 export const APP_REPO = 'HaydenXue/puretone';
 export const APP_REPO_URL = `https://github.com/${APP_REPO}`;
-export const FALLBACK_APP_VERSION = '1.0.0';
+export const FALLBACK_APP_VERSION = version;
 
 export function normalizeSemver(version: string): [number, number, number] {
   const clean = String(version || '')
