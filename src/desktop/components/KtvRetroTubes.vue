@@ -2,73 +2,109 @@
 import { useId } from 'vue';
 
 const id = useId();
-const tubes = '#' + id + '-tubes';
-const plumes = '#' + id + '-plumes';
+const frame = '#' + id + '-frame';
+const letters = '#' + id + '-letters';
+const feather = '#' + id + '-feather';
 </script>
 
 <template>
   <g>
     <defs>
-      <filter :id="id + '-bloom'" x="-15%" y="-30%" width="130%" height="160%" color-interpolation-filters="sRGB">
-        <feGaussianBlur stdDeviation="44" />
+      <filter :id="id + '-bloom'" x="-10%" y="-40%" width="120%" height="180%" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="42" />
       </filter>
-      <filter :id="id + '-glow'" x="-10%" y="-16%" width="120%" height="132%" color-interpolation-filters="sRGB">
-        <feGaussianBlur stdDeviation="16" />
+      <filter :id="id + '-glow'" x="-10%" y="-20%" width="120%" height="140%" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="14" />
       </filter>
-      <path :id="id + '-e'" d="
-        M648 850 V731 Q648 716 663 716 H783 Q797 716 797 730 V742 Q797 756 783 756
-        H704 Q690 756 690 770 V836 Q690 850 704 850 H764 Q778 850 778 864
-        V876 Q778 890 764 890 H704 Q690 890 690 904 V971 Q690 985 704 985
-        H783 Q797 985 797 999 V1012 Q797 1026 783 1026 H663 Q648 1026 648 1011 V890
-      " />
-      <g :id="id + '-tubes'">
-        <!-- Both frames open onto the quill. The space between them is transparent. -->
+      <g :id="id + '-frame'">
         <path stroke="var(--indigo)" d="
-          M1422 1258 H382 A94 94 0 0 1 288 1164 V574 A94 94 0 0 1 382 480
-          H1922 A94 94 0 0 1 2016 574 V919
+          M1722 1024 H433 A110 110 0 0 1 323 914 V598 A110 110 0 0 1 433 488
+          H2254 A110 110 0 0 1 2364 598 V701
         " />
         <path stroke="var(--gold)" d="
-          M1382 1213 H387 A55 55 0 0 1 332 1158 V580 A55 55 0 0 1 387 525
-          H1916 A55 55 0 0 1 1971 580 V962
-        " />
-
-        <path stroke="var(--gold)" d="
-          M460 1024 Q455 1021 455 1012 V731 Q455 716 470 716 H591 Q605 716 605 730
-          V742 Q605 756 591 756 H512 Q497 756 497 771 V836 Q497 850 511 850 H572
-          Q586 850 586 864 V876 Q586 890 572 890 H511 Q497 890 497 904
-          V1012 Q497 1021 491 1024
-        " />
-        <use :href="'#' + id + '-e'" stroke="var(--coral)" />
-        <path stroke="var(--rose)" d="
-          M836 1025 Q829 1022 832 1010 L905 731 Q909 716 923 716 H941 Q955 716 959 731
-          L1031 1010 Q1035 1026 1019 1026 H1002 Q991 1026 988 1014 L974 965
-          Q971 954 960 954 H923 M890 954 L874 1014 Q871 1024 864 1026
-          M898 913 L927 795 Q932 782 937 795 L962 901 Q965 914 952 914 H927
-        " />
-        <path stroke="var(--pink)" d="
-          M1095 756 H1040 Q1026 756 1026 742 V730 Q1026 716 1040 716 H1190
-          Q1204 716 1204 730 V742 Q1204 756 1190 756 H1137
-          M1095 784 V1012 Q1095 1021 1101 1025 M1137 784 V1012 Q1137 1021 1131 1025
-        " />
-        <path stroke="var(--orchid)" d="
-          M1244 730 Q1244 716 1258 716 H1272 Q1286 716 1286 730 V836
-          Q1286 850 1300 850 H1360 Q1374 850 1374 836 V730 Q1374 716 1388 716
-          H1401 Q1415 716 1415 730 V1012 Q1415 1026 1401 1026 H1388
-          Q1374 1026 1374 1012 V904 Q1374 890 1360 890 H1300 Q1286 890 1286 904
-          V1012 Q1286 1026 1272 1026 H1258 Q1244 1026 1244 1012 Z
-        " />
-        <use :href="'#' + id + '-e'" x="825" stroke="var(--violet)" />
-        <path stroke="var(--cyan)" d="
-          M1674 1025 Q1669 1022 1669 1012 V731 Q1669 716 1684 716 H1748
-          C1810 716 1842 757 1842 811 Q1842 869 1800 892 Q1791 897 1796 907
-          L1840 1009 Q1847 1026 1830 1026 H1812 Q1802 1026 1797 1015 L1755 916
-          Q1751 906 1742 906 M1705 1025 Q1711 1022 1711 1012 V906
-          M1711 869 V771 Q1711 756 1726 756 H1748 C1783 756 1800 776 1800 811
-          Q1800 866 1742 869
+          M1683 971 H440 A65 65 0 0 1 375 906 V606 A65 65 0 0 1 440 541
+          H2247 A65 65 0 0 1 2312 606 V747
         " />
       </g>
 
-      <!-- Narrower tubes keep the barbs distinct from the lettering at stage size. -->
+      <!-- Reuse the same bends in both words, including the open tube ends. -->
+      <path :id="id + '-e'" d="
+        M599 748 V685 Q599 676 608 676 H687 Q696 676 696 685 V690 Q696 699 687 699
+        H635 Q626 699 626 708 V738 Q626 747 635 747 H675 Q684 747 684 756
+        V759 Q684 768 675 768 H635 Q626 768 626 777 V806 Q626 815 635 815
+        H687 Q696 815 696 824 V829 Q696 838 687 838 H608 Q599 838 599 829 V767
+      " />
+      <path :id="id + '-t'" d="
+        M890 699 H855 Q846 699 846 690 V685 Q846 676 855 676 H953 Q962 676 962 685
+        V690 Q962 699 953 699 H918
+        M891 715 V831 Q891 837 895 838 M918 715 V831 Q918 837 914 838
+      " />
+      <g :id="id + '-letters'">
+        <!-- FEATHER -->
+        <path stroke="var(--ink, #ffb444)" d="
+          M477 838 Q473 837 473 831 V685 Q473 676 482 676 H562 Q571 676 571 685
+          V690 Q571 699 562 699 H509 Q500 699 500 708 V738 Q500 747 509 747
+          H550 Q559 747 559 756 V759 Q559 768 550 768 H509 Q500 768 500 777
+          V831 Q500 837 496 838
+        " />
+        <use :href="'#' + id + '-e'" stroke="var(--ink, #ff9636)" />
+        <path stroke="var(--ink, #ff7742)" d="
+          M722 838 Q718 836 721 828 L767 683 Q769 676 777 676 H791 Q799 676 801 683
+          L848 828 Q851 838 842 838 H830 Q824 838 822 832 L813 807 Q811 801 805 801 H776
+          M755 800 L745 831 Q743 838 738 838
+          M762 782 L781 722 Q784 715 787 722 L805 774 Q807 781 801 781 H779
+        " />
+        <use :href="'#' + id + '-t'" stroke="var(--ink, #ff5251)" />
+        <path stroke="var(--ink, #ff416e)" d="
+          M988 685 Q988 676 997 676 H1006 Q1015 676 1015 685 V737 Q1015 746 1024 746
+          H1064 Q1073 746 1073 737 V685 Q1073 676 1082 676 H1091 Q1100 676 1100 685
+          V829 Q1100 838 1091 838 H1082 Q1073 838 1073 829 V777 Q1073 768 1064 768
+          H1024 Q1015 768 1015 777 V829 Q1015 838 1006 838 H997 Q988 838 988 829 Z
+        " />
+        <use :href="'#' + id + '-e'" x="538" stroke="var(--ink, #ff288b)" />
+        <path stroke="var(--ink, #ff2080)" d="
+          M1268 838 Q1264 837 1264 831 V685 Q1264 676 1273 676 H1316
+          C1353 676 1376 696 1376 728 Q1376 758 1348 769 Q1342 772 1346 779
+          L1374 829 Q1379 838 1370 838 H1356 Q1350 838 1347 832 L1319 781 Q1317 776 1310 776
+          M1287 838 Q1291 837 1291 831 V777 M1291 757 V708 Q1291 699 1300 699 H1315
+          Q1349 699 1349 728 Q1349 756 1311 757
+        " />
+
+        <!-- STUDIO -->
+        <path stroke="var(--ink, #ff199b)" d="
+          M1554 718 Q1563 717 1560 708 C1555 687 1533 674 1507 674
+          C1476 674 1456 693 1456 720 C1456 751 1481 758 1507 766
+          C1527 772 1538 778 1538 794 C1538 809 1525 816 1509 816
+          Q1487 816 1479 799 Q1477 792 1471 793 L1460 794 Q1451 795 1454 804
+          C1460 827 1483 840 1509 840 C1540 840 1565 824 1565 793
+          C1565 761 1543 752 1516 744 C1495 738 1482 735 1482 719
+          C1482 705 1494 699 1507 699 Q1527 699 1534 713 Q1536 720 1542 719 Z
+        " />
+        <use :href="'#' + id + '-t'" x="736" stroke="var(--ink, #f326de)" />
+        <path stroke="var(--ink, #cb3eff)" d="
+          M1719 685 Q1719 676 1728 676 H1737 Q1746 676 1746 685 V780
+          C1746 803 1757 814 1777 814 C1797 814 1809 803 1809 780 V685
+          Q1809 676 1818 676 H1826 Q1835 676 1835 685 V781
+          C1835 817 1812 840 1777 840 C1742 840 1719 817 1719 781 Z
+        " />
+        <path stroke="var(--ink, #965aff)" d="
+          M1873 838 Q1869 837 1869 831 V685 Q1869 676 1878 676 H1916
+          C1963 676 1991 709 1991 757 C1991 805 1963 838 1916 838 H1892
+          M1896 813 V708 Q1896 699 1905 699 H1916 C1947 699 1964 721 1964 757
+          C1964 791 1947 813 1914 813
+        " />
+        <path stroke="var(--ink, #528cff)" d="
+          M2025 838 Q2021 837 2021 831 V685 Q2021 676 2030 676 H2038
+          Q2047 676 2047 685 V831 Q2047 837 2043 838
+        " />
+        <path stroke="var(--ink, #0cd6ff)" d="
+          M2137 839 C2101 834 2077 804 2077 757 C2077 707 2106 674 2146 674
+          C2186 674 2216 707 2216 757 C2216 804 2192 834 2155 839
+          M2137 814 C2116 808 2104 788 2104 757 C2104 722 2120 699 2146 699
+          C2172 699 2189 722 2189 757 C2189 788 2176 808 2155 814
+        " />
+      </g>
+
       <g :id="id + '-plumes'">
         <path stroke="var(--gold)" d="M1553 1248 Q1574 1240 1577 1215 M1550 1275 Q1564 1284 1566 1308" />
         <path stroke="var(--periwinkle)" d="M1571 1250 Q1605 1239 1611 1201 M1566 1276 Q1583 1291 1586 1320" />
@@ -97,7 +133,6 @@ const plumes = '#' + id + '-plumes';
         " />
         <path stroke="var(--periwinkle)" d="M2051 1067 Q2077 1049 2096 1026 Q2094 1100 2005 1138" />
         <path stroke="var(--lilac)" d="M2005 1138 Q2056 1134 2082 1106" />
-
       </g>
       <g :id="id + '-wisps'">
         <path stroke="var(--aqua)" d="M2088 841 Q2083 812 2099 805 Q2118 820 2101 849" />
@@ -122,65 +157,71 @@ const plumes = '#' + id + '-plumes';
         M2049 1047 Q2070 1036 2077 1010 M2058 1020 Q2071 1003 2073 976 M2051 1004 Q2062 986 2061 957
       " />
       <path :id="id + '-quill'" d="
-        M1671 1273 Q1550 1271 1464 1241 C1451 1237 1456 1222 1469 1227 Q1565 1268 1671 1273
+        M1674 1268 Q1555 1269 1460 1224 C1446 1218 1453 1202 1466 1209 Q1563 1255 1674 1268
         C1842 1275 1999 1165 2048 1016
       " />
+      <g :id="id + '-feather'" transform="translate(181 -236) scale(1.086 1.014)">
+        <use :href="'#' + id + '-plumes'" />
+        <use :href="'#' + id + '-wisps'" stroke-width="var(--wisp-width)" />
+        <use :href="'#' + id + '-barbs'" stroke="var(--barbs)" stroke-width="var(--barb-width)" opacity=".8" />
+        <use :href="'#' + id + '-quill'" stroke="var(--gold)" stroke-width="var(--quill-width)" />
+      </g>
     </defs>
 
     <g class="gas">
       <g class="halo">
-        <g :filter="'url(#' + id + '-bloom)'" opacity=".48">
-          <use :href="tubes" stroke-width="56" />
+        <g :filter="'url(#' + id + '-bloom)'" opacity=".42">
+          <use :href="frame" stroke-width="60" />
+          <use :href="letters" stroke-width="39" />
         </g>
-        <g :filter="'url(#' + id + '-glow)'" opacity=".88">
-          <use :href="tubes" stroke-width="34" />
-          <use :href="plumes" stroke-width="20" />
-          <use :href="'#' + id + '-wisps'" stroke-width="13" />
-          <use :href="'#' + id + '-quill'" stroke="var(--gold)" stroke-width="28" />
+        <g :filter="'url(#' + id + '-glow)'" opacity=".78">
+          <use :href="frame" stroke-width="36" />
+          <use :href="letters" stroke-width="22" />
+          <use :href="feather" stroke-width="19" />
         </g>
       </g>
-      <use :href="tubes" stroke-width="20" />
-      <use :href="plumes" stroke-width="9" />
-      <use :href="'#' + id + '-wisps'" stroke-width="6" />
-      <use :href="'#' + id + '-barbs'" stroke="#8c9fff" stroke-width="6" opacity=".85" />
-      <use :href="'#' + id + '-quill'" stroke="var(--gold)" stroke-width="13" />
+      <use :href="frame" stroke-width="22" />
+      <use :href="letters" stroke-width="13" />
+      <use :href="feather" stroke-width="9" />
     </g>
     <g class="core">
-      <use :href="tubes" stroke-width="13" opacity=".55" />
-      <use :href="tubes" stroke-width="7" />
-      <use :href="plumes" stroke-width="4" />
-      <use :href="'#' + id + '-wisps'" stroke-width="2.8" />
-      <use :href="'#' + id + '-barbs'" stroke="#e2e4ff" stroke-width="2.6" opacity=".7" />
-      <use :href="'#' + id + '-quill'" stroke="var(--gold)" stroke-width="6" />
+      <g opacity=".48">
+        <use :href="frame" stroke-width="14" />
+        <use :href="letters" stroke-width="8" />
+      </g>
+      <use :href="frame" stroke-width="8" />
+      <use :href="letters" stroke-width="4.5" />
+      <use :href="feather" stroke-width="4" />
     </g>
   </g>
 </template>
 
 <style scoped>
 .gas {
-  --indigo: #625ecb;
-  --gold: #ffa141;
-  --coral: #ff604b;
-  --rose: #ff386e;
-  --pink: #ff169a;
-  --orchid: #eb20ef;
-  --violet: #743cff;
-  --cyan: #00c9ff;
-  --aqua: #21eeff;
+  --indigo: #615bc4;
+  --gold: #ff9f39;
+  --aqua: #20edff;
   --periwinkle: #7978ff;
   --lilac: #d044ff;
+  --barbs: #8c9fff;
+  --wisp-width: 6;
+  --barb-width: 6;
+  --quill-width: 13;
+}
+.halo {
+  --wisp-width: 12;
+  --quill-width: 28;
 }
 .core {
-  --indigo: #afaaff;
+  --ink: #fff8f7;
+  --indigo: #aaa7ec;
   --gold: #fff3cb;
-  --coral: #fff1d9;
-  --rose: #ffe5e5;
-  --pink: #ffeafa;
-  --orchid: #ffebff;
-  --violet: #e8ddff;
-  --cyan: #d6fdff;
   --aqua: #d8ffff;
   --periwinkle: #e1eaff;
   --lilac: #ffe2ff;
+  --barbs: #e2e4ff;
+  --wisp-width: 2.8;
+  --barb-width: 2.6;
+  --quill-width: 6;
 }
 </style>

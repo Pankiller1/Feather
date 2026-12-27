@@ -270,6 +270,9 @@ export const useStatsStore = defineStore('stats', () => {
   const peerShards = ref<Record<string, PeerListeningShard>>({});
 
   const archiveScope = ref('');
+  // The first desktop account uses the legacy empty scope. Keep the actual owner
+  // alongside the loaded tracks so consumers can wait through account changes.
+  const tracksAccountId = ref<string | undefined>();
   const storageKey = computed(() => STATS_KEY_V2 + archiveScope.value);
   let loaded = false;
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -668,7 +671,10 @@ export const useStatsStore = defineStore('stats', () => {
       if (!owner && desktopAccount) await echoSystem.kvSetJson(ownerKey, desktopAccount);
       if (owner && owner !== desktopAccount) scope = desktopAccount ? '.user.' + desktopAccount : '.guest';
     }
-    if (loaded && scope === archiveScope.value) return;
+    if (loaded && scope === archiveScope.value) {
+      tracksAccountId.value = desktopAccount;
+      return;
+    }
     const switching = loaded;
     const [savedV2, savedTracks] = await Promise.all([
       echoSystem.kvGetJson<Partial<PersistedListeningStatsV2> | null>(STATS_KEY_V2 + scope, null),
@@ -681,6 +687,7 @@ export const useStatsStore = defineStore('stats', () => {
     }
     archiveScope.value = scope;
     listenedTracks.value = savedTracks || {};
+    tracksAccountId.value = desktopAccount;
     previousPlay = { key: '', day: '', consecutive: 0 };
     loaded = true;
     if (savedV2 && typeof savedV2 === 'object') {
@@ -824,6 +831,7 @@ export const useStatsStore = defineStore('stats', () => {
     hourly,
     songs,
     listenedTracks,
+    tracksAccountId,
     last7DaysSeries,
     today24HourSeries,
     topSongs,

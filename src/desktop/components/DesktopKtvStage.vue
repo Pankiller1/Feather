@@ -12,15 +12,25 @@ import KtvNeonSign from './KtvNeonSign.vue';
 const props = defineProps<{ positionMs: number; motion: boolean }>();
 const player = usePlayerStore();
 const settings = useSettingsStore();
+const font = computed(() => resolveLyricFontStack(settings.lyricFontFamily));
+const size = computed(() => ({ standard: 0.8, large: 0.9, xlarge: 1 })[settings.lyricFontSize]);
+const measure = computed(() => {
+  if (typeof document === 'undefined') return;
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return;
+  ctx.font = `800 100px ${font.value}`;
+  return (text: string) => ctx.measureText(text).width / 100 + Array.from(text).length * 0.035;
+});
+// At 4.65cqw per em, 10.5em spans just under half the stage. Leave room for the stagger.
 const cues = computed(() => prepareKtvLyrics(
-  player.lyrics.lines, player.currentSong?.title, player.currentSong?.artist,
+  player.lyrics.lines, player.currentSong?.title, player.currentSong?.artist, measure.value, 10.5 / size.value,
 ));
 const frame = computed(() => ktvFrame(cues.value, props.positionMs));
 const colors = computed(() => flowColors(player.palette));
 const type = computed(() => ({
-  fontFamily: resolveLyricFontStack(settings.lyricFontFamily),
+  fontFamily: font.value,
   '--sung': KTV_COLORS[settings.ktvHighlight],
-  '--size': { standard: 0.8, large: 0.9, xlarge: 1 }[settings.lyricFontSize],
+  '--size': size.value,
 }));
 </script>
 

@@ -29,7 +29,7 @@ Feather is an open-source music player for macOS and Windows. Start with a folde
 | **Transitions and timing** | Use gapless playback for live albums or fades between tracks on a mixed playlist. Choose from five speeds between 0.75× and 2×. Stop after the current track or set a timer for 15, 30, or 60 minutes. |
 | **Sound controls** | Adjust bass, vocals, and treble with a ten-band equalizer. Normalize loudness across albums or import an impulse response to hear how a track sounds in a different space. |
 | **Immersive stages** | Choose from seven layouts, follow lines or individual words, and adjust timing. Soft Glow pairs Chinese calligraphy and English italics with a quill that follows word timings. Select **Aa** to switch back to Classic Glow. |
-| **Musicman** | Sing along with two staggered lines of lyrics near the bottom of the window. Words change color as you sing. During the last four seconds of the intro or a longer instrumental break, four dots fade out one by one to cue your entrance. |
+| **Musicman** | Sing along with two staggered lines of lyrics near the bottom of the window. Words change color as you sing. During the last three seconds of the intro or a longer instrumental break, three dots fade out one by one to cue your entrance. |
 | **Desktop lyrics** | Drag lyrics into position, then lock the overlay so clicks pass through to the window underneath. Show the next line or a translation when available. |
 | **Replay** | Explore monthly, quarterly and yearly listening time, peak hours, top tracks and artists. Play the tracks or export a poster. New plays count after 30 seconds or half the track, whichever comes first. Optional LAN sync shares Replay statistics between computers signed in to the same account. |
 

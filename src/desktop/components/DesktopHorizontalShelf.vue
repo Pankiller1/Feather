@@ -73,8 +73,9 @@ onUnmounted(() => {
 <template>
   <section class="relative min-w-0 w-full max-w-full" data-desktop-horizontal-shelf>
     <div class="flex items-center justify-between gap-3 mb-3.5 min-w-0">
+      <slot v-if="$slots.heading" name="heading" />
       <button
-        v-if="clickableTitle"
+        v-else-if="clickableTitle"
         type="button"
         class="dt-apple-section-title min-w-0 inline-flex items-center gap-1 bg-transparent border-0 p-0 hover:am-accent-text cursor-pointer transition-colors duration-120"
         @click="emit('title-click')"

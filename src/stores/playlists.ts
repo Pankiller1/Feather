@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { PlaylistSummary, Song } from '@/types/music';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import { echoSystem } from '@/native/echoSystem';
@@ -219,6 +219,11 @@ export const usePlaylistsStore = defineStore('playlists', () => {
 
   const accounts = useAccountsStore();
   const player = usePlayerStore();
+  let accountVersion = 0;
+  watch(() => accounts.activeAccount?.userid, () => {
+    accountVersion++;
+    reset();
+  }, { flush: 'sync' });
 
   const favoritePlaylist = computed(() => playlists.value.find((p) => p.isFavorite) || null);
   const createdPlaylists = computed(() =>
@@ -292,6 +297,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
 
   function reset() {
     clearReconcileTimers();
+    loading.value = false;
     guards.created = [];
     guards.counts = {};
     guards.deleted = [];
@@ -327,16 +333,14 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       return [];
     }
 
-    if (loadedUserId.value && loadedUserId.value !== uid) {
-      clearReconcileTimers();
-      guards.created = [];
-      guards.counts = {};
-      guards.deleted = [];
-    }
+    if (loadedUserId.value && loadedUserId.value !== uid) reset();
+    const account = accountVersion;
+    const isCurrent = () => account === accountVersion && accounts.isLoggedIn && accounts.activeAccount?.userid === uid;
 
     // 1. Instant 0ms SQLite cache hydration on cold start / account switch (zero skeleton wait!)
     if (loadedUserId.value !== uid || playlists.value.length === 0) {
       const cached = await echoSystem.kvGetJson<PlaylistSummary[]>(`${PLAYLISTS_LIST_PREFIX}${uid}`, []);
+      if (!isCurrent()) return [];
       if (Array.isArray(cached) && cached.length > 0) {
         playlists.value = mergeCloudPlaylistsWithPendingGuards(cached, guards);
         loadedUserId.value = uid;
@@ -352,6 +356,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     lastSyncError.value = '';
     try {
       const list = await kugouApi.getUserPlaylists();
+      if (!isCurrent()) return [];
       if (list.length > 0 || !hadLocal) {
         const now = Date.now();
         pruneExpiredGuards(now);
@@ -363,11 +368,12 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       }
       return playlists.value;
     } catch (err: any) {
+      if (!isCurrent()) return [];
       lastSyncError.value = String(err?.message || '').trim() || '云端歌单同步失败，请稍后重试';
       // Offline / weak network: gracefully keep cached playlist list
       return playlists.value;
     } finally {
-      loading.value = false;
+      if (isCurrent()) loading.value = false;
     }
   }
 
@@ -544,6 +550,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
   async function addSongsToPlaylist(playlist: PlaylistSummary, songs: Song[]): Promise<number> {
     const targetListId = playlist.listId || playlist.id;
     if (!targetListId || !songs.length) return 0;
+    const account = accountVersion;
 
     const validSongs: Song[] = [];
     let skippedLocal = 0;
@@ -553,6 +560,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       } else if (s) {
         // Smart cloud catalog matching for local/NAS tracks lacking a KuGou cloud hash
         const matched = await matchLocalSongToKugouCloud(s);
+        if (account !== accountVersion) return 0;
         if (matched?.hash) {
           validSongs.push(matched);
         } else {
@@ -572,6 +580,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     for (let i = 0; i < validSongs.length; i += 30) {
       const chunk = validSongs.slice(i, i + 30);
       await kugouApi.addTracksToPlaylist(targetListId, chunk);
+      if (account !== accountVersion) return 0;
     }
 
     const now = Date.now();
@@ -618,13 +627,23 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     if (firstCover) {
       recordPlaylistCoversFromSongs(cacheKey, validSongs);
     }
-    await prependSongsToPlaylistSnapshot(cacheKey, validSongs);
+    // Don't copy the source playlist's file IDs or timestamps into favorites.
+    const entries = playlist.isFavorite
+      ? validSongs.map(s => ({ ...s, fileId: undefined, addedAt: Math.floor(now / 1000) }))
+      : validSongs;
+    await prependSongsToPlaylistSnapshot(cacheKey, entries);
+    if (account !== accountVersion) return 0;
     if (playlist.isFavorite) {
       const nextFav = new Set(player.favoriteHashes);
-      for (const s of validSongs) {
-        if (s.hash) nextFav.add(s.hash.toLowerCase());
+      const added: Song[] = [];
+      for (const s of entries) {
+        const key = s.hash?.toLowerCase();
+        if (!key || nextFav.has(key)) continue;
+        nextFav.add(key);
+        added.push(s);
       }
       player.favoriteHashes = nextFav;
+      if (added.length) player.cloudFavoriteSongs = [...added, ...player.cloudFavoriteSongs];
     }
 
     playlistMutationSeq.value += 1;
@@ -646,10 +665,12 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     const targetListId = playlist.listId || playlist.id;
     const fileIds = songs.map((s) => Number(s.fileId || 0)).filter((fid) => Number.isFinite(fid) && fid > 0);
     if (!targetListId || !fileIds.length) return 0;
+    const account = accountVersion;
 
     for (let i = 0; i < fileIds.length; i += 50) {
       const chunk = fileIds.slice(i, i + 50);
       await kugouApi.removeTracksFromPlaylist(targetListId, chunk);
+      if (account !== accountVersion) return 0;
     }
 
     const now = Date.now();
@@ -684,12 +705,14 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       globalCollectionId: playlist.globalCollectionId || found?.globalCollectionId || '',
     });
     await removeSongsFromPlaylistSnapshot(cacheKey, songs);
+    if (account !== accountVersion) return 0;
     if (playlist.isFavorite) {
       const nextFav = new Set(player.favoriteHashes);
       for (const s of songs) {
         if (s.hash) nextFav.delete(s.hash.toLowerCase());
       }
       player.favoriteHashes = nextFav;
+      player.cloudFavoriteSongs = player.cloudFavoriteSongs.filter(s => !s.hash || nextFav.has(s.hash.toLowerCase()));
     }
 
     playlistMutationSeq.value += 1;

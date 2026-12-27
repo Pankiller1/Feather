@@ -7,7 +7,6 @@ import iconDevices from '@iconify/icons-tabler/devices';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
 import { echoSystem } from '@/native/echoSystem';
 import {
-  isDesktopRuntime,
   isDesktopUiMode,
   resolveActiveShellMode,
   shouldShowFormFactorEscapePill,
@@ -82,7 +81,7 @@ const stats = useStatsStore();
 const statsReady = ref(false);
 const loadStats = ref(false);
 let archiveLoad = Promise.resolve();
-watch(() => loadStats.value && (isDesktopRuntime() ? accounts.activeAccount?.userid || '' : undefined), (account, _, onCleanup) => {
+watch(() => loadStats.value && (isDesktopUiMode() ? accounts.activeAccount?.userid || '' : undefined), (account, _, onCleanup) => {
   if (account === false) return;
   statsReady.value = false;
   let cancelled = false;

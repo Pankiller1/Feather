@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
-import type { KtvLine } from '@/utils/ktvLyrics';
+import { KTV_COUNTDOWN_SECONDS, type KtvLine } from '@/utils/ktvLyrics';
 import { computeWordSweepPosPercent } from '@/utils/lyricClock';
 
 defineProps<{ line: KtvLine; positionMs: number; dots: number }>();
@@ -25,7 +25,7 @@ onUnmounted(() => observer?.disconnect());
   <div ref="slot" class="line" :class="{ lower: line.row }" :data-ktv-row="line.row">
     <div ref="text" class="text" :style="{ transform: 'scale(' + scale + ')' }">
       <div v-if="dots" class="countdown" :data-ktv-countdown="dots" aria-hidden="true">
-        <i v-for="i in 4" :key="i" :class="{ spent: i > dots }" />
+        <i v-for="i in KTV_COUNTDOWN_SECONDS" :key="i" :class="{ spent: i > dots }" />
       </div>
       <span v-for="(word, i) in line.words" :key="i" class="word">{{ word.text }}<span
         class="sung"

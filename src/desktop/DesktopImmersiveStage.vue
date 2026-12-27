@@ -71,14 +71,14 @@ const motionPreference = typeof window === 'undefined' ? null : window.matchMedi
 const reduceStageMotion = ref(Boolean(motionPreference?.matches));
 const stageMotion = computed(() => settings.desktopImmersiveMotion && !reduceStageMotion.value);
 const poemHasLyrics = computed(() => player.lyrics.lines.some((line) => line.text.trim()));
-const poemArtFailed = ref(false);
-const poemCoverUrl = computed(() => poemArtFailed.value ? '' : displayedCoverUrl.value);
-watch(displayedCoverUrl, () => { poemArtFailed.value = false; });
+const stageArtFailed = ref(false);
+const stageArtUrl = computed(() => stageArtFailed.value ? '' : displayedCoverUrl.value);
+watch(displayedCoverUrl, () => { stageArtFailed.value = false; });
 
-function onPoemCoverError(event: Event) {
+function onStageArtError(event: Event) {
   // An outgoing image can still fire an error during the crossfade.
   const url = (event.currentTarget as HTMLImageElement).getAttribute('src');
-  if (url && url === displayedCoverUrl.value) poemArtFailed.value = true;
+  if (url && url === displayedCoverUrl.value) stageArtFailed.value = true;
 }
 
 function onMotionPreference() {
@@ -728,12 +728,12 @@ function onScrubCancel() {
       >
         <Transition name="dt-poem-dissolve" :css="stageMotion">
           <img
-            v-if="poemCoverUrl"
-            :key="poemCoverUrl"
-            :src="poemCoverUrl"
+            v-if="stageArtUrl"
+            :key="stageArtUrl"
+            :src="stageArtUrl"
             alt=""
             draggable="false"
-            @error="onPoemCoverError"
+            @error="onStageArtError"
           />
           <div v-else class="dt-poem-wash" />
         </Transition>
@@ -1303,14 +1303,14 @@ function onScrubCancel() {
             class="dt-poem-info"
             :class="{ 'is-instrumental': !poemHasLyrics }"
           >
-            <div ref="stageCoverSlotRef" class="dt-poem-art">
+            <div ref="stageCoverSlotRef" class="dt-stage-art">
               <img
-                v-if="poemCoverUrl"
-                :key="poemCoverUrl"
-                :src="poemCoverUrl"
+                v-if="stageArtUrl"
+                :key="stageArtUrl"
+                :src="stageArtUrl"
                 alt=""
                 draggable="false"
-                @error="onPoemCoverError"
+                @error="onStageArtError"
               />
               <Icon v-else :icon="iconMusic" class="w-1/2 h-1/2 text-white/60" />
             </div>
@@ -1488,20 +1488,32 @@ function onScrubCancel() {
       <!-- Shared minimal track info + playback controls for Solo / Theater / KTV (hidden completely on idle) -->
       <div
         v-if="desktop.immersiveMode === 'solo' || desktop.immersiveMode === 'theater' || isKtv"
-        class="dt-solo-controls absolute bottom-5 left-1/2 -translate-x-1/2 z-30 w-[min(880px,calc(100vw-80px))] flex items-center gap-4 transition-opacity duration-500"
+        class="dt-solo-controls absolute bottom-5 left-1/2 -translate-x-1/2 z-30 w-[min(880px,calc(100%-80px))] flex items-center gap-4 transition-opacity duration-500"
         :class="hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'"
         data-stage-solo-controls
         :data-stage-ktv-controls="isKtv ? '' : undefined"
         :data-stage-theater-controls="desktop.immersiveMode === 'theater' ? '' : undefined"
       >
-        <div class="dt-solo-track-meta min-w-0 shrink-0 text-left" data-stage-solo-meta>
-          <div class="flex items-baseline gap-1.5 min-w-0 whitespace-nowrap">
-            <span class="text-[17.5px] font-semibold text-white/94 truncate min-w-0">
+        <div class="dt-solo-track-meta flex items-center gap-3 min-w-0 shrink-0 text-left" data-stage-solo-meta>
+          <div v-if="player.currentSong" class="dt-stage-art" aria-hidden="true" data-stage-track-cover>
+            <img
+              v-if="stageArtUrl"
+              :key="stageArtUrl"
+              :src="stageArtUrl"
+              alt=""
+              draggable="false"
+              @error="onStageArtError"
+            />
+            <Icon v-else :icon="iconMusic" class="w-1/2 h-1/2 text-white/60" />
+          </div>
+          <div class="flex items-baseline gap-1.5 min-w-0 whitespace-nowrap flex-1">
+            <span class="text-[17.5px] font-semibold text-white/94 truncate min-w-0" :title="player.currentSong?.title">
               {{ player.currentSong?.title || t('app.fullName') }}
             </span>
             <span
               v-if="player.currentSong?.artist"
               class="text-[15.5px] font-medium text-white/58 truncate min-w-0 max-w-[52%] shrink-0"
+              :title="player.currentSong.artist"
             >
               · {{ player.currentSong.artist }}
             </span>
@@ -1967,7 +1979,7 @@ function onScrubCancel() {
   transition: opacity .4s;
 }
 
-.dt-poem-art {
+.dt-stage-art {
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -1979,7 +1991,7 @@ function onScrubCancel() {
   background: #fff1;
 }
 
-.dt-poem-art img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.dt-stage-art img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .dt-poem-meta { min-width: 0; display: flex; align-items: baseline; gap: 10px; }
 .dt-poem-meta h2 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
 .dt-poem.is-quill .dt-poem-meta h2 {
@@ -1989,7 +2001,7 @@ function onScrubCancel() {
 }
 .dt-poem-meta span { font-size: 14px; max-width: 30cqw; color: #ffffffa6; }
 .dt-poem-info.is-instrumental { align-self: center; flex-direction: column; gap: 3.5cqh; margin-top: 0; }
-.dt-poem-info.is-instrumental .dt-poem-art { width: min(42cqh, 34cqw, 420px); border-radius: 6%; box-shadow: 0 18px 44px #0004; }
+.dt-poem-info.is-instrumental .dt-stage-art { width: min(42cqh, 34cqw, 420px); border-radius: 6%; box-shadow: 0 18px 44px #0004; }
 .dt-poem-info.is-instrumental .dt-poem-meta { display: block; text-align: center; max-width: 100%; }
 .dt-poem-info.is-instrumental h2 { font-size: clamp(20px, 3.8cqh, 36px); }
 .dt-poem-info.is-instrumental span { display: block; max-width: 100%; font-size: clamp(15px, 2.4cqh, 21px); }
@@ -2021,7 +2033,7 @@ function onScrubCancel() {
 .dt-poem.is-still .dt-poem-controls, .dt-poem.is-still .dt-poem-info { transition: none; }
 
 @container poem (max-height: 570px) {
-  .dt-poem-info:not(.is-instrumental) .dt-poem-art { width: 30px; }
+  .dt-poem-info:not(.is-instrumental) .dt-stage-art { width: 30px; }
   .dt-poem-lines { height: calc(100% - 192px); }
   .dt-poem-controls { margin-bottom: 14px; padding-block: 5px; }
 }
@@ -2029,13 +2041,12 @@ function onScrubCancel() {
 /* ---------- Solo Monologue stage mode ---------- */
 
 .dt-solo-track-meta {
-  width: 250px;
+  width: clamp(210px, 30%, 264px);
 }
 
-@media (max-width: 900px) {
-  .dt-solo-track-meta {
-    width: 180px;
-  }
+.dt-solo-track-meta .dt-stage-art {
+  width: 42px;
+  border-radius: 9px;
 }
 
 .dt-solo-stage {

@@ -1,25 +1,27 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { KtvSignStyle } from '@/stores/settings';
 import KtvRetroTubes from './KtvRetroTubes.vue';
 import KtvScriptTubes from './KtvScriptTubes.vue';
 
-defineProps<{ variant: KtvSignStyle; motion?: boolean; preview?: boolean }>();
+const props = defineProps<{ variant: KtvSignStyle; motion?: boolean; preview?: boolean }>();
+const label = computed(() => props.variant === 'script' ? 'Feather' : 'Feather Studio');
 </script>
 
 <template>
   <svg
     class="sign"
     :class="{ breathing: motion && !preview, preview, script: variant === 'script' }"
-    :viewBox="variant === 'script' ? '0 0 500 180' : '228 426 1936 980'"
+    :viewBox="variant === 'script' ? '0 0 500 180' : '240 405 2310 825'"
     :role="preview ? undefined : 'img'"
-    :aria-label="preview ? undefined : 'Feather'"
+    :aria-label="preview ? undefined : label"
     :aria-hidden="preview || undefined"
     :data-ktv-neon="preview ? undefined : variant"
     fill="none"
     stroke-linecap="round"
     stroke-linejoin="round"
   >
-    <title v-if="!preview">Feather</title>
+    <title v-if="!preview">{{ label }}</title>
     <KtvScriptTubes v-if="variant === 'script'" />
     <KtvRetroTubes v-else />
   </svg>
@@ -34,11 +36,12 @@ defineProps<{ variant: KtvSignStyle; motion?: boolean; preview?: boolean }>();
   position: absolute;
   top: 30%;
   left: 50%;
-  width: min(36cqw, 63cqh);
+  width: min(48cqw, 86cqh);
   height: auto;
   transform: translate(-50%, -50%) rotate(var(--tilt, 0deg));
 }
 .script { --tilt: -6deg; }
+.script:not(.preview) { width: min(36cqw, 63cqh); }
 .preview { width: 96px; height: 48px; transform: rotate(var(--tilt, 0deg)); }
 /* The colored tube stays visible while its white core and surrounding glow recede. */
 .breathing :deep(.gas) { --dim: .58; }

@@ -466,7 +466,9 @@ export const usePlayerStore = defineStore('player', () => {
   const settingsStore = useSettingsStore();
   const statsStore = useStatsStore();
   const accountsStore = useAccountsStore();
+  let favoriteAccountVersion = 0;
   watch(() => accountsStore.activeAccount?.userid, () => {
+    favoriteAccountVersion++;
     cloudFavoriteSongs.value = [];
     favoriteHashes.value = new Set();
     favoriteFileIds.value = new Map();
@@ -2976,6 +2978,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function refreshFavoriteFileId(targetHashLower: string) {
     if (!favoriteListId.value) return;
+    const account = favoriteAccountVersion;
     try {
       const page = await kugouApi.getPlaylistTracksPaged({
         listId: favoriteListId.value,
@@ -2983,6 +2986,7 @@ export const usePlayerStore = defineStore('player', () => {
         page: 1,
         pagesize: 30,
       });
+      if (account !== favoriteAccountVersion) return;
       for (const s of page.songs) {
         if (s.hash && s.hash.toLowerCase() === targetHashLower && s.fileId) {
           favoriteFileIds.value.set(targetHashLower, s.fileId);
@@ -2996,9 +3000,11 @@ export const usePlayerStore = defineStore('player', () => {
 
   function syncFavoriteSnapshotVersion(favKey: string) {
     if (!favKey) return;
+    const account = favoriteAccountVersion;
     void kugouApi
       .getUserPlaylists()
       .then((pls) => {
+        if (account !== favoriteAccountVersion) return;
         const fav = pls.find((p) => p.isFavorite || p.listId === favoriteListId.value);
         if (fav?.totalVer) {
           void stampPlaylistSnapshotVersion(favKey, fav.totalVer, fav.trackCount);
@@ -3011,12 +3017,15 @@ export const usePlayerStore = defineStore('player', () => {
     if (favoriteListId.value) return true;
     const accounts = useAccountsStore();
     if (!accounts.isLoggedIn) return false;
+    const account = favoriteAccountVersion;
     try {
       const { usePlaylistsStore } = await import('./playlists');
+      if (account !== favoriteAccountVersion) return false;
       const playlistsStore = usePlaylistsStore();
       let fav = playlistsStore.favoritePlaylist;
       if (!fav?.listId) {
         const list = await playlistsStore.fetchPlaylists(true);
+        if (account !== favoriteAccountVersion) return false;
         fav = list.find((p) => p.isFavorite) || playlistsStore.favoritePlaylist;
       }
       if (fav?.listId) {
@@ -3024,6 +3033,7 @@ export const usePlayerStore = defineStore('player', () => {
         if (fav.globalCollectionId) favoriteGlobalId.value = fav.globalCollectionId;
         const favKey = fav.globalCollectionId || fav.listId;
         const snap = await readPlaylistSnapshot(favKey).catch(() => null);
+        if (account !== favoriteAccountVersion) return false;
         if (snap?.songs?.length && favoriteHashes.value.size === 0) {
           await syncFavoritesFromPlaylist(fav.listId, snap.songs, fav.globalCollectionId);
         }
@@ -3032,7 +3042,7 @@ export const usePlayerStore = defineStore('player', () => {
     } catch {
       // non-fatal
     }
-    return Boolean(favoriteListId.value);
+    return account === favoriteAccountVersion && Boolean(favoriteListId.value);
   }
 
   async function toggleFavorite(song: Song) {
@@ -3072,8 +3082,10 @@ export const usePlayerStore = defineStore('player', () => {
       ui.loginModalOpen = true;
       return;
     }
+    const account = favoriteAccountVersion;
     if (!favoriteListId.value) {
       await ensureFavoriteListReady();
+      if (account !== favoriteAccountVersion) return;
     }
     if (accounts.sessionExpired) {
       ui.showToast('登录状态已过期，请重新登录后再收藏', 2600);
@@ -3091,11 +3103,13 @@ export const usePlayerStore = defineStore('player', () => {
       let fileId = song.fileId || favoriteFileIds.value.get(key);
       if (!fileId) {
         await refreshFavoriteFileId(key);
+        if (account !== favoriteAccountVersion) return;
         fileId = favoriteFileIds.value.get(key);
       }
       try {
         if (fileId) {
           const res = await kugouApi.removeTracksFromPlaylist(favoriteListId.value, [fileId]);
+          if (account !== favoriteAccountVersion) return;
           if (accounts.sessionExpired || Number(res?.body?.status ?? 1) === 0) {
             ui.showToast(accounts.sessionExpired ? '登录状态已过期，请重新登录' : '取消收藏失败，请稍后重试');
             if (accounts.sessionExpired) ui.loginModalOpen = true;
@@ -3107,6 +3121,7 @@ export const usePlayerStore = defineStore('player', () => {
         favoriteHashes.value = new Set(favoriteHashes.value);
         cloudFavoriteSongs.value = cloudFavoriteSongs.value.filter(s => s.hash?.toLowerCase() !== key);
         await removeSongsFromPlaylistSnapshot(favSnapKey, [{ ...song, fileId }]);
+        if (account !== favoriteAccountVersion) return;
         syncFavoriteSnapshotVersion(favSnapKey);
         ui.showToast(fileId ? '已从“我喜欢”移除' : '已取消红心标记');
       } catch {
@@ -3118,6 +3133,7 @@ export const usePlayerStore = defineStore('player', () => {
     echoSystem.haptic('success');
     try {
       const res = await kugouApi.addTracksToPlaylist(favoriteListId.value, [song]);
+      if (account !== favoriteAccountVersion) return;
       if (accounts.sessionExpired) {
         ui.showToast('登录状态已过期，请重新登录后再收藏', 2600);
         ui.loginModalOpen = true;
@@ -3130,8 +3146,11 @@ export const usePlayerStore = defineStore('player', () => {
       }
       favoriteHashes.value.add(key);
       favoriteHashes.value = new Set(favoriteHashes.value);
-      cloudFavoriteSongs.value = [{ ...song, addedAt: Date.now() }, ...cloudFavoriteSongs.value];
-      await prependSongsToPlaylistSnapshot(favSnapKey, [song]);
+      // Both fields describe membership in a particular playlist, not the recording.
+      const favorite = { ...song, fileId: undefined, addedAt: Math.floor(Date.now() / 1000) };
+      cloudFavoriteSongs.value = [favorite, ...cloudFavoriteSongs.value];
+      await prependSongsToPlaylistSnapshot(favSnapKey, [favorite]);
+      if (account !== favoriteAccountVersion) return;
       clearCachedResolvedStream(song);
       void refreshFavoriteFileId(key);
       syncFavoriteSnapshotVersion(favSnapKey);

@@ -792,6 +792,7 @@ const moduleLoaders: Record<string, () => Promise<{ default?: KugouModuleFn } | 
     };
   },
   '/playlist/import': () => import('@kugou/module/import_playlist.js'),
+  '/ai/recommend': () => import('@kugou/module/ai_recommend.js'),
   '/audio/related': () => import('@kugou/module/audio_related.js'),
   '/top/playlist': () => import('@kugou/module/top_playlist.js'),
   '/artist/follow/newsongs': () => import('@kugou/module/artist_follow_newsongs.js'),
@@ -4265,6 +4266,16 @@ export const kugouApi = {
       }
     }
     return collected.slice(0, pagesize);
+  },
+
+  // /audio/related lists versions of the same recording. Home needs other songs.
+  async getSongRecommendations(mixSongId: number): Promise<Song[]> {
+    if (!Number.isSafeInteger(mixSongId) || mixSongId <= 0) return [];
+    const res = await callKugouRoute('/ai/recommend', {
+      album_audio_id: String(mixSongId),
+    }, { skipVerification: true });
+    const list = res.body?.data?.song_list;
+    return Array.isArray(list) ? list.filter(Boolean).map(normalizeSong) : [];
   },
 
   async getRelatedSongs(albumAudioId: string | number, page = 1, pagesize = 20): Promise<Song[]> {

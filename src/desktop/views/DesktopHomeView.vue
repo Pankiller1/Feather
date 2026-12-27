@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconPlayerPauseFilled from '@iconify/icons-tabler/player-pause-filled';
@@ -18,6 +18,7 @@ import {
   readPlaylistSnapshot,
   readPlaylistSortPref,
   resolveFavoriteQuickPlaySongs,
+  shouldSyncPlaylistSnapshot,
   sortPlaylistSongs,
   writeDailyRecommendSnapshot,
 } from '@/services/playback/playlistSnapshotCache';
@@ -28,7 +29,10 @@ import { useUiStore } from '@/stores/ui';
 import { useNetworkStore } from '@/stores/network';
 import { useI18n } from '@/i18n';
 import { useDesktopStore } from '../desktopState';
+import { useDesktopText } from '../desktopText';
+import { useHomeRecommendations } from '../useHomeRecommendations';
 import DesktopCoverCard from '../components/DesktopCoverCard.vue';
+import DesktopHomeMemory from '../components/DesktopHomeMemory.vue';
 import DesktopHorizontalShelf from '../components/DesktopHorizontalShelf.vue';
 import DesktopStationArt from '../components/DesktopStationArt.vue';
 import DesktopSmartImage from '../components/DesktopSmartImage.vue';
@@ -43,6 +47,22 @@ const ui = useUiStore();
 const network = useNetworkStore();
 const desktop = useDesktopStore();
 const { t, effectiveLocale } = useI18n();
+const tr = useDesktopText();
+const { today, memory, seed, recommendations, loading: findingSongs, canRotate, loadGroup } = useHomeRecommendations();
+const homeUid = computed(() => accounts.isLoggedIn ? accounts.activeAccount?.userid || '' : '');
+const nextGroupLabel = computed(() => tr('换一组', '換一組', 'New picks'));
+const seedTitle = computed(() => {
+  const title = seed.value?.song.title;
+  return tr(`因为你喜欢《${title}》`, `因為你喜歡《${title}》`, `Because you like “${title}”`);
+});
+const seedContext = computed(() => {
+  if (!seed.value) return '';
+  const n = seed.value.weekly;
+  const reason = n
+    ? tr(`近 7 天听了 ${n} 次`, `近 7 天聽了 ${n} 次`, `${n} plays in the last 7 days`)
+    : tr('来自我喜欢', '來自我喜歡', 'From your favorites');
+  return [seed.value.song.artist, reason].filter(Boolean).join(' · ');
+});
 
 const dailySongs = ref<Song[]>([]);
 const followNewSongs = ref<Song[]>([]);
@@ -51,7 +71,7 @@ const refreshing = ref(false);
 
 const EN_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const todayLabel = computed(() => {
-  const now = new Date();
+  const now = today.value;
   if (effectiveLocale.value === 'en') {
     return `${EN_MONTHS[now.getMonth()]} ${now.getDate()}`;
   }
@@ -203,7 +223,7 @@ async function quickPlayPlaylist(pl: PlaylistSummary) {
   }
 }
 
-function onNewSongContextMenu(song: Song, e: MouseEvent) {
+function onSongContextMenu(song: Song, e: MouseEvent) {
   desktop.openContextMenu({
     x: e.clientX,
     y: e.clientY,
@@ -213,18 +233,23 @@ function onNewSongContextMenu(song: Song, e: MouseEvent) {
   });
 }
 
+let homeRequest = 0;
 async function loadHomeData(force = false) {
-  if (force) refreshing.value = true;
+  const seq = ++homeRequest;
+  const uid = homeUid.value;
+  const favoritesAtStart = player.cloudFavoriteSongs;
+  const current = () => seq === homeRequest && uid === homeUid.value;
+  refreshing.value = force;
+  if (force) void loadGroup();
   try {
-    if (!accounts.isLoggedIn) {
-      dailySongs.value = [];
+    if (!uid) {
       playlistsStore.reset();
       return;
     }
-    const uid = accounts.activeAccount?.userid || '';
 
-    if (uid && !force) {
+    if (!force) {
       const cachedDaily = await readDailyRecommendSnapshot(uid);
+      if (!current()) return;
       if (cachedDaily?.length) {
         dailySongs.value = cachedDaily;
       }
@@ -235,6 +260,7 @@ async function loadHomeData(force = false) {
       playlistsStore.fetchPlaylists(true).catch(() => playlistsStore.playlists),
       kugouApi.getFollowArtistsNewSongs(16).catch(() => []),
     ]);
+    if (!current()) return;
     if (daily.length > 0) {
       dailySongs.value = daily;
       if (uid) void writeDailyRecommendSnapshot(uid, daily);
@@ -247,11 +273,15 @@ async function loadHomeData(force = false) {
 
     const fav = pls.find((p) => p.isFavorite);
     if (fav && fav.listId) {
-      const favKey = getPlaylistCacheKey(fav);
-      const snap = await readPlaylistSnapshot(favKey);
+      // Bare list IDs can repeat across accounts.
+      const snap = fav.globalCollectionId ? await readPlaylistSnapshot(fav.globalCollectionId) : null;
+      if (!current() || player.cloudFavoriteSongs !== favoritesAtStart) return;
       if (snap?.songs.length) {
         void player.syncFavoritesFromPlaylist(fav.listId, snap.songs, fav.globalCollectionId);
-      } else {
+      }
+      // Don't replace a complete large list with only its first page.
+      if (!snap?.songs.length || (Math.max(snap.songs.length, fav.trackCount) <= 300 && shouldSyncPlaylistSnapshot(snap, fav))) {
+        const previous = player.cloudFavoriteSongs;
         kugouApi
           .getPlaylistTracksPaged({
             globalCollectionId: fav.globalCollectionId,
@@ -259,17 +289,24 @@ async function loadHomeData(force = false) {
             page: 1,
             pagesize: 300,
           })
-          .then((res) => player.syncFavoritesFromPlaylist(fav.listId!, res.songs, fav.globalCollectionId))
+          .then((res) => {
+            if (!current() || player.cloudFavoriteSongs !== previous || !res.songs.length) return;
+            void player.syncFavoritesFromPlaylist(fav.listId!, res.songs, fav.globalCollectionId);
+          })
           .catch(() => {});
       }
     }
   } finally {
-    refreshing.value = false;
+    if (current()) refreshing.value = false;
   }
 }
 
-onMounted(() => void loadHomeData());
-watch(() => accounts.activeAccount?.userid, () => void loadHomeData());
+watch(homeUid, () => {
+  dailySongs.value = [];
+  followNewSongs.value = [];
+  void loadHomeData();
+}, { immediate: true });
+onUnmounted(() => { homeRequest++; });
 watch(
   () => network.lastRecoveredAt,
   (ts) => {
@@ -355,6 +392,68 @@ watch(
         </button>
       </div>
 
+      <div v-if="seed && recommendations.length" class="dt-home-section" data-desktop-home-because>
+        <DesktopHorizontalShelf
+          :key="seed.song.mixSongId"
+          :title="seedTitle"
+        >
+          <template #heading>
+            <div class="min-w-0 flex items-center gap-3">
+              <button
+                type="button"
+                class="group relative shrink-0 w-11 h-11 overflow-hidden rounded-[9px] border-0 p-0 cursor-pointer"
+                :aria-label="t('common.play') + ' · ' + seed.song.title"
+                @click="player.playSong(seed.song)"
+                @contextmenu.prevent="onSongContextMenu(seed.song, $event)"
+              >
+                <DesktopSmartImage :src="seed.song.coverUrl" :alt="seed.song.title" />
+                <span class="absolute inset-0 grid place-items-center bg-black/40 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
+                  <Icon :icon="iconPlayerPlayFilled" class="w-5 h-5" />
+                </span>
+              </button>
+              <div class="min-w-0">
+                <h2 class="dt-apple-section-title truncate" :title="seed.song.title">
+                  {{ seedTitle }}
+                </h2>
+                <div class="mt-0.5 truncate text-[12.5px] text-[var(--text-secondary)]">{{ seedContext }}</div>
+              </div>
+            </div>
+          </template>
+          <template #header-extra>
+            <button
+              v-if="canRotate" type="button" class="dt-picks-action" data-home-next-group
+              :disabled="findingSongs" :aria-label="nextGroupLabel" :title="nextGroupLabel"
+              @click="loadGroup(true)"
+            >
+              <Icon :icon="iconRefresh" class="w-3.5 h-3.5" :class="{ 'animate-spin': findingSongs }" />
+              <span>{{ nextGroupLabel }}</span>
+            </button>
+            <button
+              type="button" class="dt-picks-action" data-home-play-group
+              :aria-label="t('desktop.hero.playAll')" :title="t('desktop.hero.playAll')"
+              @click="player.playQueue(recommendations, 0)"
+            >
+              <Icon :icon="iconPlayerPlayFilled" class="w-3.5 h-3.5 am-accent-text" />
+              <span>{{ t('desktop.hero.playAll') }}</span>
+            </button>
+          </template>
+          <div v-for="(song, idx) in recommendations" :key="song.hash" class="dt-home-cover shrink-0"
+            @contextmenu.prevent="onSongContextMenu(song, $event)">
+            <DesktopCoverCard
+              :title="song.title" :subtitle="song.artist" :cover-url="song.coverUrl"
+              @open="player.playQueue(recommendations, idx)"
+              @play="player.playQueue(recommendations, idx)"
+            />
+          </div>
+        </DesktopHorizontalShelf>
+      </div>
+
+      <DesktopHomeMemory
+        v-if="memory" :memory="memory" class="mt-6"
+        @play="player.playSong(memory.song)"
+        @contextmenu.prevent="onSongContextMenu(memory.song, $event)"
+      />
+
       <!-- Playlists -->
       <div v-if="playlists.length" class="dt-home-section" data-desktop-home-playlists>
         <DesktopHorizontalShelf
@@ -399,7 +498,7 @@ watch(
             :key="`fnew-${song.hash || song.id}-${idx}`"
             class="group min-w-0 text-left h-[58px] px-2.5 rounded-[11px] hover:bg-[var(--dt-hover-row)] flex items-center gap-3 cursor-pointer transition-colors duration-120"
             @click="player.playQueue(followNewSongs, idx)"
-            @contextmenu.prevent="onNewSongContextMenu(song, $event)"
+            @contextmenu.prevent="onSongContextMenu(song, $event)"
           >
             <div class="relative w-11 h-11 rounded-[9px] overflow-hidden bg-[var(--bg-subtle)] shrink-0">
               <DesktopSmartImage :src="song.coverUrl" :alt="song.title" />
@@ -520,6 +619,28 @@ watch(
   width: calc((100% - (var(--columns) - 1) * 16px) / var(--columns));
   scroll-snap-align: start;
   --columns: 5;
+}
+
+.dt-picks-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--bg-card);
+  border: 1px solid var(--hairline);
+  border-radius: 99px;
+  cursor: pointer;
+}
+.dt-picks-action:hover { background: var(--dt-hover-row); }
+.dt-picks-action:disabled { opacity: .55; cursor: default; }
+@container dtstage (max-width: 610px) {
+  .dt-picks-action { width: 28px; padding: 0; }
+  .dt-picks-action span { display: none; }
 }
 
 @container dtstage (min-width: 1100px) {

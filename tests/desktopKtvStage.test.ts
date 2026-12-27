@@ -3,6 +3,7 @@ import { createSSRApp, nextTick } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DesktopImmersiveStage from '@/desktop/DesktopImmersiveStage.vue';
+import DesktopKtvStage from '@/desktop/components/DesktopKtvStage.vue';
 import LyricAppearancePopover from '@/components/LyricAppearancePopover.vue';
 import { sanitizeDesktopImmersiveMode, useDesktopStore } from '@/desktop/desktopState';
 import { usePlayerStore } from '@/stores/player';
@@ -37,8 +38,10 @@ describe('KTV cue timeline', () => {
   it('skips timed credits, counts down to the actual first note and stops at onset', () => {
     expect(at(1000).showTitle).toBe(true);
     expect(rows(1000)).toEqual([]);
-    expect(rows(4000)).toEqual(['甲', '乙']);
-    expect([3999, 4000, 5000, 6000, 7000, 7999, 8000].map(t => at(t).dots)).toEqual([0, 4, 3, 2, 1, 1, 0]);
+    expect(rows(4000)).toEqual([]);
+    expect(at(4825)).toMatchObject({ opacity: 0.5, dots: 0, showTitle: false });
+    expect(rows(5000)).toEqual(['甲', '乙']);
+    expect([4999, 5000, 5999, 6000, 6999, 7000, 7999, 8000].map(t => at(t).dots)).toEqual([0, 3, 3, 2, 2, 1, 1, 0]);
     expect(at(8000).showTitle).toBe(false);
   });
 
@@ -48,10 +51,9 @@ describe('KTV cue timeline', () => {
     expect(rows(11000)).toEqual(['丙', '乙']);
     expect(rows(14200)).toEqual(['丙', '乙']);
     expect(rows(17500)).toEqual([]);
-    expect(rows(20000)).toEqual(['丁', '戊']);
-    expect(at(20000).dots).toBe(4);
-    expect(at(23700).dots).toBe(1);
-    expect(at(24000).dots).toBe(0);
+    expect(rows(20000)).toEqual([]);
+    expect(rows(21000)).toEqual(['丁', '戊']);
+    expect([20999, 21000, 22000, 23000, 24000].map(t => at(t).dots)).toEqual([0, 3, 2, 1, 0]);
     expect(rows(27500)).toEqual(['丁', '戊']);
     expect(rows(30000)).toEqual([]);
     expect(at(30000).dots).toBe(0);
@@ -73,7 +75,7 @@ describe('KTV cue timeline', () => {
       expect(computeWordSweepPosPercent(first, 8000)).toBe(0);
       expect(computeWordSweepPosPercent(second, 8000)).toBe(100);
       expect(computeWordSweepPosPercent(second, 9250)).toBe(50);
-      expect(ktvFrame(lyrics, 15000).dots).toBe(4);
+      expect(ktvFrame(lyrics, 16000).dots).toBe(3);
     }
   });
 
@@ -84,7 +86,7 @@ describe('KTV cue timeline', () => {
     expect(ktvFrame(lyrics, 5400).dots).toBe(0);
     expect(computeWordSweepPosPercent(lyrics[0].words[0], 3500)).toBe(50);
     expect(ktvFrame(lyrics, 17500).rows).toEqual([]);
-    expect(ktvFrame(lyrics, 22500).dots).toBe(4);
+    expect(ktvFrame(lyrics, 23000).dots).toBe(3);
     expect(ktvFrame([], 0)).toMatchObject({ rows: [], dots: 0, showTitle: true });
   });
 
@@ -98,6 +100,103 @@ describe('KTV cue timeline', () => {
     expect(ktvFrame(lyrics, 0).dots).toBe(2);
     expect(ktvFrame(lyrics, 9100).dots).toBe(3);
     expect(ktvFrame(lyrics, 17000).rows).toEqual([]);
+  });
+});
+
+describe('Musicman phrase breaks', () => {
+  const first = '路边的灯亮起来';
+  const second = '橱窗映出一片海';
+
+  it('splits long LRC lines at whitespace, alternating rows across source lines and seeks', () => {
+    const source = [
+      { text: first + '  \u3000' + second, startMs: 5000, endMs: 11000 },
+      { text: '回望', startMs: 11000, endMs: 13000 },
+      { text: '新的段落', startMs: 21000, endMs: 25000 },
+    ];
+    const lyrics = prepareKtvLyrics(source);
+    expect(lyrics.map(c => [c.text, c.row, c.startsVerse])).toEqual([
+      [first, 0, true], [second, 1, false], ['回望', 0, false], ['新的段落', 0, true],
+    ]);
+    expect(lyrics[0].words).toEqual([{ text: first, startMs: 5000, durationMs: 3000 }]);
+    expect(lyrics[1].words).toEqual([{ text: second, startMs: 8000, durationMs: 3000 }]);
+    expect(ktvFrame(lyrics, 2000)).toMatchObject({ dots: 3, rows: [lyrics[0], lyrics[1]] });
+    expect(ktvFrame(lyrics, 8000)).toMatchObject({ dots: 0, active: lyrics[1], rows: [lyrics[2], lyrics[1]] });
+    expect(ktvFrame(lyrics, 18000).dots).toBe(3);
+    expect(ktvFrame(lyrics, 7999).active).toBe(lyrics[0]);
+    expect(source[0].text).toBe(first + '  \u3000' + second);
+  });
+
+  it('keeps timed syllables and rests across a break without inserting another countdown', () => {
+    for (const song of [
+      parseKrcText(`[5000,12000]<0,700,0>路边的<700,1100,0>灯亮起来 <8200,2100,0>${second}`),
+      parseNeteaseYrcText(`[5000,12000](5000,700,0)路边的(5700,1100,0)灯亮起来 (13200,2100,0)${second}`),
+    ]) {
+      const before = JSON.stringify(song.lines);
+      const lyrics = prepareKtvLyrics(song.lines);
+      expect(lyrics.map(c => [c.text, c.startMs, c.endMs])).toEqual([[first, 5000, 6800], [second, 13200, 15300]]);
+      expect(lyrics[0].words[1]).toEqual({ text: '灯亮起来', startMs: 5700, durationMs: 1100 });
+      expect(ktvFrame(lyrics, 11500)).toMatchObject({ dots: 0, rows: [lyrics[0], lyrics[1]] });
+      expect(computeWordSweepPosPercent(lyrics[1].words[0], 14250)).toBe(50);
+      expect(JSON.stringify(song.lines)).toBe(before);
+    }
+  });
+
+  it('breaks one timed token proportionally and leaves adjacent word timings alone', () => {
+    const lyrics = prepareKtvLyrics([{
+      text: first + ' ' + second, startMs: 2000, endMs: 9000,
+      words: [
+        { text: '路边的', startMs: 2000, durationMs: 1000 },
+        { text: '灯亮起来 橱窗', startMs: 3500, durationMs: 3000 },
+        { text: '映出一片海', startMs: 7000, durationMs: 2000 },
+      ],
+    }]);
+    expect(lyrics[0].words[1]).toEqual({ text: '灯亮起来', startMs: 3500, durationMs: 2000 });
+    expect(lyrics[1].words).toEqual([
+      { text: '橱窗', startMs: 5500, durationMs: 1000 },
+      { text: '映出一片海', startMs: 7000, durationMs: 2000 },
+    ]);
+  });
+
+  it('balances multi-word lines without splitting individual words, short lines or unspaced text', () => {
+    const prepare = (text: string) => prepareKtvLyrics([{ text, startMs: 0, endMs: 6000 }]);
+    expect(prepare('南 风').map(c => c.text)).toEqual(['南 风']);
+    expect(prepare(first + second).map(c => c.text)).toEqual([first + second]);
+    const english = prepare('seven quiet lanes seven quiet lanes seven quiet lanes');
+    expect(english.map(c => c.text)).toEqual(Array(3).fill('seven quiet lanes'));
+    expect(english.map(c => c.row)).toEqual([0, 1, 0]);
+    expect(english[2].endMs).toBe(6000);
+  });
+
+  it('uses the selected font size to leave room for the stagger without changing the shared lyrics', async () => {
+    const pinia = createPinia();
+    const player = usePlayerStore(pinia);
+    const settings = useSettingsStore(pinia);
+    const text = '风吹过那条街 漫过石桥边';
+    player.lyrics.lines = [{ text, startMs: 1000, endMs: 6500 }];
+    const stage = () => renderToString(createSSRApp(DesktopKtvStage, { positionMs: 2500, motion: false }).use(pinia));
+    settings.lyricFontSize = 'standard';
+    expect((await stage()).match(/data-ktv-row=/g)).toHaveLength(1);
+    settings.lyricFontSize = 'xlarge';
+    const html = await stage();
+    expect(html.match(/data-ktv-row=/g)).toHaveLength(2);
+    expect(html).not.toContain(text);
+    expect(player.lyrics.lines).toEqual([{ text, startMs: 1000, endMs: 6500 }]);
+  });
+
+  it('honors clipped line ends and never inserts an onset after the next source line', () => {
+    const text = first + ' ' + second;
+    const next = { text: '下一句', startMs: 5000, endMs: 9000 };
+    const clipped = prepareKtvLyrics([{ text, startMs: 0, endMs: 9000 }, { text: '', startMs: 3000, endMs: 3200 }, next]);
+    expect(clipped.map(c => c.startMs)).toEqual([0, 1500, 5000]);
+    expect(clipped[1].endMs).toBe(3000);
+    const overlap = prepareKtvLyrics([{
+      text, startMs: 0, endMs: 9000, words: [
+        { text: first, startMs: 0, durationMs: 4500 },
+        { text: second, startMs: 5500, durationMs: 3500 },
+      ],
+    }, next]);
+    expect(overlap.map(c => c.startMs)).toEqual([0, 5000]);
+    expect(ktvFrame(overlap, 5000).active?.text).toBe(next.text);
   });
 });
 
@@ -229,25 +328,27 @@ describe('Desktop KTV stage', () => {
     expect(html.match(/data-ktv-row=/g)).toHaveLength(2);
   });
 
-  it('displays one Feather sign and respects the stage motion preference', async () => {
+  it('shows Feather Studio on the retro sign and respects the stage motion preference', async () => {
     const still = await render(6500);
     expect(still.match(/data-ktv-neon/g)).toHaveLength(1);
-    expect(still).toMatch(/<title[^>]*>Feather<\/title>/);
+    expect(still).toMatch(/<title[^>]*>Feather Studio<\/title>/);
     expect(still).not.toContain('breathing');
     const animated = await render(8750, true, true);
     expect(animated).toContain('data-ktv-neon="retro"');
     expect(animated).toContain('sign breathing');
-    expect(animated).toContain('aria-label="Feather"');
-    // All light layers and the two E's share paths inside the same SVG.
+    expect(animated).toContain('aria-label="Feather Studio"');
+    // Letter shapes and light layers share paths inside the same SVG.
     const sign = animated.match(/<svg[^>]*data-ktv-neon[^>]*>[\s\S]*?<\/svg>/)?.[0] ?? '';
     // Only the neon strokes sit over Flow, with no mounting clips or backplate.
-    expect(sign).not.toMatch(/<rect\b|shadow-tube|class="shade"/);
+    expect(sign).not.toMatch(/<rect\b|<image\b|<feDropShadow\b|shadow-tube|class="shade"/);
     expect(sign).toMatch(/fill="none"/);
     const references = [...sign.matchAll(/<use[^>]*href="#([^"]+)"/g)].map(match => match[1]);
     expect(references.filter(ref => ref.endsWith('-e'))).toHaveLength(2);
+    expect(references.filter(ref => ref.endsWith('-t'))).toHaveLength(2);
     for (const ref of new Set(references)) expect(sign).toContain('id="' + ref + '"');
     const script = await render(8750, true, true, 'script');
     expect(script).toContain('data-ktv-neon="script"');
+    expect(script).toContain('aria-label="Feather"');
     expect(script).toContain('sign breathing script');
     expect(script).toContain('data-ktv-background="flow"');
     expect(script).toContain('inset(-10% 50% -10% 0)');
@@ -259,7 +360,9 @@ describe('Desktop KTV stage', () => {
     expect(html).toContain('data-ktv-background="flow"');
     expect(html).not.toContain('data-ktv-background-trigger');
     expect(html).toContain('data-stage-ktv-controls');
-    expect(html).toContain('data-ktv-countdown="1"');
+    const countdown = html.match(/data-ktv-countdown="1"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+    expect(countdown.match(/<i\b/g)).toHaveLength(3);
+    expect(countdown.match(/class="spent"/g)).toHaveLength(2);
     expect(html.match(/data-ktv-row=/g)).toHaveLength(2);
     expect(html).not.toMatch(/Translation|Jia|data-fluid-static|data-stage-romanization-btn/);
     const active = await render(8750);

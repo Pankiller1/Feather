@@ -224,19 +224,17 @@ describe('Desktop macOS Solo Monologue Stage Mode', () => {
         expect(layer.opacity).toHaveLength(3);
       }
       const [main, near, far] = layers.map(layer => layer.opacity);
-      expect(main[1]).toBeGreaterThan(main[0]);
-      expect(main[0]).toBeGreaterThan(main[2]);
-      expect(main[2]).toBeGreaterThan(0);
+      expect(main).toEqual([1, 1, 0.36]);
       expect(main[1]).toBeGreaterThan(near[1]);
       expect(near[1]).toBeGreaterThan(far[1]);
 
       const later = lyricLayers(await render(2400, { lyrics }));
-      for (const { opacity } of later) expect(opacity[2]).toBeGreaterThan(opacity[1]);
+      for (const { opacity } of later) expect(opacity).toEqual([1, 1, 1]);
       expect(lyricLayers(await render(1600, { lyrics, playing: false }))).toEqual(layers);
       expect(lyricLayers(await render(1600, { lyrics }))).toEqual(layers);
 
       const still = lyricLayers(await render(1600, { lyrics, motion: false }));
-      expect(still[0].opacity[1]).toBeGreaterThan(still[0].opacity[2]);
+      expect(still[0].opacity).toEqual([1, 1, 0.36]);
       expect(still[1].opacity).toEqual(still[0].opacity);
       expect(still[2].opacity).toEqual(still[0].opacity);
     });

@@ -97,6 +97,14 @@ const dedupeModalOpen = ref(false);
 const deduping = ref(false);
 
 let abortSignal = { aborted: false };
+// The same playlist route can stay open while the user switches accounts.
+const openedBy = accounts.activeAccount?.userid;
+function syncCurrentFavorites(tracks: Song[]) {
+  if (!accounts.isLoggedIn || accounts.activeAccount?.userid !== openedBy) return;
+  if (isFavorite.value && listId.value) {
+    void player.syncFavoritesFromPlaylist(listId.value, tracks, id.value);
+  }
+}
 
 const duplicateReport = computed(() => findPlaylistDuplicates(songs.value));
 
@@ -345,9 +353,7 @@ async function syncFromCloud(manual = false) {
       totalCount.value = result.total;
       recordPlaylistCoversFromSongs(key, result.songs);
       void writePlaylistSnapshot(key, result.songs, result.total, storePlaylist.value?.totalVer);
-      if (isFavorite.value && listId.value) {
-        void player.syncFavoritesFromPlaylist(listId.value, result.songs, id.value);
-      }
+      syncCurrentFavorites(result.songs);
       if (manual) {
         ui.showToast(t('playlist.syncedToast', { count: result.songs.length }));
       }
@@ -366,6 +372,7 @@ async function syncFromCloud(manual = false) {
 async function bootstrapPlaylist() {
   abortSignal.aborted = true;
   abortSignal = { aborted: false };
+  const sig = abortSignal;
   songs.value = [];
   totalCount.value = expectedCount.value;
   searchQuery.value = '';
@@ -378,14 +385,13 @@ async function bootstrapPlaylist() {
   const key = cacheKey.value;
   sortMode.value = await readPlaylistSortPref(key, isFavorite.value, settings.defaultPlaylistSort);
   const snap = await readPlaylistSnapshot(key);
+  if (sig.aborted) return;
   if (snap && snap.songs.length > 0) {
     songs.value = snap.songs;
     totalCount.value = Math.max(snap.totalCount, expectedCount.value);
     loading.value = false;
     recordPlaylistCoversFromSongs(key, snap.songs);
-    if (isFavorite.value && listId.value) {
-      void player.syncFavoritesFromPlaylist(listId.value, snap.songs, id.value);
-    }
+    syncCurrentFavorites(snap.songs);
   }
 
   const cloudMeta = {

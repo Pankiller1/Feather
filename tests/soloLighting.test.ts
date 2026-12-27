@@ -14,16 +14,16 @@ function levels(now: number, delay = 0) {
 }
 
 describe('Solo lyric brightness', () => {
-  it('keeps a long syllable lit and lets it settle to 70% after the handoff', () => {
+  it('keeps a long syllable at full brightness as the next words begin', () => {
     const level = (ms: number) => soloWordOpacity(words[0], ms, true);
     expect(level(800)).toBeGreaterThan(0);
     expect(level(800)).toBeLessThan(level(960));
     expect(level(960)).toBeLessThan(level(1000));
     expect(level(1000)).toBe(1);
     expect(level(2150)).toBe(1);
-    expect(level(2350)).toBeGreaterThan(level(2600));
-    expect(level(2600)).toBeCloseTo(0.7);
-    expect(level(2600)).toBeGreaterThan(level(800));
+    expect(level(2299)).toBe(1);
+    expect(level(2350)).toBe(1);
+    expect(level(2600)).toBe(1);
   });
 
   it('preserves short notes and their reflections on pause and backward seeks', () => {
@@ -38,10 +38,10 @@ describe('Solo lyric brightness', () => {
     expect(frame(2300)).toEqual(start);
   });
 
-  it('leaves only the sung words at 70% during a rest and after the last note', () => {
-    expect(levels(2850)).toEqual([0.7, 0.7, 0.7, 0.36]);
-    expect(levels(3200)[3]).toBe(1);
-    expect(levels(4000)).toEqual([0.7, 0.7, 0.7, 0.7]);
+  it('keeps sung words fully lit during a rest and after the last note', () => {
+    expect(levels(2850)).toEqual([1, 1, 1, 0.36]);
+    expect(levels(3200)).toEqual([1, 1, 1, 1]);
+    expect(levels(4000)).toEqual([1, 1, 1, 1]);
   });
 
   it('skips unchanged frames without altering the text or delayed reflections', () => {
