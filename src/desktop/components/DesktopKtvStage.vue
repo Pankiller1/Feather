@@ -20,7 +20,7 @@ const colors = computed(() => flowColors(player.palette));
 const type = computed(() => ({
   fontFamily: resolveLyricFontStack(settings.lyricFontFamily),
   '--sung': KTV_COLORS[settings.ktvHighlight],
-  '--size': { standard: 1, large: 1.12, xlarge: 1.24 }[settings.lyricFontSize],
+  '--size': { standard: 0.8, large: 0.9, xlarge: 1 }[settings.lyricFontSize],
 }));
 </script>
 

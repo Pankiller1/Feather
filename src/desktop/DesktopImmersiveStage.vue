@@ -35,10 +35,12 @@ import DesktopAudioFxPopover from './components/DesktopAudioFxPopover.vue';
 import DesktopSpectrumVisualizer from './components/DesktopSpectrumVisualizer.vue';
 import DesktopCoverRailStage from './DesktopCoverRailStage.vue';
 import { isMacDesktopRuntime } from '@/platform/runtime';
-import { getSoloLyricState, prepareSoloLyrics } from '@/utils/soloLyrics';
+import { getSoloLyricState, prepareSoloLyrics, prepareSoloWords } from '@/utils/soloLyrics';
+import { soloLightTime } from '@/utils/soloLighting';
 import { advanceMonotonicLyricTime } from '@/utils/lyricClock';
 import DesktopKtvStage from './components/DesktopKtvStage.vue';
 import KtvNeonSign from './components/KtvNeonSign.vue';
+import DesktopSoloLine from './components/DesktopSoloLine.vue';
 import DesktopTheaterLine from './components/DesktopTheaterLine.vue';
 import { useDesktopStore, type DesktopImmersiveMode } from './desktopState';
 
@@ -95,7 +97,9 @@ const smoothTimeMs = ref(player.currentTimeMs);
 let rafId: number | null = null;
 let postSeekLockUntil = 0;
 let postSeekTargetMs = 0;
-const useLyricClock = computed(() => desktop.immersiveMode === 'theater' || isKtv.value);
+const useLyricClock = computed(() =>
+  desktop.immersiveMode === 'solo' || desktop.immersiveMode === 'theater' || isKtv.value,
+);
 let lyricResume: { at: number; positionMs: number } | null = null;
 
 function clearIdleTimer() {
@@ -374,9 +378,18 @@ function cancelStageAnimations() {
   }
 }
 
+const displayedCurrentMs = computed(() =>
+  scrubbing.value ? Math.round(scrubRatio.value * durationMs.value) : Math.round(smoothTimeMs.value),
+);
+
 const soloTimeline = computed(() => prepareSoloLyrics(player.lyrics?.lines || []));
-const soloPositionMs = computed(() => smoothTimeMs.value + currentLyricOffsetMs.value);
+const soloPositionMs = computed(() =>
+  (desktop.immersiveMode === 'solo' ? displayedCurrentMs.value : smoothTimeMs.value) + currentLyricOffsetMs.value,
+);
 const soloLyric = computed(() => getSoloLyricState(soloTimeline.value, soloPositionMs.value));
+
+const soloWords = computed(() => soloLyric.value ? prepareSoloWords(soloLyric.value) : []);
+const soloLightMs = computed(() => soloLightTime(soloWords.value, soloPositionMs.value, stageMotion.value));
 
 // Keep the same ambient lightness levels without the app's fallback blue.
 const neutralSoloPalette: CoverPalette = {
@@ -587,10 +600,6 @@ const progressRatio = computed(() => {
   return Math.max(0, Math.min(1, smoothTimeMs.value / durationMs.value));
 });
 
-const displayedCurrentMs = computed(() =>
-  scrubbing.value ? Math.round(scrubRatio.value * durationMs.value) : Math.round(smoothTimeMs.value),
-);
-
 const vinylLyric = computed(() => currentVinylLyric(
   player.lyrics.lines, displayedCurrentMs.value + currentLyricOffsetMs.value,
 ));
@@ -740,7 +749,7 @@ function onScrubCancel() {
 
       <div v-else-if="desktop.immersiveMode === 'vinyl'" class="dt-vinyl-room" aria-hidden="true" />
 
-      <!-- Theater mode: deep ink stage over the shared cover-extracted fluid background -->
+      <!-- Theater mode: dim the cover colors behind the spray paint. -->
       <div
         v-if="desktop.immersiveMode === 'theater'"
         class="dt-theater-bg-veil pointer-events-none absolute inset-0 z-[5]"
@@ -1404,18 +1413,18 @@ function onScrubCancel() {
           :class="{
             'has-line': soloLyric?.phase === 'active',
             'is-playing': player.isPlaying && !player.isBuffering,
-            'has-motion': settings.desktopImmersiveMotion,
+            'has-motion': stageMotion,
           }"
           data-stage-solo-view
         >
           <div class="dt-solo-spotlight" aria-hidden="true" />
           <div class="dt-solo-plane">
-            <Transition name="dt-solo-line" mode="out-in">
+            <Transition name="dt-solo-line" mode="out-in" :css="stageMotion && !scrubbing">
               <div
                 v-if="soloLyric"
                 :key="`${currentTrackOffsetKey}:${soloLyric.key}`"
                 class="dt-solo-line-wrap"
-                :class="soloLyric.sizeClass"
+                :class="[soloLyric.sizeClass, { 'is-timed': soloWords.length }]"
                 data-stage-solo-lyric
               >
                 <div
@@ -1423,11 +1432,12 @@ function onScrubCancel() {
                   :class="`is-${soloLyric.phase}`"
                   :style="{ opacity: soloLyric.opacity }"
                 >
-                  <div class="dt-solo-text-wrap">
-                    <div class="dt-solo-text">{{ soloLyric.text }}</div>
-                  </div>
-                  <div class="dt-solo-reflection" aria-hidden="true">{{ soloLyric.text }}</div>
-                  <div class="dt-solo-reflection is-far" aria-hidden="true">{{ soloLyric.text }}</div>
+                  <DesktopSoloLine
+                    :text="soloLyric.text"
+                    :words="soloWords"
+                    :position-ms="soloLightMs"
+                    :motion="stageMotion"
+                  />
                 </div>
               </div>
             </Transition>
@@ -1441,12 +1451,13 @@ function onScrubCancel() {
           :class="{ 'has-hud': hudVisible }"
           data-stage-theater-view
         >
-          <Transition name="dt-theater-line">
+          <Transition name="dt-theater-line" :css="stageMotion">
             <DesktopTheaterLine
               v-if="soloLyric"
               :key="`${currentTrackOffsetKey}:${soloLyric.key}`"
               :line="soloLyric"
               :position-ms="soloPositionMs"
+              :motion="stageMotion"
               :song-key="currentTrackOffsetKey"
               :palette="player.palette"
             />
@@ -2131,47 +2142,6 @@ function onScrubCancel() {
   transition-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
 }
 
-.dt-solo-text,
-.dt-solo-reflection {
-  font-family: var(--dt-font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif);
-  font-size: var(--solo-font-size);
-  font-weight: 800;
-  line-height: 1.16;
-  letter-spacing: -0.025em;
-  text-align: center;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.dt-solo-text-wrap {
-  filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.55));
-}
-
-.dt-solo-text {
-  color: rgba(255, 255, 255, 0.97);
-}
-
-.dt-solo-reflection {
-  position: absolute;
-  top: calc(100% + 2px);
-  left: 0;
-  right: 0;
-  color: color-mix(in srgb, var(--solo-light) 39%, transparent);
-  transform: scaleY(-1);
-  filter: blur(0.014em);
-  mask-image: linear-gradient(to top, black 0.09em, #0009 0.24em, transparent 0.58em);
-}
-
-.dt-solo-reflection.is-far {
-  color: var(--solo-light);
-  filter: blur(0.092em);
-  mask-image: linear-gradient(to top, transparent 0.02em, #0004 0.3em, #0002 0.61em, transparent 1.1em);
-}
-
 @media (prefers-reduced-motion: no-preference) {
   /* Match the cover background's crossfade when the track changes. */
   .dt-solo-stage.has-motion,
@@ -2189,18 +2159,6 @@ function onScrubCancel() {
     transform: scaleX(calc(0.94 + var(--stage-energy) * 0.2));
     transition-duration: 480ms, 880ms, 780ms;
   }
-
-  .dt-solo-stage.has-motion .dt-solo-reflection {
-    transition: opacity 440ms ease-out 85ms, color 780ms ease;
-  }
-
-  .dt-solo-stage.has-motion .dt-solo-reflection.is-far {
-    transition-delay: 140ms, 0s;
-  }
-
-  .dt-solo-stage.has-motion .dt-solo-line-enter-from .dt-solo-reflection {
-    opacity: 0;
-  }
 }
 
 .dt-solo-line-enter-active {
@@ -2209,6 +2167,15 @@ function onScrubCancel() {
 
 .dt-solo-line-leave-active {
   transition: opacity 260ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* The outgoing line must clear within the 80ms lyric lead. */
+.dt-solo-line-wrap.is-timed.dt-solo-line-leave-active {
+  transition-duration: 50ms;
+}
+
+.dt-solo-line-wrap.is-timed.dt-solo-line-enter-active {
+  transition-duration: 140ms;
 }
 
 .dt-solo-line-enter-from,

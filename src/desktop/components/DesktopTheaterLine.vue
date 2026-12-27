@@ -1,59 +1,41 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch, watchEffect } from 'vue';
+import { computed, ref, watch, watchEffect } from 'vue';
 import { useSettingsStore } from '@/stores/settings';
 import type { CoverPalette } from '@/types/music';
-import type { SoloLyricState } from '@/utils/soloLyrics';
+import { SOLO_LYRIC_LEAD_MS, type SoloLyricState } from '@/utils/soloLyrics';
 import { resolveLyricFontStack, resolveLyricHighlightRgb } from '@/utils/lyricCanvasEngine';
-import { getTheaterPigments, getTheaterPlacement } from '@/utils/theaterStage';
-import { createSprayPainter, paintTheaterWash } from '@/utils/theaterInk';
-import { prepareTheaterGlyphs, theaterGlyphOpacity, type TheaterGlyph } from '@/utils/theaterLyrics';
+import { getTheaterPigment, getTheaterPlacement } from '@/utils/theaterStage';
+import { paintTheaterGraffiti } from '@/utils/theaterInk';
 
-const props = defineProps<{ line: SoloLyricState; songKey: string; palette: CoverPalette; positionMs: number }>();
+const props = defineProps<{
+  line: SoloLyricState;
+  songKey: string;
+  palette: CoverPalette;
+  positionMs: number;
+  motion: boolean;
+}>();
 const settings = useSettingsStore();
-const reduced = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-const reduceMotion = ref(reduced?.matches ?? false);
-const syncMotion = () => { reduceMotion.value = !!reduced?.matches; };
-reduced?.addEventListener('change', syncMotion);
-onUnmounted(() => reduced?.removeEventListener('change', syncMotion));
-const motion = computed(() => settings.desktopImmersiveMotion && !reduceMotion.value);
-const wash = ref<HTMLCanvasElement | null>(null);
-const spray = ref<HTMLCanvasElement | null>(null);
+const graffiti = ref<HTMLCanvasElement | null>(null);
 const placement = computed(() => getTheaterPlacement(props.songKey, props.line.lineIndex, props.line.text));
-const pigments = computed(() => getTheaterPigments(props.palette, props.line.lineIndex));
+const pigment = computed(() => getTheaterPigment(props.palette, props.line.lineIndex));
 
-const burstMs = computed(() => Math.min(680, props.line.durationMs * 0.54));
-// The parent keys this component per cue. Late album colors may repaint the
-// pigments, but must not launch a second burst for the same line.
-let burstStart: number | undefined;
+watch([graffiti, () => placement.value.seed, pigment], ([canvas, seed, color]) => {
+  const ctx = canvas?.getContext('2d');
+  if (ctx) paintTheaterGraffiti(ctx, seed, color);
+});
 
-watch(
-  [wash, spray, () => placement.value.seed, () => pigments.value.join(''), motion],
-  ([stain, flecks, seed, , animate], _, onCleanup) => {
-    const ctx = stain?.getContext('2d');
-    const particles = flecks?.getContext('2d');
-    if (!ctx || !particles) return;
-    paintTheaterWash(ctx, seed, pigments.value);
-    const paint = createSprayPainter(particles, seed, pigments.value);
-    if (!animate) {
-      paint(1);
-      return;
-    }
-    const start = (burstStart ??= performance.now());
-    let frame = 0;
-    function tick(now: number) {
-      const progress = Math.min(1, Math.max(0, now - start) / burstMs.value);
-      paint(progress);
-      if (progress < 1) frame = requestAnimationFrame(tick);
-    }
-    tick(performance.now());
-    onCleanup(() => { if (frame) cancelAnimationFrame(frame); });
-  },
-);
-
-const glyphs = computed(() => prepareTheaterGlyphs(props.line));
-function glyphOpacity(glyph?: TheaterGlyph) {
-  return motion.value && glyph ? theaterGlyphOpacity(glyph, props.positionMs) : 1;
-}
+// Only the paint sweeps towards the open side of the stage. Its soft edge
+// follows the playback clock, so pausing or seeking never restarts the spray.
+const sprayStyle = computed(() => {
+  if (!props.motion) return;
+  const elapsed = Math.max(0, props.positionMs + SOLO_LYRIC_LEAD_MS - props.line.startMs);
+  const duration = Math.min(360, props.line.durationMs * 0.6);
+  if (elapsed >= duration) return;
+  const angle = placement.value.xPct < 50 ? 104 : 256;
+  const edge = 124 * (1 - (1 - elapsed / duration) ** 2);
+  const mask = `linear-gradient(${angle}deg, #000 ${edge - 24}%, transparent ${edge}%)`;
+  return { maskImage: mask, WebkitMaskImage: mask };
+});
 
 const font = computed(() => settings.lyricFontFamily === 'system'
   ? '"Baskerville", "Palatino Linotype", "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", "Source Han Serif SC", serif'
@@ -61,7 +43,7 @@ const font = computed(() => settings.lyricFontFamily === 'system'
 
 const widthEm = ref(0);
 watchEffect(() => {
-  const ctx = wash.value?.getContext('2d');
+  const ctx = graffiti.value?.getContext('2d');
   if (!ctx) return;
   ctx.font = `500 100px ${font.value}`;
   widthEm.value = ctx.measureText(props.line.text).width / 100;
@@ -90,8 +72,6 @@ const style = computed(() => ({
   left: `${placement.value.xPct}%`,
   top: `${placement.value.yPct}%`,
   '--tilt': `${placement.value.rotationDeg}deg`,
-  '--direction': `${placement.value.throwDeg}deg`,
-  '--burst': `${burstMs.value}ms`,
   textAlign: settings.lyricAlign === 'left' ? 'left' : 'center',
 } as const));
 </script>
@@ -104,28 +84,20 @@ const style = computed(() => ({
     data-stage-theater-lyric
   >
     <div class="dt-theater-fade" :class="`is-${line.phase}`" :style="{ opacity: line.opacity }">
-      <div class="ink-throw" aria-hidden="true">
-        <canvas ref="spray" class="ink-spray" width="1920" height="1152" />
-        <canvas ref="wash" class="dt-theater-wash" width="1152" height="672" />
-      </div>
+      <canvas
+        ref="graffiti"
+        class="dt-theater-graffiti"
+        data-stage-theater-graffiti
+        width="1152"
+        height="480"
+        :style="sprayStyle"
+        aria-hidden="true"
+      />
       <div class="copy">
-        <div class="dt-theater-text" :style="typeStyle" dir="auto">
-          <template v-if="motion">
-            <span class="sr-only">{{ line.text }}</span>
-            <span aria-hidden="true" data-stage-theater-glyphs>
-              <span
-                v-for="(glyph, i) in glyphs"
-                :key="i"
-                :style="{ opacity: glyphOpacity(glyph) }"
-              >{{ glyph.text }}</span>
-            </span>
-          </template>
-          <template v-else>{{ line.text }}</template>
-        </div>
+        <div class="dt-theater-text" :style="typeStyle" dir="auto">{{ line.text }}</div>
         <div
           v-if="settings.showTranslation && line.translation"
           class="dt-theater-translation"
-          :style="{ opacity: glyphOpacity(glyphs[0]) }"
           data-stage-theater-translation
           dir="auto"
         >
@@ -141,7 +113,7 @@ const style = computed(() => ({
   position: absolute;
   width: max-content;
   max-width: 67vw;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) rotate(var(--tilt));
   pointer-events: none;
 }
 
@@ -152,41 +124,23 @@ const style = computed(() => ({
 
 .is-active { transition-duration: 180ms; }
 .is-fade, .is-hidden { transition-duration: 1800ms; }
+.is-still .dt-theater-fade { transition: none; }
 
-.ink-throw {
+.dt-theater-graffiti {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(89vw, 156vh, 2100px);
-  transform: translateX(-50%) rotate(var(--direction));
-}
-
-.ink-throw canvas {
-  position: absolute;
+  /* Size around the actual copy, including translations and wrapped rows. */
+  width: clamp(55vw, calc(123% + 10vw), 92vw);
   max-width: none;
   height: auto;
-  left: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.ink-spray {
-  width: 166.667%;
-}
-
-.dt-theater-wash {
-  width: 100%;
-  animation: ink-impact var(--burst) cubic-bezier(0.14, 0.78, 0.25, 1) both;
-}
-
-@keyframes ink-impact {
-  0% { opacity: 0; transform: translate(-55%, -50%) scale(0.06, 0.12); }
-  30% { opacity: 1; transform: translate(-51%, -50%) scale(0.91, 0.86); }
-  100% { transform: translate(-50%, -50%) scale(1); }
+  min-height: min(58vh, calc(148% + 7vh));
+  max-height: 58vh;
+  transform: translate(-50%, -50%) rotate(var(--tilt));
 }
 
 .copy {
   position: relative;
-  transform: rotate(var(--tilt));
   overflow-wrap: anywhere;
   text-wrap: balance;
   filter: drop-shadow(0 1px 2px #010613bd) drop-shadow(0 3px 8px #010613d9);
@@ -203,11 +157,5 @@ const style = computed(() => ({
   line-height: 1.5;
   letter-spacing: 0.045em;
   color: rgba(255, 248, 232, 0.91);
-}
-
-.is-still * { animation: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  .dt-theater-lyric * { animation: none; }
 }
 </style>

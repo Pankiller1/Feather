@@ -6,7 +6,7 @@ import DesktopImmersiveStage from '@/desktop/DesktopImmersiveStage.vue';
 import LyricAppearancePopover from '@/components/LyricAppearancePopover.vue';
 import { sanitizeDesktopImmersiveMode, useDesktopStore } from '@/desktop/desktopState';
 import { usePlayerStore } from '@/stores/player';
-import { useSettingsStore, type KtvSignStyle } from '@/stores/settings';
+import { useSettingsStore, type KtvSignStyle, type LyricFontSize } from '@/stores/settings';
 import { echoSystem } from '@/native/echoSystem';
 import { createFlowScene, flowColors } from '@/utils/ktvFlow';
 import { ktvFrame, prepareKtvLyrics } from '@/utils/ktvLyrics';
@@ -157,11 +157,11 @@ describe('Desktop KTV stage', () => {
     expect(JSON.stringify(warm)).toBe(before);
   });
 
-  it('keeps KTV lyric preferences while dropping obsolete background choices', async () => {
+  it('renames the sing-along stage without changing the saved mode or preferences', async () => {
     expect(sanitizeDesktopImmersiveMode('ktv')).toBe('ktv');
-    for (const messages of [zhCN, zhTW, enUS]) {
-      expect(messages['desktop.stage.modeKtv']).toBe('KTV');
-    }
+    expect(zhCN['desktop.stage.modeKtv']).toBe('音你而在');
+    expect(zhTW['desktop.stage.modeKtv']).toBe('音你而在');
+    expect(enUS['desktop.stage.modeKtv']).toBe('Musicman');
     vi.spyOn(echoSystem, 'kvGetJson').mockResolvedValue({ ktvBackground: 'retired', ktvHighlight: 'pink' });
     vi.spyOn(echoSystem, 'kvSetJson').mockResolvedValue(undefined);
     const settings = useSettingsStore(createPinia());
@@ -201,7 +201,7 @@ describe('Desktop KTV stage', () => {
     }
   });
 
-  async function render(ms: number, withLyrics = true, motion = false, sign: KtvSignStyle = 'retro') {
+  async function render(ms: number, withLyrics = true, motion = false, sign: KtvSignStyle = 'retro', size: LyricFontSize = 'standard') {
     vi.useFakeTimers();
     const pinia = createPinia();
     const app = createSSRApp(DesktopImmersiveStage).use(pinia);
@@ -209,6 +209,7 @@ describe('Desktop KTV stage', () => {
     settings.showTranslation = settings.showRomanization = true;
     settings.desktopImmersiveMotion = motion;
     settings.ktvSignStyle = sign;
+    settings.lyricFontSize = size;
     const desktop = useDesktopStore(pinia);
     desktop.openImmersive('ktv');
     const player = usePlayerStore(pinia);
@@ -219,6 +220,14 @@ describe('Desktop KTV stage', () => {
     settings.adjustLyricOffset('song', 500);
     return renderToString(app);
   }
+
+  it.each([
+    ['standard', 0.8], ['large', 0.9], ['xlarge', 1],
+  ] as const)('scales %s within the old standard size on the sing-along stage', async (size, scale) => {
+    const html = await render(8750, true, false, 'retro', size);
+    expect(html).toContain(`--size:${scale};`);
+    expect(html.match(/data-ktv-row=/g)).toHaveLength(2);
+  });
 
   it('displays one Feather sign and respects the stage motion preference', async () => {
     const still = await render(6500);

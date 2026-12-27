@@ -66,6 +66,48 @@ export function prepareSoloLyrics(lines: readonly LyricLine[]) {
   return { timeline };
 }
 
+const segmenter = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null;
+const hasContent = /[^\s\p{P}]/u;
+const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** Split only within real word timings, keeping the original line's typography and pauses. */
+export function prepareSoloWords(line: SoloLyricState): LyricWord[] {
+  if (!line.words?.length || !segmenter) return [];
+  const words = line.words.filter(w => hasContent.test(w.text));
+  const glyphs = Array.from(segmenter.segment(line.text)).filter(g => hasContent.test(g.segment));
+  const lineEnd = line.startMs + line.durationMs;
+  const result: LyricWord[] = [];
+  let cursor = 0;
+  for (const [i, word] of words.entries()) {
+    const start = Math.max(line.startMs, word.startMs);
+    const end = Math.min(lineEnd, word.startMs + word.durationMs, words[i + 1]?.startMs ?? Infinity);
+    if (word.startMs < 0 || !Number.isFinite(word.durationMs) || !Number.isFinite(end - start) || end <= start) return [];
+
+    // Some sources omit spaces and punctuation from the timed text. Slice the
+    // displayed line at grapheme boundaries so these never take a beat.
+    const parts: string[] = [];
+    let remaining = word.text.replace(/[\s\p{P}]/gu, '');
+    let joinNext = false;
+    while (remaining) {
+      const glyph = glyphs[cursor];
+      if (!glyph || !remaining.startsWith(glyph.segment)) return [];
+      const next = glyphs[cursor + 1]?.index;
+      const text = line.text.slice(cursor ? glyph.index : 0, next);
+      const single = cjk.test(glyph.segment);
+      if (joinNext && !single) parts[parts.length - 1] += text;
+      else parts.push(text);
+      joinNext = !single && !/\s/u.test(line.text.slice(glyph.index, next));
+      remaining = remaining.slice(glyph.segment.length);
+      cursor++;
+    }
+    const durationMs = (end - start) / parts.length;
+    parts.forEach((text, j) => result.push({ text, startMs: start + j * durationMs, durationMs }));
+  }
+  return cursor === glyphs.length ? result : [];
+}
+
 export function getSoloLyricState(
   source: readonly LyricLine[] | ReturnType<typeof prepareSoloLyrics>,
   positionMs: number,

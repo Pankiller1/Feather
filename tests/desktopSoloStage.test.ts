@@ -4,7 +4,8 @@ import { compileTemplate, parse as parseSfc } from 'vue/compiler-sfc';
 import { createPinia } from 'pinia';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LyricLine } from '@/types/music';
 import {
   SOLO_LYRIC_DIM_OPACITY,
   SOLO_LYRIC_GAP_FADE_MS,
@@ -21,12 +22,21 @@ import { zhCN, zhTW, enUS } from '@/i18n/messages';
 const rootDir = path.resolve(__dirname, '..');
 const readText = (relPath: string) => fs.readFileSync(path.resolve(rootDir, relPath), 'utf8');
 
-const lines = [
+const lines: LyricLine[] = [
   { startMs: 1000, endMs: 2500, text: '第一句歌词' },
   { startMs: 3000, endMs: 4500, text: '' },
   { startMs: 5000, endMs: 9000, text: '第二句歌词' },
   { startMs: 14000, endMs: 16000, text: '第三句歌词' },
 ];
+
+function lyricLayers(html: string) {
+  const layer = /<div\b([^>]*\bdt-solo-(?:text|reflection)(?=[\s"])[^>]*)>(.*?)<\/div>/gs;
+  return Array.from(html.matchAll(layer), ([, attrs, body]) => ({
+    hidden: attrs.includes('aria-hidden="true"'),
+    text: body.replace(/<[^>]*>/g, ''),
+    opacity: Array.from(body.matchAll(/\bopacity:\s*([\d.]+)/g), ([, value]) => Number(value)),
+  }));
+}
 
 describe('Desktop macOS Solo Monologue Stage Mode', () => {
   it('1. resolves active, dimmed previous and long-gap faded lyric states', () => {
@@ -88,6 +98,7 @@ describe('Desktop macOS Solo Monologue Stage Mode', () => {
   it('3. renders centered single-line lyric with close reflection and shared fluid cover background', () => {
     const rel = 'src/desktop/DesktopImmersiveStage.vue';
     const code = readText(rel);
+    const line = readText('src/desktop/components/DesktopSoloLine.vue');
     const parsed = parseSfc(code, { filename: rel });
     expect(parsed.errors).toEqual([]);
     if (parsed.descriptor.template) {
@@ -103,26 +114,31 @@ describe('Desktop macOS Solo Monologue Stage Mode', () => {
     expect(code).toContain('data-stage-solo-view');
     expect(code).toContain('data-stage-solo-lyric');
     expect(code).toContain('<FluidCoverBackground');
-    expect(code).not.toContain('dt-solo-bg-veil');
-    expect(code).toContain('dt-solo-reflection');
+    expect(code).toContain('<DesktopSoloLine');
+    expect(line).toContain('dt-solo-reflection');
     expect(code).toContain("desktop.immersiveMode === 'solo'");
-    expect(code).not.toContain('rotateY(');
-    expect(code).not.toContain('perspective:');
-    expect(code).not.toContain('desktopSoloPerspective');
-    expect(code).toContain('top: calc(100% + 2px);');
-    expect(code).toContain('dt-solo-text-wrap');
-    expect(code).toContain('filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.55));');
+    for (const source of [code, line]) {
+      expect(source).not.toContain('dt-solo-bg-veil');
+      expect(source).not.toContain('rotateY(');
+      expect(source).not.toContain('perspective:');
+      expect(source).not.toContain('desktopSoloPerspective');
+      expect(source).not.toContain('text-shadow:');
+      expect(source).not.toContain('v-html');
+    }
+    expect(line).toContain('top: calc(100% + 2px);');
+    expect(line).toContain('dt-solo-text-wrap');
+    expect(line).toContain('filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.55));');
     expect(code).toContain('.dt-solo-line-fade');
     expect(code).toContain(':class="`is-${soloLyric.phase}`"');
     expect(code).toContain('transition: opacity 900ms cubic-bezier(0.22, 1, 0.36, 1);');
     expect(code).toContain('transition-duration: 1800ms;');
     expect(code).toContain('transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);');
-    expect(code).toContain('.dt-solo-reflection.is-far');
+    expect(line).toContain('.dt-solo-reflection.is-far');
+    expect(line).toContain('prefers-reduced-motion: no-preference');
     expect(code).toContain('prefers-reduced-motion: no-preference');
     expect(code).toContain('.dt-solo-stage.has-motion.is-playing.has-line .dt-solo-spotlight');
     expect(code).toContain('var(--stage-energy)');
-    expect(code).not.toContain('text-shadow:');
-    expect(code).toContain('-webkit-line-clamp: 2;');
+    expect(line).toContain('-webkit-line-clamp: 2;');
     // Basic playback controls remain available inside Solo mode.
     expect(code).toContain('data-stage-solo-controls');
     expect(code).toContain('data-stage-solo-meta');
@@ -140,36 +156,47 @@ describe('Desktop macOS Solo Monologue Stage Mode', () => {
     expect(code).toContain("@click=\"player.togglePlay()\"");
     expect(code).toContain("@click=\"player.next()\"");
     expect(code).not.toContain('KrcLyricsView\n              v-if="stageContentReady"\n              :active="desktop.immersiveOpen && desktop.immersiveMode === \'solo\'"');
-    expect(code).not.toContain('v-html');
     const settingsView = readText('src/desktop/views/DesktopSettingsView.vue');
     expect(settingsView).not.toContain('data-settings-solo-perspective-row');
     expect(settingsView).not.toContain('desktopSoloPerspective');
   });
 
-  it('4. keeps one readable lyric and two decorative reflections, with the beam dimmed during gaps', async () => {
-    vi.useFakeTimers();
-    vi.stubGlobal('requestAnimationFrame', () => 1);
-    try {
-      const render = async (position: number, buffering = false, motion = true) => {
-        const pinia = createPinia();
-        const app = createSSRApp(DesktopImmersiveStage).use(pinia);
-        const desktop = useDesktopStore(pinia);
-        desktop.immersiveMode = 'solo';
-        desktop.immersiveOpen = true;
-        const player = usePlayerStore(pinia);
-        player.lyrics.lines = lines;
-        player.currentTimeMs = position;
-        player.audioEnergy = 0.75;
-        player.isPlaying = true;
-        player.isBuffering = buffering;
-        useSettingsStore(pinia).desktopImmersiveMotion = motion;
-        return renderToString(app);
-      };
+  describe('Solo stage lyric rendering', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.stubGlobal('requestAnimationFrame', () => 1);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    function render(position: number, { lyrics = lines, playing = true, buffering = false, motion = true } = {}) {
+      const pinia = createPinia();
+      const app = createSSRApp(DesktopImmersiveStage).use(pinia);
+      const desktop = useDesktopStore(pinia);
+      desktop.immersiveMode = 'solo';
+      desktop.immersiveOpen = true;
+      const player = usePlayerStore(pinia);
+      player.lyrics.lines = lyrics;
+      player.currentTimeMs = position;
+      player.audioEnergy = 0.75;
+      player.isPlaying = playing;
+      player.isBuffering = buffering;
+      useSettingsStore(pinia).desktopImmersiveMotion = motion;
+      return renderToString(app);
+    }
+
+    it('keeps untimed lines whole with two decorative reflections and dims the beam during gaps', async () => {
       const active = await render(1600);
       expect(active).toContain('has-line is-playing has-motion');
-      expect(active).toContain('class="dt-solo-spotlight" aria-hidden="true"');
-      expect(active.match(/class="dt-solo-reflection[^"]*" aria-hidden="true"/g)).toHaveLength(2);
-      expect(active.match(/第一句歌词/g)).toHaveLength(3);
+      expect(active).toMatch(/<div(?=[^>]*class="dt-solo-spotlight")(?=[^>]*aria-hidden="true")/);
+      const layers = lyricLayers(active);
+      expect(layers.map(layer => layer.hidden)).toEqual([false, true, true]);
+      for (const layer of layers) {
+        expect(layer.text).toBe(lines[0].text);
+        expect(layer.opacity).toEqual([]);
+      }
       const intro = await render(0);
       expect(intro).not.toContain('dt-solo-reflection');
       expect(intro).toContain('dt-solo-spotlight');
@@ -177,12 +204,42 @@ describe('Desktop macOS Solo Monologue Stage Mode', () => {
       const gap = await render(9600);
       expect(gap).not.toContain('has-line');
       expect(gap).toContain('is-hold');
-      expect(await render(1600, true)).not.toContain('is-playing');
-      expect(await render(1600, false, false)).not.toContain('has-motion');
-    } finally {
-      vi.unstubAllGlobals();
-      vi.useRealTimers();
-    }
+      expect(await render(1600, { buffering: true })).not.toContain('is-playing');
+      expect(await render(1600, { motion: false })).not.toContain('has-motion');
+    });
+
+    it('shows the whole line, lighting the sung character first and then each reflection', async () => {
+      const lyrics = [{
+        text: '风起时', startMs: 1000, endMs: 3000,
+        words: [
+          { text: '风', startMs: 1000, durationMs: 500 },
+          { text: '起', startMs: 1600, durationMs: 500 },
+          { text: '时', startMs: 2200, durationMs: 700 },
+        ],
+      }];
+      const layers = lyricLayers(await render(1600, { lyrics }));
+      expect(layers.map(layer => layer.hidden)).toEqual([false, true, true]);
+      for (const layer of layers) {
+        expect(layer.text).toBe(lyrics[0].text);
+        expect(layer.opacity).toHaveLength(3);
+      }
+      const [main, near, far] = layers.map(layer => layer.opacity);
+      expect(main[1]).toBeGreaterThan(main[0]);
+      expect(main[0]).toBeGreaterThan(main[2]);
+      expect(main[2]).toBeGreaterThan(0);
+      expect(main[1]).toBeGreaterThan(near[1]);
+      expect(near[1]).toBeGreaterThan(far[1]);
+
+      const later = lyricLayers(await render(2400, { lyrics }));
+      for (const { opacity } of later) expect(opacity[2]).toBeGreaterThan(opacity[1]);
+      expect(lyricLayers(await render(1600, { lyrics, playing: false }))).toEqual(layers);
+      expect(lyricLayers(await render(1600, { lyrics }))).toEqual(layers);
+
+      const still = lyricLayers(await render(1600, { lyrics, motion: false }));
+      expect(still[0].opacity[1]).toBeGreaterThan(still[0].opacity[2]);
+      expect(still[1].opacity).toEqual(still[0].opacity);
+      expect(still[2].opacity).toEqual(still[0].opacity);
+    });
   });
 
   it('uses the cover palette for the solo lights and fluid background, with a neutral fallback only in solo', async () => {

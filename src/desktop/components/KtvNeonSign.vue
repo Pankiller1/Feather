@@ -10,7 +10,7 @@ defineProps<{ variant: KtvSignStyle; motion?: boolean; preview?: boolean }>();
   <svg
     class="sign"
     :class="{ breathing: motion && !preview, preview, script: variant === 'script' }"
-    :viewBox="variant === 'script' ? '0 0 500 180' : '125 345 2100 1060'"
+    :viewBox="variant === 'script' ? '0 0 500 180' : '228 426 1936 980'"
     :role="preview ? undefined : 'img'"
     :aria-label="preview ? undefined : 'Feather'"
     :aria-hidden="preview || undefined"

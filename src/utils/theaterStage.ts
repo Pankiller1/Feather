@@ -1,3 +1,4 @@
+import { computeRelativeLuminance, hexToRgb, hslToHex, rgbToHsl } from '@/services/playback/coverPalette';
 import type { CoverPalette } from '@/types/music';
 
 export interface TheaterPlacement {
@@ -6,7 +7,6 @@ export interface TheaterPlacement {
   rotationDeg: number;
   zone: number;
   seed: number;
-  throwDeg: number;
 }
 
 function hashString(input: string): number {
@@ -37,11 +37,8 @@ export function getTheaterPlacement(songKey: string, lineIndex: number, text: st
   const ys = [30, 43, 56] as const;
   const jitterX = ((lineHash % 1000) / 1000 - 0.5) * 4;
   const jitterY = (((lineHash >>> 10) % 1000) / 1000 - 0.5) * 5;
-  // Fling toward the open side of the screen. Alternate the slant on successive lines.
-  const direction = col === 2 || (col === 1 && (lineHash & 1)) ? 180 : 0;
   const slant = (baseHash + safeLine) % 2 ? -1 : 1;
-  const angle = 9 + ((lineHash >>> 20) % 30);
-  const rotation = slant * (0.6 + (angle - 9) * 0.065);
+  const rotation = slant * (0.6 + ((lineHash >>> 20) % 30) * 0.065);
   const round2 = (value: number) => Math.round(value * 100) / 100;
   return {
     xPct: round2(xs[col] + jitterX),
@@ -49,26 +46,19 @@ export function getTheaterPlacement(songKey: string, lineIndex: number, text: st
     rotationDeg: round2(rotation),
     zone,
     seed: lineHash,
-    throwDeg: direction + slant * angle,
   };
 }
 
-// Keep the album ink throughout a track. Only the secondary wash changes between lines.
-const WASH_TINTS = ['#27E3C0', '#FF593F', '#F6AE36', '#CD73FF', '#19C9F4', '#FF4181'];
-const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
-
-export function getTheaterPigments(
-  palette: CoverPalette | null | undefined,
-  seed = 0,
-): [string, string, string] {
-  const pigment = (hex: string | undefined, fallback: string) => {
-    const color = hex?.trim() || '';
-    return HEX_COLOR_RE.test(color) ? color.toUpperCase() : fallback;
-  };
-  const index = Number.isFinite(seed) ? Math.abs(Math.trunc(seed)) % WASH_TINTS.length : 0;
-  return [
-    pigment(palette?.accentLight, '#356B82'),
-    pigment(palette?.accentDark, '#87C5CC'),
-    WASH_TINTS[index],
-  ];
+// One can of paint per line. Start with the cover hue and keep the white type
+// legible even when the next turn of the color wheel lands on yellow or lime.
+export function getTheaterPigment(palette: CoverPalette | null | undefined, lineIndex = 0) {
+  const accent = palette?.accentDark?.trim() ?? '';
+  const cover = palette?.hasCoverColor !== false && /^#[0-9a-f]{6}$/i.test(accent)
+    ? rgbToHsl(hexToRgb(accent)) : null;
+  const base = cover && cover.s > .12 ? cover.h : 344;
+  const index = Number.isFinite(lineIndex) ? Math.max(0, Math.floor(lineIndex)) : 0;
+  const h = base + index * 137.5;
+  const paint = hslToHex({ h, s: .98, l: .56 });
+  const luminance = computeRelativeLuminance(paint);
+  return luminance > .3 ? hslToHex({ h, s: .98, l: .5 * Math.sqrt(.3 / luminance) }) : paint;
 }
