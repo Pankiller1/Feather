@@ -8,14 +8,14 @@
 
 Feather is an open-source music player for macOS and Windows. Start with a folder of music, then click the album cover in the player bar to fill the window with lyrics, a spinning record, or a gallery of covers.
 
-## Download Feather 1.0.1
+## Download Feather 1.0.2
 
 | Platform | Installer | How to install |
 | --- | --- | --- |
-| macOS 12 or later · Apple silicon | [Download DMG](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.1/Feather_1.0.1_aarch64.dmg) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
-| Windows x64 | [Download EXE](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.1/Feather_1.0.1_x64-setup.exe) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+| macOS 12 or later · Apple silicon | [Download DMG](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.2/Feather_1.0.2_aarch64.dmg) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows x64 | [Download EXE](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.2/Feather_1.0.2_x64-setup.exe) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
 
-[Release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.0.1) · [Latest release](https://github.com/Pankiller1/Feather/releases/latest)
+[Release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.0.2) · [Latest release](https://github.com/Pankiller1/Feather/releases/latest)
 
 ## Features
 
@@ -23,6 +23,7 @@ Feather is an open-source music player for macOS and Windows. Start with a folde
 | --- | --- |
 | **Local library** | Drop FLAC, MP3, or WAV files into the window to play them. Scan a folder to read embedded artwork and tags, then browse by album, artist, or folder. |
 | **Discovery** | Explore daily picks, personal FM, charts, and new releases, or search for songs, artists, albums, and playlists. |
+| **Home recommendations** | Sign in to see **Because you like** picks based on songs you played on repeat in the past seven days or added to your favorites. **Long time no see** brings back a favorite you haven’t played in at least 90 days. |
 | **Play queue** | See the play order and remaining time in the main window and mini player. Play a song next, drag to reorder, undo removals, or clear upcoming songs to stop after the current track. Previous retraces your listening history on shuffle. |
 | **Smart Playlists** | Listen to your most played tracks from the last seven days or combine rules for artists, likes and play counts. Playlists saved from the queue and Replay keep their order. Feather stores them and your custom rules locally for each account. |
 | **Interface** | Change song list density, pin or hide sidebar items, and rearrange them in appearance settings. Search settings to jump directly to a control. |
@@ -39,7 +40,7 @@ Feather is an open-source music player for macOS and Windows. Start with a folde
 2. Play a track and click its cover in the bottom bar to open the immersive stage.
 3. To sing along, choose **Musicman** (formerly KTV) from the mode menu at the top of the stage. The Flow background blends colors from the album cover into a slow-moving gradient behind a gently pulsing Feather neon sign.
 
-Try **Studio Split** or **Soft Glow** to read along. In **Solo**, each word lights up as it’s sung, followed by two reflections in turn. Songs without word timings show a full line at once. **Ink & Rouge** pairs each line and its optional translation with a splash of spray paint in a single color. For album art, switch to **Vinyl Stage** or **Cover Gallery**.
+Try **Studio Split** or **Soft Glow** to read along. In **Solo**, each word lights up as it’s sung, followed by two reflections in turn. Words stay lit until the line fades out. Songs without word timings show a full line at once. **Ink & Rouge** pairs each line and its optional translation with a splash of spray paint in a single color. For album art, switch to **Vinyl Stage** or **Cover Gallery**.
 
 Press `⌘ D` (`Ctrl+D` on Windows) to toggle desktop lyrics, `⌘ K` (`Ctrl+K` on Windows) to search, and Space to play or pause. Open **Replay** in the sidebar to revisit the songs you played most this month.
 
@@ -47,7 +48,7 @@ Press `⌘ D` (`Ctrl+D` on Windows) to toggle desktop lyrics, `⌘ K` (`Ctrl+K` 
 
 Sign in with a KuGou account to access cloud playlists and your private music library. Feather is an independent third-party client with no affiliation to KuGou.
 
-**Extensions → Desktop Store** uses [MELUNE’s desktop catalog](https://github.com/HaydenXue/melune-plugins). Availability changes as the upstream catalog evolves. Feather 1.0.1 checks plugin compatibility against the MELUNE 2.8.5 host API. Review the source and permissions before importing local extensions. See the [plugin specification](docs/PLUGIN_SPEC.md) for development details.
+**Extensions → Desktop Store** uses [MELUNE’s desktop catalog](https://github.com/HaydenXue/melune-plugins). Availability changes as the upstream catalog evolves. Feather 1.0.2 checks plugin compatibility against the MELUNE 2.8.5 host API. Review the source and permissions before importing local extensions. See the [plugin specification](docs/PLUGIN_SPEC.md) for development details.
 
 ## Build from source
 

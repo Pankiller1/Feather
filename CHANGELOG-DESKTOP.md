@@ -1,5 +1,32 @@
 # Feather 桌面端更新日志
 
+## feather-v1.0.2 · 2026-12-27
+
+Feather 1.0.2 在首页加入「因为你喜欢」和「好久不见」，也调整了跟唱时的倒计时、长句排版和歌词高亮。
+
+### 登录后，在首页发现新歌、重听收藏
+
+- **因为你喜欢**会从近 7 天听过至少两次的歌曲或你的收藏出发，推荐相关曲目。标题下方会显示推荐依据。可以整组播放，有多组推荐时还可以点「换一组」。
+- **好久不见**每天从至少 90 天没听的收藏中挑出一首，显示播放次数和距上次播放的天数。没有符合条件的播放记录时，也会从收藏满 90 天且没有播放记录的歌曲中挑选，并标出收藏时间。点「再听一次」即可播放。
+- 切换账号后，旧账号的请求结果不会再覆盖当前账号的收藏和歌单。增删「我喜欢」中的歌曲时，首页推荐也会随之更新。
+
+### 跟唱与歌词舞台
+
+- **音你而在**将开唱倒计时从 4 秒缩短为 3 秒，每秒熄灭一个圆点。带空格的长句会根据字体和字号在词间分段，保留逐字时间和停顿。复古霓虹灯牌也换上了更宽的 Feather Studio 设计。
+- **独角戏**中，唱过的字会保持明亮，直到整句淡出。
+- **独角戏、粉墨登场、音你而在**的底部播放栏新增歌曲封面。封面无法加载时显示音符，悬停在歌名或歌手上可查看完整文字。
+
+### 下载与安装
+
+| 平台 | 安装包 | 安装方法 |
+| --- | --- | --- |
+| macOS 12 及以上，Apple Silicon（M 系列） | [Feather_1.0.2_aarch64.dmg](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.2/Feather_1.0.2_aarch64.dmg) | 打开 DMG，将 Feather 拖入「应用程序」。应用采用临时签名，未经 Apple 公证。 |
+| Windows x64 | [Feather_1.0.2_x64-setup.exe](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.2/Feather_1.0.2_x64-setup.exe) | 双击 EXE，按向导完成安装。安装包未经数字签名，Windows 可能会提示发布者未知。 |
+
+可下载 [SHA256SUMS.txt](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.2/SHA256SUMS.txt) 核对安装包的 SHA-256 校验值。
+
+[查看从 1.0.1 到 1.0.2 的全部更改](https://github.com/Pankiller1/Feather/compare/feather-v1.0.1...feather-v1.0.2)
+
 ## feather-v1.0.1 · 2026-12-27
 
 Feather 1.0.1 首次提供 **Windows x64 安装包**，并更新了 macOS 和 Windows 上的三种歌词舞台。播放歌曲时，点击底部的专辑封面，即可在舞台顶部切换模式。

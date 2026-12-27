@@ -1,5 +1,11 @@
 # Feather 更新日志
 
+## feather-v1.0.2 · 2026-12-27
+
+首页新增「因为你喜欢」和「好久不见」，改进账号切换和收藏同步。「音你而在」改用 3 秒倒计时，优化长句排版。「独角戏」的已唱歌词保持明亮，三个歌词舞台的播放栏新增歌曲封面。
+
+[桌面端更新详情](CHANGELOG-DESKTOP.md#feather-v102--2026-12-27) · [下载安装包与校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.0.2)
+
 ## feather-v1.0.1 · 2026-12-27
 
 首次提供 Windows x64 安装包，更新 macOS Apple Silicon 版。「独角戏」支持逐字高亮和双层倒影，「粉墨登场」整句显示歌词与译文，KTV 跟唱更名为「音你而在」。

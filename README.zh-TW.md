@@ -8,14 +8,14 @@
 
 Feather 是一款為 macOS 和 Windows 設計的開源音樂播放器。從本機資料夾選一首歌，點一下播放列的封面，就能讓歌詞、黑膠唱片或專輯封面佔滿整個視窗。
 
-## 下載 Feather 1.0.1
+## 下載 Feather 1.0.2
 
 | 平台 | 安裝檔 | 安裝方式 |
 | --- | --- | --- |
-| macOS 12 或更新版本 · Apple Silicon | [下載 DMG](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.1/Feather_1.0.1_aarch64.dmg) | 開啟映像檔，將 Feather 拖入「應用程式」。應用程式採用臨時簽章，未經 Apple 公證。 |
-| Windows x64 | [下載 EXE](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.1/Feather_1.0.1_x64-setup.exe) | 按兩下安裝檔，依照指示完成安裝。安裝檔沒有數位簽章，Windows 可能會顯示發行者不明。 |
+| macOS 12 或更新版本 · Apple Silicon | [下載 DMG](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.2/Feather_1.0.2_aarch64.dmg) | 開啟映像檔，將 Feather 拖入「應用程式」。應用程式採用臨時簽章，未經 Apple 公證。 |
+| Windows x64 | [下載 EXE](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.2/Feather_1.0.2_x64-setup.exe) | 按兩下安裝檔，依照指示完成安裝。安裝檔沒有數位簽章，Windows 可能會顯示發行者不明。 |
 
-[版本說明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.0.1) · [最新版本](https://github.com/Pankiller1/Feather/releases/latest)
+[版本說明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.0.2) · [最新版本](https://github.com/Pankiller1/Feather/releases/latest)
 
 ## 主要功能
 
@@ -23,6 +23,7 @@ Feather 是一款為 macOS 和 Windows 設計的開源音樂播放器。從本�
 | --- | --- |
 | **本機音樂庫** | 拖入 FLAC、MP3、WAV 等音訊檔案即可播放。掃描資料夾後，Feather 會讀取內嵌封面與標籤，方便你依專輯、歌手或資料夾瀏覽。 |
 | **探索音樂** | 從每日精選、私人 FM、排行榜和新歌速遞找歌，也可以搜尋歌曲、歌手、專輯與歌單。 |
+| **首頁推薦** | 登入後，「因為你喜歡」會根據近 7 天反覆聽過的歌或收藏推薦相關歌曲。想重溫舊愛，可以在「好久不見」裡點選「再聽一次」，重聽至少 90 天沒聽的收藏。 |
 | **播放佇列** | 主視窗與迷你播放器依播放順序顯示佇列和剩餘時間。可插播、拖曳排序、復原移除，或清空待播讓目前歌曲播完再停。隨機播放時按上一首會回到剛聽過的歌。 |
 | **智慧型播放列表** | 開啟「最近上癮」聽近七天常聽的歌，或依歌手、喜愛、收聽次數等條件自訂規則。從佇列與 Replay 儲存的播放列表保留原順序，和自訂規則一起依帳號儲存在這台電腦上。 |
 | **介面偏好** | 在外觀設定調整歌曲列表密度，隱藏、置頂或移動側邊欄項目。也可搜尋設定項，直接跳到對應選項。 |
@@ -39,7 +40,7 @@ Feather 是一款為 macOS 和 Windows 設計的開源音樂播放器。從本�
 2. 播放一首歌，點選底部播放列的專輯封面，進入沉浸舞台。
 3. 想跟著唱，可以從舞台頂端的模式選單選擇 **音你而在**（原名 KTV）。Flow 以專輯封面的配色產生緩慢流動的漸層背景，畫面上方的 Feather 霓虹燈牌帶有呼吸效果。
 
-「雙欄沉浸」和「柔光詩篇」適合邊聽邊讀歌詞。「獨角戲」會隨演唱進度逐字點亮歌詞，近、遠兩層倒影依序跟上。沒有逐字時間時，歌詞會整句顯示。「粉墨登場」讓整句歌詞與可選的譯文一起亮相，每句搭配一塊單色噴漆塗鴉。想看唱片和封面，可以切換到「黑膠舞台」或「封面長廊」。
+「雙欄沉浸」和「柔光詩篇」適合邊聽邊讀歌詞。「獨角戲」會隨演唱進度逐字點亮歌詞，近、遠兩層倒影依序跟上，唱過的字會保持明亮，直到整句淡出。沒有逐字時間時，歌詞會整句顯示。「粉墨登場」讓整句歌詞與可選的譯文一起亮相，每句搭配一塊單色噴漆塗鴉。想看唱片和封面，可以切換到「黑膠舞台」或「封面長廊」。
 
 在 Feather 中按 `⌘ D`（Windows 用 `Ctrl+D`）開關桌面歌詞，按 `⌘ K`（Windows 用 `Ctrl+K`）搜尋，按空白鍵暫停或繼續播放。想回顧這個月常聽的歌，可以打開側邊欄的 **Replay 檔案**。
 
@@ -47,7 +48,7 @@ Feather 是一款為 macOS 和 Windows 設計的開源音樂播放器。從本�
 
 登入酷狗帳號後可以存取雲端歌單和私人音樂雲端硬碟。Feather 是獨立的第三方用戶端，與酷狗官方無隸屬關係。
 
-**擴充外掛 → 桌面擴充商店** 使用 [MELUNE 的桌面目錄](https://github.com/HaydenXue/melune-plugins)，可用外掛會隨上游更新。Feather 1.0.1 依據 MELUNE 2.8.5 的介面版本判斷外掛相容性。匯入本機外掛前，請確認來源與權限。開發者可查閱[外掛協定](docs/PLUGIN_SPEC.md)。
+**擴充外掛 → 桌面擴充商店** 使用 [MELUNE 的桌面目錄](https://github.com/HaydenXue/melune-plugins)，可用外掛會隨上游更新。Feather 1.0.2 依據 MELUNE 2.8.5 的介面版本判斷外掛相容性。匯入本機外掛前，請確認來源與權限。開發者可查閱[外掛協定](docs/PLUGIN_SPEC.md)。
 
 ## 從原始碼建置
 
