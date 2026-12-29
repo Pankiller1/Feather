@@ -15,6 +15,8 @@ import type { AccountProfile } from '@/stores/accounts';
 import { useAccountsStore } from '@/stores/accounts';
 import { useReplayCatalog } from '../useReplayCatalog';
 import DesktopReplayPeriod from '../components/DesktopReplayPeriod.vue';
+import ReplayStories from '../ai/ReplayStories.vue';
+import { useIntelligence } from '../ai/service';
 import { useStatsStore } from '@/stores/stats';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
@@ -24,6 +26,7 @@ import LoginDevicesSheet from '@/components/LoginDevicesSheet.vue';
 
 const accounts = useAccountsStore();
 const catalog = useReplayCatalog();
+const ai = useIntelligence();
 const stats = useStatsStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -170,6 +173,9 @@ async function onRefreshProfile() {
           </button>
         </div>
       </header>
+
+      <ReplayStories v-if="ai.settings.enabled && (ai.settings.echo || ai.settings.magazine)"
+        :key="stats.archiveScope + ':' + ai.settings.echo + ':' + ai.settings.magazine" :catalog="catalog" />
 
       <DesktopReplayPeriod :catalog="catalog">
         <MonthlyListeningReport variant="narrative" />

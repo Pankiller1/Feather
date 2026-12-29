@@ -6,14 +6,16 @@ import { isDesktopRuntime, isMacDesktopRuntime } from '@/platform/runtime';
 import {
   tauriSystemBridge,
   type DesktopLyricsWindowState,
+  type DesktopMiniMode,
   type DesktopWindowAction,
   type DesktopWindowState,
 } from '@/platform/tauriBridges';
 
 import type { BoxRect } from '@/utils/heroMorph';
+import { clampIpodWidth, IPOD_WIDTH } from './ipodSize';
 
 export type DesktopInspectorTab = 'lyrics' | 'queue' | 'comments' | 'similar';
-export type DesktopImmersiveMode = 'studio' | 'centered' | 'vinyl' | 'covers' | 'solo' | 'theater' | 'ktv';
+export type DesktopImmersiveMode = 'studio' | 'centered' | 'vinyl' | 'covers' | 'solo' | 'theater' | 'ktv' | 'rain';
 export type DesktopDockPopover = 'none' | 'audioFx' | 'playbackOptions' | 'connect' | 'more';
 
 export function sanitizeDesktopImmersiveMode(mode: unknown): DesktopImmersiveMode {
@@ -23,6 +25,7 @@ export function sanitizeDesktopImmersiveMode(mode: unknown): DesktopImmersiveMod
   if (mode === 'solo') return 'solo';
   if (mode === 'theater') return 'theater';
   if (mode === 'ktv') return 'ktv';
+  if (mode === 'rain') return 'rain';
   return 'studio';
 }
 
@@ -64,7 +67,7 @@ export const useDesktopStore = defineStore('desktop', () => {
   const windowState = ref<DesktopWindowState>({
     maximized: false,
     fullscreen: false,
-    miniMode: false,
+    miniMode: null,
     platform: 'windows',
   });
 
@@ -74,7 +77,8 @@ export const useDesktopStore = defineStore('desktop', () => {
   // On macOS the library opens at full width. Lyrics and queue are available from the toolbar.
   const inspectorOpen = ref(!isMac.value && typeof window !== 'undefined' && window.innerWidth >= 1220);
 
-  const miniPlayerMode = ref(false);
+  const miniPlayerMode = computed(() => Boolean(windowState.value.miniMode));
+  const ipodWidth = ref<number>(IPOD_WIDTH.initial);
   const desktopLyricsState = ref<DesktopLyricsWindowState>({
     visible: false,
     locked: false,
@@ -325,23 +329,45 @@ export const useDesktopStore = defineStore('desktop', () => {
   async function syncWindowState() {
     if (!isDesktopRuntime()) return;
     windowState.value = await tauriSystemBridge.getWindowState().catch(() => windowState.value);
-    miniPlayerMode.value = Boolean(windowState.value.miniMode);
     desktopLyricsState.value = await tauriSystemBridge.getDesktopLyricsState().catch(() => desktopLyricsState.value);
   }
 
-  async function setMiniMode(enabled: boolean) {
-    miniPlayerMode.value = enabled;
-    if (enabled) {
+  let switchingMiniMode = false;
+  async function setMiniMode(mode: DesktopMiniMode | null) {
+    if (switchingMiniMode || windowState.value.miniMode === mode) return;
+    if (mode) {
       immersiveOpen.value = false;
       inspectorOpen.value = false;
     }
-    if (!isDesktopRuntime()) return;
-    windowState.value = await tauriSystemBridge.setMiniMode(enabled).catch(() => windowState.value);
-    miniPlayerMode.value = Boolean(windowState.value.miniMode);
+    if (!isDesktopRuntime()) {
+      windowState.value.miniMode = mode;
+      return;
+    }
+    switchingMiniMode = true;
+    try {
+      windowState.value = await tauriSystemBridge.setMiniMode(mode).catch(() => windowState.value);
+    } finally {
+      switchingMiniMode = false;
+    }
   }
 
   async function toggleMiniMode() {
-    await setMiniMode(!miniPlayerMode.value);
+    await setMiniMode(miniPlayerMode.value ? null : 'compact');
+  }
+
+  function resizeIpod(width: number, finished = true) {
+    if (windowState.value.miniMode !== 'ipod') return;
+    const next = clampIpodWidth(width);
+    if (!isDesktopRuntime()) {
+      ipodWidth.value = next;
+      return;
+    }
+    // The webview resize event supplies the actual size, including DPI rounding.
+    void tauriSystemBridge.resizeIpod(next, finished).catch(() => {});
+  }
+
+  function zoomIpod(step: -1 | 0 | 1) {
+    resizeIpod(step === 0 ? IPOD_WIDTH.initial : ipodWidth.value + step * IPOD_WIDTH.step);
   }
 
   async function setDesktopLyricsVisible(visible: boolean) {
@@ -392,6 +418,9 @@ export const useDesktopStore = defineStore('desktop', () => {
     muted,
     windowState,
     miniPlayerMode,
+    ipodWidth,
+    resizeIpod,
+    zoomIpod,
     desktopLyricsState,
     outputDevices,
     loadingDevices,

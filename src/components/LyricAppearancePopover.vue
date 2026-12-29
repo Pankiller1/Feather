@@ -13,6 +13,7 @@ import {
   type LyricHighlightColor,
   type LyricLineSpacing,
   type PoemStyle,
+  type RainIntensity,
 } from '@/stores/settings';
 import { echoSystem } from '@/native/echoSystem';
 import { useI18n, type I18nKey } from '@/i18n';
@@ -22,6 +23,7 @@ const props = withDefaults(
     open: boolean;
     poem?: boolean;
     ktv?: boolean;
+    rain?: boolean;
     /** 'stage' = dark translucent Apple Music glass popover; 'sheet' = mobile sheet overlay */
     variant?: 'stage' | 'mobile';
   }>(),
@@ -41,6 +43,12 @@ const { t, effectiveLocale } = useI18n();
 const poemOptions: Array<{ id: PoemStyle; label: I18nKey }> = [
   { id: 'quill', label: 'desktop.stage.poemQuill' },
   { id: 'classic', label: 'desktop.stage.poemClassic' },
+];
+
+const rainOptions: Array<{ id: RainIntensity; label: I18nKey }> = [
+  { id: 'light', label: 'desktop.stage.rainLight' },
+  { id: 'steady', label: 'desktop.stage.rainSteady' },
+  { id: 'heavy', label: 'desktop.stage.rainHeavy' },
 ];
 
 const sizeOptions: Array<{ id: LyricFontSize; label: I18nKey }> = [
@@ -94,6 +102,10 @@ function pick<T>(setter: (v: T) => void, val: T) {
 function resetAppearance() {
   echoSystem.haptic('light');
   settings.lyricFontSize = 'standard';
+  if (props.rain) {
+    settings.rainIntensity = 'steady';
+    return;
+  }
   // Quill owns its typeface. Switching styles must preserve the shared font.
   if (props.poem) settings.poemStyle = 'quill';
   else settings.lyricFontFamily = 'system';
@@ -121,6 +133,7 @@ function resetAppearance() {
       data-lyric-appearance-popover
       :data-poem-appearance="props.poem ? settings.poemStyle : undefined"
       :data-ktv-appearance="props.ktv ? settings.ktvHighlight : undefined"
+      :data-rain-appearance="props.rain ? settings.rainIntensity : undefined"
       @click.stop
       @mousedown.stop
       @touchstart.stop
@@ -152,6 +165,23 @@ function resetAppearance() {
       </div>
 
       <div class="space-y-3">
+        <div v-if="props.rain" class="space-y-1.5" role="group" :aria-label="t('desktop.stage.rainIntensity')">
+          <div class="text-[11px] font-semibold text-white/70">{{ t('desktop.stage.rainIntensity') }}</div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button
+              v-for="opt in rainOptions"
+              :key="opt.id"
+              type="button"
+              class="h-8 rounded-xl border text-xs font-semibold cursor-pointer transition-colors am-tap"
+              :class="settings.rainIntensity === opt.id
+                ? 'border-white/35 bg-white text-[#10131e]'
+                : 'border-white/10 bg-white/8 text-white/82 hover:bg-white/14'"
+              :aria-pressed="settings.rainIntensity === opt.id"
+              :data-rain-intensity="opt.id"
+              @click="pick((v) => (settings.rainIntensity = v), opt.id)"
+            >{{ t(opt.label) }}</button>
+          </div>
+        </div>
         <div v-if="props.ktv" class="space-y-1.5" role="group" :aria-label="t('desktop.stage.ktvSignStyle')">
           <div class="text-[11px] font-semibold text-white/70">{{ t('desktop.stage.ktvSignStyle') }}</div>
           <div class="grid grid-cols-2 gap-2">
@@ -225,7 +255,7 @@ function resetAppearance() {
         </div>
 
         <!-- Font Family -->
-        <div v-if="!props.poem || settings.poemStyle === 'classic'" class="space-y-1.5">
+        <div v-if="!props.rain && (!props.poem || settings.poemStyle === 'classic')" class="space-y-1.5">
           <div class="text-[11px] font-semibold text-white/62">{{ t('lyrics.font') }}</div>
           <div class="grid grid-cols-4 gap-1.5">
             <button
@@ -265,7 +295,7 @@ function resetAppearance() {
             </button>
           </div>
         </div>
-        <div v-else class="space-y-1.5">
+        <div v-else-if="!props.rain" class="space-y-1.5">
           <div class="text-[11px] font-semibold text-white/62">{{ t('lyrics.highlight') }}</div>
           <div class="grid grid-cols-4 gap-1.5">
             <button
@@ -291,7 +321,7 @@ function resetAppearance() {
         </div>
 
         <!-- Line Spacing & Alignment -->
-        <div v-if="!props.ktv" class="grid gap-2.5" :class="effectiveLocale === 'en' ? 'grid-cols-1' : 'grid-cols-2'">
+        <div v-if="!props.ktv && !props.rain" class="grid gap-2.5" :class="effectiveLocale === 'en' ? 'grid-cols-1' : 'grid-cols-2'">
           <div class="space-y-1.5">
             <div class="text-[11px] font-semibold text-white/62">{{ t('lyrics.spacing') }}</div>
             <div class="grid grid-cols-3 gap-1">
@@ -340,7 +370,7 @@ function resetAppearance() {
 </template>
 
 <style scoped>
-[data-poem-appearance], [data-ktv-appearance] {
+[data-poem-appearance], [data-ktv-appearance], [data-rain-appearance] {
   background-color: rgb(18 22 35 / 96%);
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 84px);
@@ -354,7 +384,7 @@ function resetAppearance() {
 }
 
 @container stage-hud (max-width: 560px) {
-  [data-poem-appearance], [data-ktv-appearance] {
+  [data-poem-appearance], [data-ktv-appearance], [data-rain-appearance] {
     position: fixed;
     top: 60px;
     right: 12px;

@@ -38,8 +38,13 @@ import { isMacDesktopRuntime } from '@/platform/runtime';
 import { getSoloLyricState, prepareSoloLyrics, prepareSoloWords } from '@/utils/soloLyrics';
 import { soloLightTime } from '@/utils/soloLighting';
 import { advanceMonotonicLyricTime } from '@/utils/lyricClock';
+import DesktopRainStage from './components/DesktopRainStage.vue';
 import DesktopKtvStage from './components/DesktopKtvStage.vue';
 import KtvNeonSign from './components/KtvNeonSign.vue';
+import StageDirector from './ai/StageDirector.vue';
+import { directionId, sceneAt, stageTint } from './ai/director';
+import { useIntelligence } from './ai/service';
+import { useDesktopText } from './desktopText';
 import DesktopSoloLine from './components/DesktopSoloLine.vue';
 import DesktopTheaterLine from './components/DesktopTheaterLine.vue';
 import { useDesktopStore, type DesktopImmersiveMode } from './desktopState';
@@ -65,7 +70,18 @@ let keyboardNavigation = true;
 const stageAudioFxOpen = ref(false);
 const stageLyricAppearanceOpen = ref(false);
 const stageModeMenuOpen = ref(false);
+const ai = useIntelligence();
+const tr = useDesktopText();
+const directorOpen = ref(false);
+const directionKey = computed(() => ai.settings.enabled && ai.settings.director && player.currentSong
+  ? directionId(player.currentSong, desktop.immersiveMode) : '');
+const plan = computed(() => directionKey.value ? ai.archive.directions[directionKey.value] : undefined);
+watch(directionKey, () => { directorOpen.value = false; });
+watch([stageAudioFxOpen, stageModeMenuOpen, stageLyricAppearanceOpen], opened => {
+  if (opened.some(Boolean)) directorOpen.value = false;
+});
 const vinylLyricsOpen = ref(false);
+const isRain = computed(() => desktop.immersiveMode === 'rain');
 const isKtv = computed(() => desktop.immersiveMode === 'ktv');
 const motionPreference = typeof window === 'undefined' ? null : window.matchMedia?.('(prefers-reduced-motion: reduce)');
 const reduceStageMotion = ref(Boolean(motionPreference?.matches));
@@ -98,7 +114,7 @@ let rafId: number | null = null;
 let postSeekLockUntil = 0;
 let postSeekTargetMs = 0;
 const useLyricClock = computed(() =>
-  desktop.immersiveMode === 'solo' || desktop.immersiveMode === 'theater' || isKtv.value,
+  desktop.immersiveMode === 'solo' || desktop.immersiveMode === 'theater' || isKtv.value || isRain.value,
 );
 let lyricResume: { at: number; positionMs: number } | null = null;
 
@@ -109,7 +125,7 @@ function clearIdleTimer() {
   }
 }
 
-const hudBusy = computed(() => pointerHeld.value || scrubbing.value || stageLyricAppearanceOpen.value ||
+const hudBusy = computed(() => directorOpen.value || pointerHeld.value || scrubbing.value || stageLyricAppearanceOpen.value ||
   stageAudioFxOpen.value || stageModeMenuOpen.value || Boolean(ui.lyricPosterSong));
 
 function wakeHud() {
@@ -207,6 +223,7 @@ watch(
       hudVisible.value = true;
       keyboardNavigation = true;
       resetStagePointer();
+      directorOpen.value = false;
       stageAudioFxOpen.value = false;
       stageLyricAppearanceOpen.value = false;
       stageModeMenuOpen.value = false;
@@ -231,6 +248,12 @@ function onStageEscapeCapture(e: KeyboardEvent) {
   keyboardNavigation = true;
   wakeHud();
   if (e.key !== 'Escape') return;
+  if (directorOpen.value) {
+    directorOpen.value = false;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    return;
+  }
   if (stageLyricAppearanceOpen.value) {
     stageLyricAppearanceOpen.value = false;
     e.stopImmediatePropagation();
@@ -293,6 +316,7 @@ const stageModes = computed<Array<{ id: DesktopImmersiveMode; label: string }>>(
   { id: 'solo', label: t('desktop.stage.modeSolo') },
   { id: 'theater', label: t('desktop.stage.modeTheater') },
   { id: 'ktv', label: t('desktop.stage.modeKtv') },
+  { id: 'rain', label: t('desktop.stage.modeRain') },
 ]);
 const activeStageModeLabel = computed(
   () => stageModes.value.find((mode) => mode.id === desktop.immersiveMode)?.label || stageModes.value[0]?.label || '',
@@ -381,6 +405,13 @@ function cancelStageAnimations() {
 const displayedCurrentMs = computed(() =>
   scrubbing.value ? Math.round(scrubRatio.value * durationMs.value) : Math.round(smoothTimeMs.value),
 );
+const scene = computed(() => plan.value ? sceneAt(plan.value, displayedCurrentMs.value) : undefined);
+const color = computed(() => scene.value ? stageTint(scene.value) : undefined);
+const lighting = computed(() => scene.value && ({
+  backgroundColor: color.value,
+  opacity: .22 + scene.value.light * .003,
+  left: scene.value.x + '%',
+}));
 
 const soloTimeline = computed(() => prepareSoloLyrics(player.lyrics?.lines || []));
 const soloPositionMs = computed(() =>
@@ -715,6 +746,7 @@ function onScrubCancel() {
       @focusout="wakeHud"
       @mousedown="
         wakeHud();
+        directorOpen = false;
         stageAudioFxOpen = false;
         stageLyricAppearanceOpen = false;
         stageModeMenuOpen = false;
@@ -739,7 +771,7 @@ function onScrubCancel() {
         </Transition>
       </div>
       <FluidCoverBackground
-        v-else-if="desktop.immersiveMode !== 'vinyl' && !isKtv"
+        v-else-if="desktop.immersiveMode !== 'vinyl' && !isKtv && !isRain"
         :class="{ 'dt-gallery-background': desktop.immersiveMode === 'covers' }"
         :colors="stagePalette.fluidColors"
         :palette="stagePalette"
@@ -756,6 +788,11 @@ function onScrubCancel() {
         aria-hidden="true"
       />
 
+      <!-- KTV applies the cue through its luminance-limited Flow palette. -->
+      <div v-if="scene && !isKtv" class="dt-direction" aria-hidden="true" :class="{ moving: stageMotion }">
+        <div :style="lighting" />
+      </div>
+
       <!-- Top Floating Liquid Glass HUD (auto-fades after 3s idle) -->
       <header
         ref="stageHudRef"
@@ -763,7 +800,7 @@ function onScrubCancel() {
         :class="[
           hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none',
           needsMacTrafficInset ? 'pl-[96px]' : 'pl-7',
-          { 'dt-compact-hud': ['covers', 'studio', 'vinyl', 'centered', 'ktv'].includes(desktop.immersiveMode) },
+          { 'dt-compact-hud': ['covers', 'studio', 'vinyl', 'centered', 'ktv', 'rain'].includes(desktop.immersiveMode) },
         ]"
         data-stage-hud
         data-tauri-drag-region
@@ -866,6 +903,16 @@ function onScrubCancel() {
             </button>
           </div>
 
+          <button v-if="directionKey" type="button" data-director-trigger
+            class="w-9 h-9 rounded-full border border-white/16 hover:bg-white/18 backdrop-blur-xl flex items-center justify-center cursor-pointer"
+            :class="plan || directorOpen ? 'bg-white text-[#171824]' : 'bg-white/10 text-white'"
+            :aria-expanded="directorOpen" :title="tr('AI 舞台导演','AI 舞台導演','AI stage director')"
+            :aria-label="tr('AI 舞台导演','AI 舞台導演','AI stage director')"
+            @mousedown.stop @click.stop="directorOpen = !directorOpen; stageAudioFxOpen = stageModeMenuOpen = stageLyricAppearanceOpen = false; wakeHud()">
+            <Icon :icon="iconSparkles" class="w-4 h-4" />
+          </button>
+          <StageDirector v-if="directorOpen" :track="directionKey" :duration="durationMs" :plan="plan"
+            :scene="scene" :mode-label="activeStageModeLabel" @seek="seekStage" />
           <div :class="{ relative: !isKtv }">
             <button
               v-if="player.currentSong"
@@ -876,7 +923,7 @@ function onScrubCancel() {
                   ? 'border-white/35 bg-white/24 text-white'
                   : 'border-white/16 bg-white/10 hover:bg-white/18 text-white'
               "
-              :title="isKtv ? t('lyrics.appearance') : '歌词外观（字号 / 字体 / 配色 / 行距 / 对齐）'"
+              :title="isKtv || isRain ? t('lyrics.appearance') : '歌词外观（字号 / 字体 / 配色 / 行距 / 对齐）'"
               data-lyric-appearance-btn
               @mousedown.stop
               @click.stop="
@@ -892,6 +939,7 @@ function onScrubCancel() {
               <LyricAppearancePopover
                 :open="stageLyricAppearanceOpen"
                 :ktv="isKtv"
+                :rain="isRain"
                 :poem="desktop.immersiveMode === 'centered'"
                 variant="stage"
                 @close="stageLyricAppearanceOpen = false; wakeHud()"
@@ -1464,8 +1512,17 @@ function onScrubCancel() {
           </Transition>
         </div>
 
+        <DesktopRainStage
+          v-else-if="isRain"
+          :light-color="color"
+          :rain="scene?.rain"
+          :position-ms="displayedCurrentMs + currentLyricOffsetMs"
+          :motion="stageMotion"
+        />
+
         <DesktopKtvStage
           v-else-if="isKtv"
+          :light-color="color"
           :position-ms="displayedCurrentMs + currentLyricOffsetMs"
           :motion="stageMotion"
         />
@@ -1485,12 +1542,13 @@ function onScrubCancel() {
         </div>
       </div>
 
-      <!-- Shared minimal track info + playback controls for Solo / Theater / KTV (hidden completely on idle) -->
+      <!-- Shared minimal track info + playback controls for Solo / Theater / KTV / Rain (hidden completely on idle) -->
       <div
-        v-if="desktop.immersiveMode === 'solo' || desktop.immersiveMode === 'theater' || isKtv"
+        v-if="useLyricClock"
         class="dt-solo-controls absolute bottom-5 left-1/2 -translate-x-1/2 z-30 w-[min(880px,calc(100%-80px))] flex items-center gap-4 transition-opacity duration-500"
         :class="hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'"
         data-stage-solo-controls
+        :data-stage-rain-controls="isRain ? '' : undefined"
         :data-stage-ktv-controls="isKtv ? '' : undefined"
         :data-stage-theater-controls="desktop.immersiveMode === 'theater' ? '' : undefined"
       >
@@ -1586,6 +1644,12 @@ function onScrubCancel() {
 </template>
 
 <style scoped>
+.dt-direction { position:absolute; inset:0; pointer-events:none; z-index:11; overflow:hidden; mask-image:linear-gradient(black, transparent 75%); }
+.dt-direction div {
+  position:absolute; top:0; width:130%; height:100%; transform:translate(-50%, -40%);
+  mask-image:radial-gradient(ellipse closest-side, black 5%, transparent);
+}
+.dt-direction.moving div { transition:background-color 1.8s ease, left 3s ease, opacity 1.8s ease; }
 .dt-compact-hud {
   container: stage-hud / inline-size;
 }

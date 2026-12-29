@@ -1,8 +1,26 @@
-import { hexToRgb, hslToHex, rgbToHsl } from '@/services/playback/coverPalette';
+import { computeRelativeLuminance, hexToRgb, hslToHex, rgbToHsl } from '@/services/playback/coverPalette';
 import type { CoverPalette } from '@/types/music';
 
 const { sin, cos, exp, PI, min, max } = Math;
 const TAU = PI * 2;
+
+// Yellow and cyan can look much brighter than blue at the same HSL lightness.
+// Limit each stop once, before the canvas blends it into the moving gradient.
+function flowTone(color: ReturnType<typeof rgbToHsl>, light: number, maxLuminance: number) {
+  const s = min(.72, max(.53, color.s * 1.06));
+  const paint = (l: number) => hslToHex({ h: color.h, s, l });
+  let high = light + (color.l - .5) * .14;
+  const original = paint(high);
+  if (computeRelativeLuminance(original) <= maxLuminance) return original;
+
+  let low = 0;
+  while (high - low > 1 / 512) {
+    const mid = (low + high) / 2;
+    if (computeRelativeLuminance(paint(mid)) > maxLuminance) high = mid;
+    else low = mid;
+  }
+  return paint(low);
+}
 
 export function flowColors(palette: CoverPalette) {
   const colors = (palette.artworkColors?.length ? palette.artworkColors : [palette.accentDark])
@@ -10,15 +28,15 @@ export function flowColors(palette: CoverPalette) {
     .map(hex => rgbToHsl(hexToRgb(hex)))
     .filter(color => color.s >= .14);
   if (palette.hasCoverColor === false || !colors.length) {
-    return ['#3957c9', '#88479e', '#7eb9ed', '#24194b'];
+    return ['#3957c9', '#723b84', '#40719d', '#24194b'];
   }
   const [main, side = { ...main, h: main.h + 30 }, accent = { ...main, h: main.h - 16 }, shadow = side] = colors;
-  const tone = (color: typeof main, light: number) => hslToHex({
-    h: color.h,
-    s: min(.83, max(.53, color.s * 1.06)),
-    l: light + (color.l - .5) * .14,
-  });
-  return [tone(main, .49), tone(side, .44), tone(accent, .68), tone(shadow, .16)];
+  return [
+    flowTone(main, .49, .12),
+    flowTone(side, .44, .09),
+    flowTone(accent, .68, .16),
+    flowTone(shadow, .16, .025),
+  ];
 }
 
 // Each color occupies an elliptical area in normalized stage coordinates.

@@ -30,6 +30,7 @@ import DesktopPlayerDock from './DesktopPlayerDock.vue';
 import DesktopRightInspector from './DesktopRightInspector.vue';
 import DesktopImmersiveStage from './DesktopImmersiveStage.vue';
 import DesktopMiniPlayer from './DesktopMiniPlayer.vue';
+import DesktopIpodPlayer from './DesktopIpodPlayer.vue';
 import DesktopContextMenu from './DesktopContextMenu.vue';
 import DesktopImportPlaylistModal from './components/DesktopImportPlaylistModal.vue';
 import DesktopTrackDiagnosticsModal from './components/DesktopTrackDiagnosticsModal.vue';
@@ -239,19 +240,26 @@ useDesktopShortcuts({
   onLocateCurrent: () => desktop.requestLocateCurrentSong(),
   onToggleDesktopLyrics: () => void desktop.toggleDesktopLyrics(),
   onZoomIn: () => {
+    if (desktop.windowState.miniMode === 'ipod') return desktop.zoomIpod(1);
     settings.stepDesktopUiScale(5);
     ui.showToast(`${t('desktop.settings.uiScale')}: ${settings.desktopUiScale}%`, 1200);
   },
   onZoomOut: () => {
+    if (desktop.windowState.miniMode === 'ipod') return desktop.zoomIpod(-1);
     settings.stepDesktopUiScale(-5);
     ui.showToast(`${t('desktop.settings.uiScale')}: ${settings.desktopUiScale}%`, 1200);
   },
   onZoomReset: () => {
+    if (desktop.windowState.miniMode === 'ipod') return desktop.zoomIpod(0);
     settings.resetDesktopUiScale();
     ui.showToast(`${t('desktop.settings.uiScale')}: 100%`, 1200);
   },
   onToggleFullscreen: () => void desktop.runWindowAction('toggleFullscreen'),
   onEscape: () => {
+    if (desktop.windowState.miniMode === 'ipod') {
+      void desktop.setMiniMode(null);
+      return;
+    }
     if (desktop.contextMenu.open) {
       desktop.closeContextMenu();
       return;
@@ -823,7 +831,6 @@ onMounted(async () => {
     unlistenWindowState = await tauriSystemBridge
       .onWindowStateChange((next) => {
         desktop.windowState = next;
-        desktop.miniPlayerMode = Boolean(next.miniMode);
       })
       .catch(() => null);
     unlistenLyricsState = await tauriSystemBridge
@@ -926,8 +933,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- Apple Music Compact Always-on-Top MiniPlayer Mode -->
-  <DesktopMiniPlayer v-if="desktop.miniPlayerMode" />
+  <DesktopIpodPlayer v-if="desktop.windowState.miniMode === 'ipod'" />
+  <DesktopMiniPlayer v-else-if="desktop.miniPlayerMode" />
 
   <!-- Full Apple Music macOS Edge-to-Edge Native Desktop Workspace -->
   <div

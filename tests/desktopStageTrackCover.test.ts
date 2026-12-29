@@ -9,7 +9,7 @@ import { usePlayerStore } from '@/stores/player';
 describe('Immersive playback bar artwork', () => {
   afterEach(() => { vi.useRealTimers(); });
 
-  async function renderBar(mode: 'solo' | 'theater' | 'ktv', coverUrl: string) {
+  async function renderBar(mode: 'solo' | 'theater' | 'ktv' | 'rain', coverUrl: string) {
     vi.useFakeTimers();
     const pinia = createPinia();
     const app = createSSRApp(DesktopImmersiveStage).use(pinia);
@@ -21,7 +21,7 @@ describe('Immersive playback bar artwork', () => {
     return html.split('data-stage-solo-meta')[1]?.split('data-stage-solo-prev')[0] ?? '';
   }
 
-  it.each(['solo', 'theater', 'ktv'] as const)('shows the current cover before the %s track title', async mode => {
+  it.each(['solo', 'theater', 'ktv', 'rain'] as const)('shows the current cover before the %s track title', async mode => {
     const bar = await renderBar(mode, '/cover.jpg');
     expect(bar).toContain('data-stage-track-cover');
     expect(bar).toMatch(/<img[^>]*src="\/cover.jpg"[^>]*>[\s\S]*晚潮[\s\S]*南枝/);

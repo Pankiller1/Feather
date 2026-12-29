@@ -23,6 +23,7 @@ import iconPlus from '@iconify/icons-tabler/plus';
 import iconUpload from '@iconify/icons-tabler/upload';
 import iconShieldCheck from '@iconify/icons-tabler/shield-check';
 import iconSparkles from '@iconify/icons-tabler/sparkles';
+import IntelligenceSettings from '../ai/IntelligenceSettings.vue';
 import iconPictureInPicture from '@iconify/icons-tabler/picture-in-picture';
 import iconClipboardText from '@iconify/icons-tabler/clipboard-text';
 import type { AudioQuality } from '@/types/music';
@@ -81,6 +82,7 @@ const VALID_CATEGORIES = new Set<CategoryId>([
   'playback',
   'eq',
   'lyrics',
+  'ai',
   'storage',
 ]);
 
@@ -200,6 +202,13 @@ const categories = computed<
     icon: iconMusic,
     gradient: 'linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)',
     keywords: 'lyrics karaoke translation floating desktop window lock dual line color 歌词 逐字 翻译 桌面歌词 悬浮 双行',
+  },
+  {
+    id: 'ai',
+    label: layoutText('智能服务', '智慧服務', 'AI services'),
+    icon: iconSparkles,
+    gradient: 'linear-gradient(135deg, #476ef7, #6e32b8)',
+    keywords: 'AI OpenCode API Key 智能服务 大模型 舞台导演 昨日回响 音乐杂志',
   },
   {
     id: 'storage',
@@ -1842,6 +1851,10 @@ function bandHeightPct(db: number): number {
                 />
               </div>
             </div>
+          </section>
+
+          <section v-if="shows('ai')" data-setting="intelligence">
+            <IntelligenceSettings />
           </section>
 
           <!-- ==================== 6. APPLE STORAGE & BACKUP CENTER (REDESIGNED) ==================== -->

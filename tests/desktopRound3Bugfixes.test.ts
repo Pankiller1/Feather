@@ -105,7 +105,8 @@ describe('MELUNE Desktop Round 3 — Bugfixes, macOS HIG, i18n & PC Plugins Guar
     expect(mainTs).toContain('DesktopLyricsOverlayWindow.vue');
 
     const shell = readText('src/desktop/DesktopShell.vue');
-    expect(shell).toContain('<DesktopMiniPlayer v-if="desktop.miniPlayerMode" />');
+    expect(shell).toContain(`<DesktopIpodPlayer v-if="desktop.windowState.miniMode === 'ipod'" />`);
+    expect(shell).toContain('<DesktopMiniPlayer v-else-if="desktop.miniPlayerMode" />');
     expect(shell).toContain('<KeepAlive');
     expect(shell).toContain('echoPlayer.setVolume');
   });

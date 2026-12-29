@@ -179,6 +179,20 @@ onUnmounted(() => {
       <button
         type="button"
         class="w-7.5 h-7.5 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
+        :title="t('desktop.titlebar.ipod')"
+        :aria-label="t('desktop.titlebar.ipod')"
+        @click="desktop.setMiniMode('ipod')"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <rect x="5.5" y="1.75" width="13" height="20.5" rx="2.6" />
+          <rect x="8" y="4.3" width="8" height="6.1" rx=".8" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="16" r="3.1" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="w-7.5 h-7.5 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
         :title="isDark ? t('desktop.titlebar.switchToLight') : t('desktop.titlebar.switchToDark')"
         @click="toggleTheme"
       >

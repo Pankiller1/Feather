@@ -214,14 +214,14 @@ function onWheelVolume(e: WheelEvent) {
     <div
       class="relative z-10 shrink-0 h-[116px] px-3.5 py-2.5 flex items-center gap-3"
       data-tauri-drag-region
-      @dblclick="desktop.setMiniMode(false)"
+      @dblclick="desktop.setMiniMode(null)"
     >
       <!-- Cover -->
       <button
         type="button"
         class="group relative w-[76px] h-[76px] rounded-[14px] overflow-hidden border border-[var(--hairline)] bg-[var(--bg-subtle)] shrink-0 p-0 cursor-pointer shadow-md"
         :title="t('desktop.mini.restore')"
-        @click="desktop.setMiniMode(false)"
+        @click="desktop.setMiniMode(null)"
       >
         <img v-if="song?.coverUrl" :src="song.coverUrl" alt="" class="w-full h-full object-cover" />
         <div v-else class="w-full h-full flex items-center justify-center text-[var(--text-tertiary)]">
@@ -303,7 +303,7 @@ function onWheelVolume(e: WheelEvent) {
               type="button"
               class="w-6 h-6 rounded-md border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
               :title="t('desktop.mini.restore')"
-              @click.stop="desktop.setMiniMode(false)"
+              @click.stop="desktop.setMiniMode(null)"
             >
               <Icon :icon="iconPictureInPictureOff" class="w-3.5 h-3.5" />
             </button>

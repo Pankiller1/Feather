@@ -2695,7 +2695,7 @@ export const usePlayerStore = defineStore('player', () => {
     useUiStore().showToast(`播放倍速：${clamped}x`);
   }
 
-  function cyclePlayMode() {
+  function cyclePlayMode(direction: 'forward' | 'reverse' = 'forward') {
     resetQueueUndo();
     stopAfterCurrent.value = false;
     echoSystem.haptic('selection');
@@ -2706,7 +2706,8 @@ export const usePlayerStore = defineStore('player', () => {
       activeFmPoolId.value = -1;
       activeFmStationId.value = '';
     }
-    playMode.value = order[(idx + 1) % order.length];
+    const step = direction === 'reverse' ? -1 : 1;
+    playMode.value = order[(idx + step + order.length) % order.length];
     setShuffleNextIndex(-1);
     void echoPlayer.setRepeatOne(playMode.value === 'repeat-one');
     void persistQueue();

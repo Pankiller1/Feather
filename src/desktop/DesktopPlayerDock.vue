@@ -9,9 +9,6 @@ import iconPlayerTrackNextFilled from '@iconify/icons-tabler/player-track-next-f
 import iconHeart from '@iconify/icons-tabler/heart';
 import iconHeartFilled from '@iconify/icons-tabler/heart-filled';
 import iconRestore from '@iconify/icons-tabler/rotate';
-import iconRepeat from '@iconify/icons-tabler/repeat';
-import iconRepeatOnce from '@iconify/icons-tabler/repeat-once';
-import iconArrowsShuffle from '@iconify/icons-tabler/arrows-shuffle';
 import iconMessageQuote from '@iconify/icons-tabler/blockquote';
 import iconPlaylist from '@iconify/icons-tabler/playlist';
 import iconMessageCircle from '@iconify/icons-tabler/message-circle';
@@ -36,6 +33,7 @@ import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import { useDesktopStore } from './desktopState';
 import DesktopAudioFxPopover from './components/DesktopAudioFxPopover.vue';
+import DesktopPlayModeButton from './components/DesktopPlayModeButton.vue';
 import DesktopPlaybackOptionsPopover from './components/DesktopPlaybackOptionsPopover.vue';
 import DesktopConnectPopover from './components/DesktopConnectPopover.vue';
 import DesktopSpectrumVisualizer from './components/DesktopSpectrumVisualizer.vue';
@@ -156,18 +154,6 @@ const displayedCurrentMs = computed(() =>
 const hoverPreviewMs = computed(() =>
   hoverRatio.value === null ? 0 : Math.round(hoverRatio.value * durationMs.value),
 );
-
-const playModeIcon = computed(() => {
-  if (player.playMode === 'repeat-one') return iconRepeatOnce;
-  if (player.playMode === 'shuffle') return iconArrowsShuffle;
-  return iconRepeat;
-});
-
-const playModeLabel = computed(() => {
-  if (player.playMode === 'repeat-one') return t('desktop.dock.modeRepeatOne');
-  if (player.playMode === 'shuffle') return t('desktop.dock.modeShuffle');
-  return t('desktop.dock.modeLoop');
-});
 
 const qualityBadge = computed(() => {
   const sp = player.activeAudioSpec;
@@ -616,14 +602,9 @@ onUnmounted(() => {
       <!-- Center: Transport Controls + Precision 60fps Interactive Scrubber -->
       <div class="dt-dock-controls min-w-0 flex flex-col items-center justify-center gap-1.5">
         <div class="dt-dock-transport-row flex items-center gap-3">
-          <button
-            type="button"
+          <DesktopPlayModeButton
             class="w-7 h-7 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
-            :title="playModeLabel"
-            @click="player.cyclePlayMode()"
-          >
-            <Icon :icon="playModeIcon" class="w-4 h-4" />
-          </button>
+          />
 
           <button
             type="button"

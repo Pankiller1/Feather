@@ -172,10 +172,12 @@ export interface OutputDeviceChangedEvent {
   fellBackToDefault: boolean;
 }
 
+export type DesktopMiniMode = 'compact' | 'ipod';
+
 export interface DesktopWindowState {
   maximized: boolean;
   fullscreen: boolean;
-  miniMode?: boolean;
+  miniMode: DesktopMiniMode | null;
   platform: 'windows' | 'macos' | 'linux' | string;
 }
 
@@ -596,11 +598,14 @@ export const tauriSystemBridge = {
   getWindowState(): Promise<DesktopWindowState> {
     return tauriInvoke<DesktopWindowState>('echo_sys_window_state');
   },
-  setMiniMode(enabled: boolean): Promise<DesktopWindowState> {
-    return tauriInvoke<DesktopWindowState>('echo_sys_set_mini_mode', { enabled });
+  setMiniMode(mode: DesktopMiniMode | null): Promise<DesktopWindowState> {
+    return tauriInvoke<DesktopWindowState>('echo_sys_set_mini_mode', { mode });
   },
   setMiniWindowHeight(height: number): Promise<void> {
     return tauriInvoke<void>('echo_sys_set_mini_size', { height });
+  },
+  resizeIpod(width: number, finished: boolean): Promise<void> {
+    return tauriInvoke<void>('echo_sys_resize_ipod', { width, finished });
   },
   setMiniAlwaysOnTop(enabled: boolean): Promise<boolean> {
     return tauriInvoke<boolean>('echo_sys_set_mini_always_on_top', { enabled });

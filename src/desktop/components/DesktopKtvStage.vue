@@ -9,7 +9,7 @@ import KtvBackdrop from './KtvBackdrop.vue';
 import KtvLine from './KtvLine.vue';
 import KtvNeonSign from './KtvNeonSign.vue';
 
-const props = defineProps<{ positionMs: number; motion: boolean }>();
+const props = defineProps<{ positionMs: number; motion: boolean; lightColor?: string }>();
 const player = usePlayerStore();
 const settings = useSettingsStore();
 const font = computed(() => resolveLyricFontStack(settings.lyricFontFamily));
@@ -26,7 +26,9 @@ const cues = computed(() => prepareKtvLyrics(
   player.lyrics.lines, player.currentSong?.title, player.currentSong?.artist, measure.value, 10.5 / size.value,
 ));
 const frame = computed(() => ktvFrame(cues.value, props.positionMs));
-const colors = computed(() => flowColors(player.palette));
+const colors = computed(() => flowColors(props.lightColor ? {
+  ...player.palette, hasCoverColor: true, artworkColors: [props.lightColor, ...(player.palette.artworkColors || [])],
+} : player.palette));
 const type = computed(() => ({
   fontFamily: font.value,
   '--sung': KTV_COLORS[settings.ktvHighlight],

@@ -33,6 +33,8 @@ import { useDesktopText } from '../desktopText';
 import { useHomeRecommendations } from '../useHomeRecommendations';
 import DesktopCoverCard from '../components/DesktopCoverCard.vue';
 import DesktopHomeMemory from '../components/DesktopHomeMemory.vue';
+import { useIntelligence } from '../ai/service';
+import iconSparklesAI from '@iconify/icons-tabler/sparkles';
 import DesktopHorizontalShelf from '../components/DesktopHorizontalShelf.vue';
 import DesktopStationArt from '../components/DesktopStationArt.vue';
 import DesktopSmartImage from '../components/DesktopSmartImage.vue';
@@ -40,6 +42,7 @@ import DesktopSmartImage from '../components/DesktopSmartImage.vue';
 defineOptions({ name: 'DesktopHomeView' });
 
 const router = useRouter();
+const ai = useIntelligence();
 const accounts = useAccountsStore();
 const player = usePlayerStore();
 const playlistsStore = usePlaylistsStore();
@@ -448,6 +451,15 @@ watch(
         </DesktopHorizontalShelf>
       </div>
 
+      <button v-if="ai.settings.enabled && ai.settings.echo" type="button" @click="router.push('/desktop/replay')"
+        class="flex w-full items-center gap-3 rounded-2xl p-4 mt-6 bg-[var(--bg-subtle)] hover:bg-[var(--dt-selected-row)] cursor-pointer text-left">
+        <Icon :icon="iconSparklesAI" class="w-5 h-5 shrink-0 text-[var(--accent)]" />
+        <strong class="text-sm shrink-0">{{ tr('昨日回响','昨日回響','Echoes') }}</strong>
+        <span class="flex-1 truncate text-[13px] text-[var(--text-secondary)]">
+          {{ ai.archive.echo?.lead || tr('从听歌记录中找回一首旧歌', '從聆聽記錄中找回一首舊歌', 'Rediscover a track from your listening history') }}
+        </span>
+        <span class="text-xs shrink-0 text-[var(--accent)]">Replay →</span>
+      </button>
       <DesktopHomeMemory
         v-if="memory" :memory="memory" class="mt-6"
         @play="player.playSong(memory.song)"

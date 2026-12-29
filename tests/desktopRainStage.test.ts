@@ -1,0 +1,151 @@
+import { createPinia } from 'pinia';
+import { createSSRApp, nextTick } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sanitizeDesktopImmersiveMode, useDesktopStore } from '@/desktop/desktopState';
+import DesktopImmersiveStage from '@/desktop/DesktopImmersiveStage.vue';
+import LyricAppearancePopover from '@/components/LyricAppearancePopover.vue';
+import { rainLineAt } from '@/desktop/rain/lettering';
+import { createRainField } from '@/desktop/rain/water';
+import { prepareStageCues } from '@/utils/stageCues';
+import { useSettingsStore, type RainIntensity } from '@/stores/settings';
+import { usePlayerStore } from '@/stores/player';
+import { echoSystem } from '@/native/echoSystem';
+import { zhCN, zhTW, enUS } from '@/i18n/messages';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const lines = [
+  { startMs: 0, endMs: 500, text: '作词：南枝' },
+  { startMs: 1000, endMs: 9000, text: '雨声', translation: 'Rain', romanization: 'yǔ shēng',
+    words: [{ text: '雨', startMs: 1200, durationMs: 500 }, { text: '声', startMs: 2200, durationMs: 800 }] },
+  { startMs: 9500, endMs: 12000, text: '窗外' },
+  { startMs: 12000, endMs: 14000, text: '路灯' },
+];
+
+describe('Endless Rain', () => {
+  it('approaches full size once per cue, independently of playback history or word timing', () => {
+    const cues = prepareStageCues([
+      { text: '窗外的雨', startMs: 1000, endMs: 5000 },
+      { text: '滴答', startMs: 5000, endMs: 5500 },
+    ]);
+    const scale = (ms: number) => rainLineAt(cues, ms, true)?.scale;
+    expect(scale(1000)).toBeCloseTo(.6);
+    expect(scale(1550)).toBeCloseTo(.9);
+    expect(scale(2100)).toBe(1);
+    expect(scale(4990)).toBe(1);
+    expect(scale(5000)).toBeGreaterThan(.9);
+    expect(scale(5000)).toBeLessThan(1);
+    expect(scale(5200)).toBe(1);
+    expect(scale(1550)).toBeCloseTo(.9);
+    expect(rainLineAt(cues, 1000, false)?.scale).toBe(1);
+  });
+
+  it('keeps the full lyric and timed rests, then lets the glass fog over during a break', () => {
+    const cues = prepareStageCues(lines);
+    const at = (ms: number) => rainLineAt(cues, ms, true);
+    expect(at(1199)).toBeNull();
+    expect(at(1800)?.line).toMatchObject({ ...lines[1], startMs: 1200, endMs: 3000 });
+    expect(at(2400)?.line).toBe(at(1800)?.line);
+    expect(at(3000)?.opacity).toBe(1);
+    expect(at(3750)?.opacity).toBeCloseTo(.5);
+    expect(at(4500)).toBeNull();
+    expect(at(12000)?.line.text).toBe('路灯');
+    expect(at(12000)?.previous?.text).toBe('窗外');
+    expect(at(9600)?.previous).toBeUndefined();
+    expect(rainLineAt(cues, 12000, false)?.previous).toBeUndefined();
+    expect(at(9600)?.line.text).toBe('窗外');
+    expect(rainLineAt(cues, 1200, false)?.opacity).toBe(1);
+    expect(rainLineAt(cues, 3000, false)).toBeNull();
+    expect(lines[1].endMs).toBe(9000);
+  });
+
+  it('ignores broken timing and falls back to an intact line', () => {
+    const cues = prepareStageCues([{ ...lines[1], text: '长长的雨声' }]);
+    expect(cues[0].words).toHaveLength(0);
+    expect(rainLineAt(cues, 5000, true)?.line.text).toBe('长长的雨声');
+  });
+
+  it('registers rain with shared playback, timing, caption preferences and no fluid backdrop', async () => {
+    expect(sanitizeDesktopImmersiveMode('rain')).toBe('rain');
+    expect([zhCN, zhTW, enUS].map(m => m['desktop.stage.modeRain'])).toEqual(['雨一直下', '雨一直下', 'Endless Rain']);
+    vi.useFakeTimers();
+    const pinia = createPinia();
+    const desktop = useDesktopStore(pinia);
+    desktop.openImmersive('rain');
+    const player = usePlayerStore(pinia);
+    player.queue = [{ title: '晚潮', artist: '南枝', id: 'abc', hash: 'abc', album: '', duration: 99, coverUrl: '' }];
+    player.currentIndex = 0;
+    player.lyrics.lines = lines;
+    player.currentTimeMs = 900;
+    const settings = useSettingsStore(pinia);
+    settings.adjustLyricOffset('abc', 500);
+    settings.showTranslation = settings.showRomanization = true;
+    const render = () => renderToString(createSSRApp(DesktopImmersiveStage).use(pinia));
+    const html = await render();
+    expect(html).toContain('data-stage-rain-view');
+    expect(html).toContain('data-stage-rain-controls');
+    expect(html).toContain('data-stage-solo-progress');
+    expect(html).toContain('data-stage-rain-lyric');
+    expect(html).toContain('yǔ shēng');
+    expect(html).toContain('>Rain<');
+    expect(html).not.toContain('data-fluid-static');
+    settings.showTranslation = settings.showRomanization = false;
+    expect(await render()).not.toMatch(/yǔ shēng|>Rain</);
+    player.lyrics.lines = [];
+    const instrumental = await render();
+    expect(instrumental).toContain('data-stage-rain-view');
+    expect(instrumental).not.toContain('data-stage-rain-lyric');
+  });
+
+  it('persists the rain level, accepts older backups and exposes it only in the rain menu', async () => {
+    const saved = new Map<string, unknown>();
+    vi.spyOn(echoSystem, 'kvGetJson').mockImplementation(async (key, fallback) => saved.get(key) ?? fallback);
+    vi.spyOn(echoSystem, 'kvSetJson').mockImplementation(async (key, value) => { saved.set(key, value); });
+    const settings = useSettingsStore(createPinia());
+    await settings.hydrate();
+    expect(settings.rainIntensity).toBe('steady');
+    settings.rainIntensity = 'heavy';
+    await nextTick();
+    const pinia = createPinia();
+    const restored = useSettingsStore(pinia);
+    await restored.hydrate();
+    await restored.importSnapshot({ lyricFontSize: 'large' });
+    expect(restored.exportSnapshot()).toMatchObject({ rainIntensity: 'heavy' });
+    const menu = (rain: boolean) => renderToString(createSSRApp(LyricAppearancePopover, { open: true, rain }).use(pinia));
+    const html = await menu(true);
+    expect(html).toContain('aria-pressed="true" data-rain-intensity="heavy"');
+    expect(html.match(/data-rain-intensity=/g)).toHaveLength(3);
+    expect(html).not.toMatch(/data-lyric-(font|color|spacing|align)-opt/);
+    expect(await menu(false)).not.toContain('data-rain-intensity');
+    await restored.importSnapshot({ rainIntensity: 'invalid' as RainIntensity });
+    expect(restored.rainIntensity).toBe('steady');
+  });
+});
+
+describe('Rain on the window', () => {
+  it('preserves existing drops on resize and intensity changes, and old trails evaporate', () => {
+    let seed = 73;
+    const field = createRainField(1.6, 'steady', () => (seed = seed * 16807 % 2147483647) / 2147483647);
+    const start = field.drops[0];
+    const oldY = start.y / field.height;
+    const oldTrace = field.trails[0];
+    const count = field.drops.length;
+    field.resize(2);
+    expect(start.y / field.height).toBeCloseTo(oldY);
+    field.setIntensity('heavy');
+    expect(field.drops.length).toBeGreaterThan(count);
+    field.setIntensity('light');
+    expect(field.drops.length).toBeLessThan(count);
+    expect(field.drops[0]).toBe(start);
+    const y = start.y;
+    field.step(1 / 30);
+    expect(start.y).toBeGreaterThan(y);
+    for (let i = 0; i < 150; i++) field.step(1 / 30);
+    expect(field.trails).not.toContain(oldTrace);
+    expect(field.trails.length).toBeGreaterThan(0);
+  });
+});

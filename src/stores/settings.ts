@@ -70,6 +70,7 @@ export type PoemStyle = 'quill' | 'classic';
 export const KTV_COLORS = { blue: '#20b6ff', gold: '#ffd320', pink: '#ff488a' };
 export type KtvHighlight = keyof typeof KTV_COLORS;
 export type KtvSignStyle = 'retro' | 'script';
+export type RainIntensity = 'light' | 'steady' | 'heavy';
 export type TrackTransitionFadeMs = 0 | 1500 | 3000 | 5000;
 export type { OutputGainDb, TransitionModeId };
 export type DesktopLyricsColorPreset = 'dynamic' | 'white' | 'gold' | 'cyan';
@@ -97,6 +98,7 @@ export interface PersistedSettings {
   poemStyle?: PoemStyle;
   ktvHighlight?: KtvHighlight;
   ktvSignStyle?: KtvSignStyle;
+  rainIntensity?: RainIntensity;
   quality: AudioQuality;
   songEffectId: SongEffectId;
   eqPreset: EqPresetId;
@@ -184,6 +186,7 @@ const DEFAULTS: PersistedSettings = {
   poemStyle: 'quill',
   ktvHighlight: 'blue',
   ktvSignStyle: 'retro',
+  rainIntensity: 'steady',
   quality: 'flac',
   songEffectId: 'off',
   eqPreset: 'flat',
@@ -416,6 +419,10 @@ function ktvSignStyleOf(raw: unknown): KtvSignStyle {
   return raw === 'script' ? 'script' : 'retro';
 }
 
+function rainIntensityOf(raw: unknown): RainIntensity {
+  return raw === 'light' || raw === 'heavy' ? raw : 'steady';
+}
+
 export function sanitizeDefaultPlaylistSort(raw: unknown): PlaylistSortMode {
   if (raw === 'newest' || raw === 'oldest' || raw === 'title' || raw === 'artist' || raw === 'default') {
     return raw;
@@ -498,6 +505,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const poemStyle = ref<PoemStyle>(sanitizePoemStyle(DEFAULTS.poemStyle));
   const ktvHighlight = ref(ktvHighlightOf(DEFAULTS.ktvHighlight));
   const ktvSignStyle = ref(ktvSignStyleOf(DEFAULTS.ktvSignStyle));
+  const rainIntensity = ref(rainIntensityOf(DEFAULTS.rainIntensity));
   const quality = ref<AudioQuality>(DEFAULTS.quality);
   const songEffectId = ref<SongEffectId>(DEFAULTS.songEffectId);
   const eqPreset = ref<EqPresetId>(DEFAULTS.eqPreset);
@@ -849,6 +857,7 @@ export const useSettingsStore = defineStore('settings', () => {
     poemStyle.value = sanitizePoemStyle(saved.poemStyle);
     ktvHighlight.value = ktvHighlightOf(saved.ktvHighlight);
     ktvSignStyle.value = ktvSignStyleOf(saved.ktvSignStyle);
+    rainIntensity.value = rainIntensityOf(saved.rainIntensity);
     quality.value = sanitizeQuality(saved.quality);
     // Always cold-start in original vocal mix ('off') so a previous track's accompaniment session
     // never traps subsequent launches in track 0 accompaniment.
@@ -1036,6 +1045,7 @@ export const useSettingsStore = defineStore('settings', () => {
       poemStyle,
       ktvHighlight,
       ktvSignStyle,
+      rainIntensity,
       quality,
       songEffectId,
       eqPreset,
@@ -1166,6 +1176,7 @@ export const useSettingsStore = defineStore('settings', () => {
       poemStyle: sanitizePoemStyle(poemStyle.value),
       ktvHighlight: ktvHighlightOf(ktvHighlight.value),
       ktvSignStyle: ktvSignStyleOf(ktvSignStyle.value),
+      rainIntensity: rainIntensityOf(rainIntensity.value),
       quality: quality.value,
       songEffectId: sanitizeSongEffectId(songEffectId.value),
       eqPreset: eqPreset.value,
@@ -1261,6 +1272,7 @@ export const useSettingsStore = defineStore('settings', () => {
     if (saved.poemStyle !== undefined) poemStyle.value = sanitizePoemStyle(saved.poemStyle);
     if (saved.ktvHighlight !== undefined) ktvHighlight.value = ktvHighlightOf(saved.ktvHighlight);
     if (saved.ktvSignStyle !== undefined) ktvSignStyle.value = ktvSignStyleOf(saved.ktvSignStyle);
+    if (saved.rainIntensity !== undefined) rainIntensity.value = rainIntensityOf(saved.rainIntensity);
     if (saved.quality) quality.value = sanitizeQuality(saved.quality);
     if (saved.songEffectId !== undefined) songEffectId.value = sanitizeSongEffectId(saved.songEffectId);
     if (saved.eqPreset) eqPreset.value = sanitizeEqPreset(saved.eqPreset);
@@ -1590,6 +1602,7 @@ export const useSettingsStore = defineStore('settings', () => {
     poemStyle,
     ktvHighlight,
     ktvSignStyle,
+    rainIntensity,
     quality,
     songEffectId,
     eqPreset,

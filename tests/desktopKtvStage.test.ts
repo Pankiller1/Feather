@@ -11,7 +11,9 @@ import { useSettingsStore, type KtvSignStyle, type LyricFontSize } from '@/store
 import { echoSystem } from '@/native/echoSystem';
 import { createFlowScene, flowColors } from '@/utils/ktvFlow';
 import { ktvFrame, prepareKtvLyrics } from '@/utils/ktvLyrics';
-import { buildPaletteFromSamples, DEFAULT_APPLE_PALETTE, hexToRgb, rgbToHsl } from '@/services/playback/coverPalette';
+import {
+  buildPaletteFromSamples, computeRelativeLuminance, DEFAULT_APPLE_PALETTE, hexToRgb, rgbToHsl,
+} from '@/services/playback/coverPalette';
 import { computeWordSweepPosPercent } from '@/utils/lyricClock';
 import { parseKrcText, parseLrcText, parseNeteaseYrcText } from '@/services/playback/krcParser';
 import { zhCN, zhTW, enUS } from '@/i18n/messages';
@@ -226,6 +228,23 @@ describe('Flow', () => {
     const fallback = flowColors(DEFAULT_APPLE_PALETTE);
     expect(flowColors(buildPaletteFromSamples([hexToRgb('#777777')]))).toEqual(fallback);
     expect(green).not.toEqual(fallback);
+  });
+
+  it.each([
+    { samples: [] },
+    { samples: ['#ffff00'] },
+    { samples: ['#00ff00'] },
+    { samples: ['#00ffff'] },
+    { samples: ['#ff0000'] },
+    { samples: ['#0000ff'] },
+    { samples: ['#fff2d9', '#d4ffdd', '#e1fcff', '#ffe177'] },
+  ])('keeps the glow and shadow distinct without glare for $samples', ({ samples }) => {
+    const colors = flowColors(buildPaletteFromSamples(samples.map(hexToRgb)));
+    const [main, side, glow, shadow] = colors.map(computeRelativeLuminance);
+    expect(glow).toBeLessThanOrEqual(.16);
+    expect(glow).toBeGreaterThan(Math.max(main, side));
+    expect(shadow).toBeLessThan(Math.min(main, side));
+    for (const hex of colors) expect(rgbToHsl(hexToRgb(hex)).s).toBeLessThan(.75);
   });
 
   it('blends smoothly over time with a stable paused frame and no audio input', () => {

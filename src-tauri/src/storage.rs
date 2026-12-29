@@ -23,7 +23,8 @@ const SNAPSHOT_PREFIXES: [&str; 4] = [
     "playlist.covers.",
 ];
 
-const SENSITIVE_KEYS: [&str; 4] = [
+const SENSITIVE_KEYS: [&str; 5] = [
+    "desktop.ai.service.v1",
     "accounts.v1",
     "link.peers.v1",
     "sync.webdav.v1",
@@ -108,7 +109,9 @@ impl SensitiveKvCipher {
     }
 
     pub fn is_sensitive_key(key: &str) -> bool {
-        SENSITIVE_KEYS.contains(&key) || key.starts_with("replay.lan.pair.v1:")
+        SENSITIVE_KEYS.contains(&key)
+            || key.starts_with("replay.lan.pair.v1:")
+            || key.starts_with("desktop.ai.archive.v1")
     }
 
     pub fn encrypt(&self, plaintext: &str) -> Result<String, String> {
@@ -377,6 +380,20 @@ mod tests {
         let conn = Connection::open_in_memory().expect("in-memory sqlite");
         let cipher = SensitiveKvCipher::from_bytes([7u8; 32]);
         StorageState::init_with_conn(conn, cipher, PathBuf::from(":memory:")).expect("init")
+    }
+
+    #[test]
+    fn ai_service_and_history_are_encrypted_on_disk() {
+        let store = test_storage();
+        for key in ["desktop.ai.service.v1", "desktop.ai.archive.v1.user.42"] {
+            store.kv_set(key, "private-value").unwrap();
+            let raw: String = store.conn.lock().unwrap()
+                .query_row("SELECT v FROM kv_store WHERE k = ?1", [key], |row| row.get(0))
+                .unwrap();
+            assert!(raw.starts_with(ENC_PREFIX));
+            assert!(!raw.contains("private-value"));
+            assert_eq!(store.kv_get(key).unwrap().as_deref(), Some("private-value"));
+        }
     }
 
     #[test]

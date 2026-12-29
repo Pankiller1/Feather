@@ -17,6 +17,14 @@ Feather is an open-source music player for macOS and Windows. Start with a folde
 
 [Release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.0.2) · [Latest release](https://github.com/Pankiller1/Feather/releases/latest)
 
+## New in the 1.0.3 source build
+
+Open **Preferences → AI services**, enable AI, enter your [OpenCode](https://opencode.ai/docs/console/models/) API key, test the connection and save. You can also configure a Chat Completions compatible endpoint. AI is off by default. Connection tests and generation may incur charges. The desktop app encrypts your key locally.
+
+- Click the sparkle button on the immersive stage to open **AI stage director**. Lighting follows playback and is saved per track and stage. Changing tracks keeps the selected mode. The director shares track details, your brief and lyric timing. Sharing lyric text requires a separate opt-in.
+- Open **Echoes** from Home or Replay to ask about your listening history. Create weekly, monthly or yearly issues in Replay’s **Music magazine** and export the cover. Generation shares your question and listening summaries for up to 24 tracks.
+- Open the **iPod Mini Player** from the title bar. Drag around the wheel to adjust volume and double-click the screen to switch between artwork and the spectrum. The Musicman stage now limits bright colors in its Flow background.
+
 ## Features
 
 | Feature | What you can do |
@@ -29,7 +37,8 @@ Feather is an open-source music player for macOS and Windows. Start with a folde
 | **Interface** | Change song list density, pin or hide sidebar items, and rearrange them in appearance settings. Search settings to jump directly to a control. |
 | **Transitions and timing** | Use gapless playback for live albums or fades between tracks on a mixed playlist. Choose from five speeds between 0.75× and 2×. Stop after the current track or set a timer for 15, 30, or 60 minutes. |
 | **Sound controls** | Adjust bass, vocals, and treble with a ten-band equalizer. Normalize loudness across albums or import an impulse response to hear how a track sounds in a different space. |
-| **Immersive stages** | Choose from seven layouts, follow lines or individual words, and adjust timing. Soft Glow pairs Chinese calligraphy and English italics with a quill that follows word timings. Select **Aa** to switch back to Classic Glow. |
+| **Immersive stages** | Choose from eight layouts, follow lines or individual words, and adjust timing. Soft Glow pairs Chinese calligraphy and English italics with a quill that follows word timings. Select **Aa** to switch back to Classic Glow. |
+| **Endless Rain** | Album colors tint a rainy street at night. Handwritten lyrics appear on the misted glass as each word is sung, then fade back into the mist. Select **Aa** to change the text size or choose Drizzle, Steady or Heavy rain. |
 | **Musicman** | Sing along with two staggered lines of lyrics near the bottom of the window. Words change color as you sing. During the last three seconds of the intro or a longer instrumental break, three dots fade out one by one to cue your entrance. |
 | **Desktop lyrics** | Drag lyrics into position, then lock the overlay so clicks pass through to the window underneath. Show the next line or a translation when available. |
 | **Replay** | Explore monthly, quarterly and yearly listening time, peak hours, top tracks and artists. Play the tracks or export a poster. New plays count after 30 seconds or half the track, whichever comes first. Optional LAN sync shares Replay statistics between computers signed in to the same account. |
@@ -48,7 +57,7 @@ Press `⌘ D` (`Ctrl+D` on Windows) to toggle desktop lyrics, `⌘ K` (`Ctrl+K` 
 
 Sign in with a KuGou account to access cloud playlists and your private music library. Feather is an independent third-party client with no affiliation to KuGou.
 
-**Extensions → Desktop Store** uses [MELUNE’s desktop catalog](https://github.com/HaydenXue/melune-plugins). Availability changes as the upstream catalog evolves. Feather 1.0.2 checks plugin compatibility against the MELUNE 2.8.5 host API. Review the source and permissions before importing local extensions. See the [plugin specification](docs/PLUGIN_SPEC.md) for development details.
+**Extensions → Desktop Store** uses [MELUNE’s desktop catalog](https://github.com/HaydenXue/melune-plugins). Availability changes as the upstream catalog evolves. Feather checks plugin compatibility against the MELUNE 2.8.5 host API. Review the source and permissions before importing local extensions. See the [plugin specification](docs/PLUGIN_SPEC.md) for development details.
 
 ## Build from source
 

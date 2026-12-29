@@ -142,7 +142,7 @@ pub struct AppLaunchFlags {
 pub struct DesktopWindowState {
     pub maximized: bool,
     pub fullscreen: bool,
-    pub mini_mode: bool,
+    pub mini_mode: Option<MiniMode>,
     pub platform: String,
 }
 
@@ -212,10 +212,49 @@ pub struct OpenedResult {
 }
 
 const MINI_GEOMETRY_KV_KEY: &str = "desktop.windowGeometry.mini.v1";
+const IPOD_GEOMETRY_KV_KEY: &str = "desktop.windowGeometry.ipod.v1";
 const LYRICS_GEOMETRY_KV_KEY: &str = "desktop.windowGeometry.lyrics.v1";
 
+const IPOD_MIN_WIDTH: f64 = 160.0;
+const IPOD_DEFAULT_WIDTH: f64 = 200.0;
+const IPOD_MAX_WIDTH: f64 = 320.0;
+
+fn ipod_size(width: f64) -> (f64, f64) {
+    let width = if width.is_finite() {
+        width.round().clamp(IPOD_MIN_WIDTH, IPOD_MAX_WIDTH)
+    } else {
+        IPOD_DEFAULT_WIDTH
+    };
+    (width, width * 2.0)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MiniMode {
+    Compact,
+    Ipod,
+}
+
+impl MiniMode {
+    fn geometry_key(self) -> &'static str {
+        match self {
+            Self::Compact => MINI_GEOMETRY_KV_KEY,
+            Self::Ipod => IPOD_GEOMETRY_KV_KEY,
+        }
+    }
+
+    fn size(self, saved: Option<&PersistedMiniGeometry>) -> (f64, f64) {
+        match self {
+            Self::Compact => (364.0, saved.map_or(122.0, |g| g.height.clamp(112.0, 440.0))),
+            Self::Ipod => ipod_size(saved.and_then(|g| g.width).unwrap_or(IPOD_DEFAULT_WIDTH)),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
-struct SavedWindowGeometry {
+struct MiniSession {
+    mode: MiniMode,
+    // Normal window bounds, shared across both mini layouts.
     width: f64,
     height: f64,
     x: f64,
@@ -227,6 +266,9 @@ struct SavedWindowGeometry {
 struct PersistedMiniGeometry {
     x: f64,
     y: f64,
+    // Older mini windows only stored the position and queue drawer height.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    width: Option<f64>,
     height: f64,
 }
 
@@ -241,11 +283,10 @@ struct PersistedLyricsGeometry {
 pub struct DesktopAppState {
     pub close_to_tray: AtomicBool,
     pub tray_hint_emitted: AtomicBool,
-    pub mini_mode: AtomicBool,
     pub lyrics_locked: AtomicBool,
     pub menubar_lyrics_enabled: AtomicBool,
     pub audio_cache_dir: PathBuf,
-    saved_geometry: Mutex<Option<SavedWindowGeometry>>,
+    mini_session: Mutex<Option<MiniSession>>,
     pub pending_deep_link: Mutex<Option<String>>,
     pub tray_state: Mutex<TrayMenuSyncPayload>,
     pub tray_last_opened_ms: AtomicU64,
@@ -254,15 +295,18 @@ pub struct DesktopAppState {
 }
 
 impl DesktopAppState {
+    fn mini_mode(&self) -> Option<MiniMode> {
+        self.mini_session.lock().ok()?.as_ref().map(|s| s.mode)
+    }
+
     pub fn new(audio_cache_dir: PathBuf) -> Self {
         Self {
             close_to_tray: AtomicBool::new(true),
             tray_hint_emitted: AtomicBool::new(false),
-            mini_mode: AtomicBool::new(false),
             lyrics_locked: AtomicBool::new(false),
             menubar_lyrics_enabled: AtomicBool::new(true),
             audio_cache_dir,
-            saved_geometry: Mutex::new(None),
+            mini_session: Mutex::new(None),
             pending_deep_link: Mutex::new(None),
             tray_state: Mutex::new(TrayMenuSyncPayload::default()),
             tray_last_opened_ms: AtomicU64::new(0),
@@ -331,9 +375,9 @@ fn collect_logical_monitor_rects(app: &AppHandle) -> Vec<(f64, f64, f64, f64)> {
         .unwrap_or_default()
 }
 
-fn load_persisted_mini_geometry(app: &AppHandle) -> Option<PersistedMiniGeometry> {
+fn load_persisted_mini_geometry(app: &AppHandle, mode: MiniMode) -> Option<PersistedMiniGeometry> {
     let storage = app.try_state::<Arc<StorageState>>()?;
-    let raw = storage.kv_get(MINI_GEOMETRY_KV_KEY).ok().flatten()?;
+    let raw = storage.kv_get(mode.geometry_key()).ok().flatten()?;
     serde_json::from_str::<PersistedMiniGeometry>(&raw).ok()
 }
 
@@ -341,9 +385,9 @@ fn save_persisted_mini_geometry(app: &AppHandle, win: &tauri::WebviewWindow, for
     let Some(ds) = app.try_state::<DesktopAppState>() else {
         return;
     };
-    if !ds.mini_mode.load(Ordering::Relaxed) {
+    let Some(mode) = ds.mini_mode() else {
         return;
-    }
+    };
     if win.is_minimized().unwrap_or(false) {
         return;
     }
@@ -363,15 +407,16 @@ fn save_persisted_mini_geometry(app: &AppHandle, win: &tauri::WebviewWindow, for
     if x <= -10000.0 || y <= -10000.0 {
         return;
     }
-    let height = win
-        .inner_size()
-        .map(|s| (s.height as f64 / scale).clamp(112.0, 440.0))
-        .unwrap_or(122.0);
+    let Ok(size) = win.inner_size() else {
+        return;
+    };
+    let width = (mode == MiniMode::Ipod).then_some(size.width as f64 / scale);
+    let height = size.height as f64 / scale;
     ds.mini_geo_last_saved_ms.store(now, Ordering::Release);
     if let Some(storage) = app.try_state::<Arc<StorageState>>() {
-        let payload = PersistedMiniGeometry { x, y, height };
+        let payload = PersistedMiniGeometry { x, y, width, height };
         if let Ok(json) = serde_json::to_string(&payload) {
-            let _ = storage.kv_set(MINI_GEOMETRY_KV_KEY, &json);
+            let _ = storage.kv_set(mode.geometry_key(), &json);
         }
     }
 }
@@ -476,8 +521,7 @@ fn current_platform_name() -> &'static str {
 fn read_window_state(app: &AppHandle) -> DesktopWindowState {
     let mini_mode = app
         .try_state::<DesktopAppState>()
-        .map(|ds| ds.mini_mode.load(Ordering::Relaxed))
-        .unwrap_or(false);
+        .and_then(|ds| ds.mini_mode());
     if let Some(win) = app.get_webview_window("main") {
         DesktopWindowState {
             maximized: win.is_maximized().unwrap_or(false),
@@ -636,80 +680,130 @@ fn set_desktop_lyrics_locked_internal(app: &AppHandle, locked: bool) -> DesktopL
     st
 }
 
-fn set_mini_mode_internal(app: &AppHandle, enabled: bool) -> DesktopWindowState {
+// The iPod draws its own rounded metal case. Keep the native frame and effects
+// for the main window and the existing compact player.
+fn set_ipod_frame(win: &tauri::WebviewWindow, enabled: bool) {
+    // The corner grip controls both dimensions together. Native edge resizing
+    // would let the window drift away from the 1:2 case.
+    let _ = win.set_resizable(!enabled);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = win.set_decorations(!enabled);
+        if !enabled {
+            let _ = win.set_title_bar_style(tauri::TitleBarStyle::Overlay);
+        }
+        let window = win.clone();
+        let _ = win.run_on_main_thread(move || {
+            if enabled {
+                let _ = window_vibrancy::clear_vibrancy(&window);
+            } else {
+                apply_main_vibrancy(&window);
+            }
+        });
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let _ = win.set_shadow(!enabled);
+        if enabled {
+            let _ = window_vibrancy::clear_mica(win);
+        } else {
+            let _ = window_vibrancy::apply_mica(win, None);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn apply_main_vibrancy(win: &tauri::WebviewWindow) {
+    let _ = window_vibrancy::apply_vibrancy(
+        win,
+        window_vibrancy::NSVisualEffectMaterial::HudWindow,
+        None,
+        Some(16.0),
+    );
+}
+
+fn set_mini_mode_internal(app: &AppHandle, mode: Option<MiniMode>) -> DesktopWindowState {
     let Some(win) = app.get_webview_window("main") else {
         return read_window_state(app);
     };
     let Some(ds) = app.try_state::<DesktopAppState>() else {
         return read_window_state(app);
     };
-
-    let currently_mini = ds.mini_mode.load(Ordering::Relaxed);
-    if enabled == currently_mini {
+    let previous = ds.mini_mode();
+    if mode == previous {
         return read_window_state(app);
     }
 
-    if enabled {
-        let scale = win.scale_factor().unwrap_or(1.0).max(1.0);
-        let was_maximized = win.is_maximized().unwrap_or(false);
-        if was_maximized {
-            let _ = win.unmaximize();
-        }
-        let size = win
-            .inner_size()
-            .map(|s| (s.width as f64 / scale, s.height as f64 / scale))
-            .unwrap_or((1320.0, 840.0));
-        let pos = win
-            .outer_position()
-            .map(|p| (p.x as f64 / scale, p.y as f64 / scale))
-            .unwrap_or((120.0, 80.0));
+    // Never hold the session lock during window calls. They can synchronously
+    // deliver resize/move events, which also read the active layout.
+    if previous.is_some() {
+        save_persisted_mini_geometry(app, &win, true);
+    }
+    let saved = ds.mini_session.lock().ok().and_then(|mut s| s.take());
+    if previous == Some(MiniMode::Ipod) {
+        set_ipod_frame(&win, false);
+    }
 
-        if let Ok(mut g) = ds.saved_geometry.lock() {
-            *g = Some(SavedWindowGeometry {
+    if let Some(mode) = mode {
+        let mut session = saved.unwrap_or_else(|| {
+            let scale = win.scale_factor().unwrap_or(1.0).max(1.0);
+            let was_maximized = win.is_maximized().unwrap_or(false);
+            if was_maximized {
+                let _ = win.unmaximize();
+            }
+            let size = win
+                .inner_size()
+                .map(|s| (s.width as f64 / scale, s.height as f64 / scale))
+                .unwrap_or((1320.0, 840.0));
+            let pos = win
+                .outer_position()
+                .map(|p| (p.x as f64 / scale, p.y as f64 / scale))
+                .unwrap_or((120.0, 80.0));
+            MiniSession {
+                mode,
                 width: size.0.max(980.0),
                 height: size.1.max(640.0),
                 x: pos.0,
                 y: pos.1,
                 was_maximized,
-            });
-        }
-
-        let persisted_mini = load_persisted_mini_geometry(app);
-        let mini_h = persisted_mini
-            .as_ref()
-            .map(|g| g.height.clamp(112.0, 440.0))
-            .unwrap_or(122.0);
-
-        let _ = win.set_fullscreen(false);
-        let _ = win.set_min_size(Some(Size::Logical(LogicalSize::new(308.0, 108.0))));
-        let _ = win.set_size(Size::Logical(LogicalSize::new(364.0, mini_h)));
-        if let Some(mini_geo) = persisted_mini {
-            let monitors = collect_logical_monitor_rects(app);
-            if let Some((clamped_x, clamped_y)) =
-                clamp_window_rect_to_monitors(mini_geo.x, mini_geo.y, 364.0, mini_h, &monitors)
-            {
-                let _ = win.set_position(LogicalPosition::new(clamped_x, clamped_y));
             }
+        });
+        session.mode = mode;
+        let persisted = load_persisted_mini_geometry(app, mode);
+        let (width, height) = mode.size(persisted.as_ref());
+        let (min_w, min_h) = match mode {
+            MiniMode::Compact => (308.0, 108.0),
+            MiniMode::Ipod => ipod_size(IPOD_MIN_WIDTH),
+        };
+        let _ = win.set_fullscreen(false);
+        let _ = win.set_min_size(Some(Size::Logical(LogicalSize::new(min_w, min_h))));
+        if mode == MiniMode::Ipod {
+            set_ipod_frame(&win, true);
+        }
+        let _ = win.set_size(Size::Logical(LogicalSize::new(width, height)));
+        if let Some(geo) = persisted {
+            let monitors = collect_logical_monitor_rects(app);
+            if let Some((x, y)) =
+                clamp_window_rect_to_monitors(geo.x, geo.y, width, height, &monitors)
+            {
+                let _ = win.set_position(LogicalPosition::new(x, y));
+            }
+        }
+        if mode == MiniMode::Ipod {
+            keep_ipod_on_screen(&win);
         }
         let _ = win.set_always_on_top(true);
-        ds.mini_mode.store(true, Ordering::Relaxed);
-    } else {
-        // Persist user's dragged Mini window position before restoring main window geometry!
-        save_persisted_mini_geometry(app, &win, true);
+        if let Ok(mut active) = ds.mini_session.lock() {
+            *active = Some(session);
+        }
+    } else if let Some(geo) = saved {
         let _ = win.set_always_on_top(false);
         let _ = win.set_min_size(Some(Size::Logical(LogicalSize::new(980.0, 640.0))));
-        let saved = ds.saved_geometry.lock().ok().and_then(|mut g| g.take());
-        if let Some(geo) = saved {
-            let _ = win.set_size(Size::Logical(LogicalSize::new(geo.width, geo.height)));
-            let _ = win.set_position(LogicalPosition::new(geo.x, geo.y));
-            if geo.was_maximized {
-                let _ = win.maximize();
-            }
-        } else {
-            let _ = win.set_size(Size::Logical(LogicalSize::new(1320.0, 840.0)));
-            let _ = win.center();
+        let _ = win.set_size(Size::Logical(LogicalSize::new(geo.width, geo.height)));
+        let _ = win.set_position(LogicalPosition::new(geo.x, geo.y));
+        if geo.was_maximized {
+            let _ = win.maximize();
         }
-        ds.mini_mode.store(false, Ordering::Relaxed);
     }
 
     let st = read_window_state(app);
@@ -1019,8 +1113,8 @@ async fn echo_sys_window_action(
                 let _ = win.minimize();
             }
             "toggleMaximize" => {
-                if desktop.mini_mode.load(Ordering::Relaxed) {
-                    return Ok(set_mini_mode_internal(&app, false));
+                if desktop.mini_mode().is_some() {
+                    return Ok(set_mini_mode_internal(&app, None));
                 }
                 if win.is_maximized().unwrap_or(false) {
                     let _ = win.unmaximize();
@@ -1029,8 +1123,8 @@ async fn echo_sys_window_action(
                 }
             }
             "toggleFullscreen" => {
-                if desktop.mini_mode.load(Ordering::Relaxed) {
-                    let _ = set_mini_mode_internal(&app, false);
+                if desktop.mini_mode().is_some() {
+                    let _ = set_mini_mode_internal(&app, None);
                 }
                 let next = !win.is_fullscreen().unwrap_or(false);
                 let _ = win.set_fullscreen(next);
@@ -1056,14 +1150,33 @@ async fn echo_sys_window_action(
 }
 
 #[tauri::command]
-async fn echo_sys_set_mini_mode(app: AppHandle, enabled: bool) -> Result<DesktopWindowState, String> {
-    Ok(set_mini_mode_internal(&app, enabled))
+async fn echo_sys_set_mini_mode(
+    app: AppHandle,
+    mode: Option<MiniMode>,
+) -> Result<DesktopWindowState, String> {
+    // AppKit restores the old frame at the end of its full-screen transition.
+    // Wait for it before measuring or applying a new frame.
+    #[cfg(target_os = "macos")]
+    if mode.is_some() {
+        if let Some(win) = app.get_webview_window("main") {
+            if win.is_fullscreen().unwrap_or(false) {
+                win.set_fullscreen(false).map_err(|e| e.to_string())?;
+                for _ in 0..60 {
+                    if !win.is_fullscreen().unwrap_or(false) {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                }
+            }
+        }
+    }
+    Ok(set_mini_mode_internal(&app, mode))
 }
 
 #[tauri::command]
 async fn echo_sys_set_mini_size(app: AppHandle, height: f64) -> Result<(), String> {
     if let Some(ds) = app.try_state::<DesktopAppState>() {
-        if !ds.mini_mode.load(Ordering::Relaxed) {
+        if ds.mini_mode() != Some(MiniMode::Compact) {
             return Ok(());
         }
     }
@@ -1071,6 +1184,48 @@ async fn echo_sys_set_mini_size(app: AppHandle, height: f64) -> Result<(), Strin
         let clamped_h = height.clamp(112.0, 440.0);
         let _ = win.set_size(Size::Logical(LogicalSize::new(364.0, clamped_h)));
         save_persisted_mini_geometry(&app, &win, true);
+    }
+    Ok(())
+}
+
+// Only reposition at the end of a drag, so the corner stays under the pointer.
+fn keep_ipod_on_screen(win: &tauri::WebviewWindow) {
+    let (Ok(Some(monitor)), Ok(position), Ok(size)) =
+        (win.current_monitor(), win.outer_position(), win.outer_size())
+    else {
+        return;
+    };
+    let area = monitor.work_area();
+    let left = area.position.x;
+    let top = area.position.y;
+    let right = left + area.size.width.saturating_sub(size.width) as i32;
+    let bottom = top + area.size.height.saturating_sub(size.height) as i32;
+    let x = position.x.clamp(left, right);
+    let y = position.y.clamp(top, bottom);
+    if x != position.x || y != position.y {
+        let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+}
+
+#[tauri::command]
+fn echo_sys_resize_ipod(app: AppHandle, width: f64, finished: bool) -> Result<(), String> {
+    if app.state::<DesktopAppState>().mini_mode() != Some(MiniMode::Ipod) {
+        return Ok(());
+    }
+    if let Some(win) = app.get_webview_window("main") {
+        let (width, height) = ipod_size(width);
+        // AppKit keeps the bottom-left corner fixed when setContentSize runs.
+        // The bottom-right grip needs the top-left corner to stay in place.
+        #[cfg(target_os = "macos")]
+        let anchor = win.outer_position().map_err(|e| e.to_string())?;
+        win.set_size(LogicalSize::new(width, height))
+            .map_err(|e| e.to_string())?;
+        #[cfg(target_os = "macos")]
+        win.set_position(anchor).map_err(|e| e.to_string())?;
+        if finished {
+            keep_ipod_on_screen(&win);
+            save_persisted_mini_geometry(&app, &win, true);
+        }
     }
     Ok(())
 }
@@ -1138,6 +1293,9 @@ fn echo_sys_set_keep_screen_on(enabled: bool) -> bool {
 fn echo_sys_set_theme(app: AppHandle, dark: bool) {
     #[cfg(target_os = "windows")]
     if let Some(win) = app.get_webview_window("main") {
+        if app.state::<DesktopAppState>().mini_mode() == Some(MiniMode::Ipod) {
+            return;
+        }
         let _ = window_vibrancy::apply_mica(&win, Some(dark));
         let maximized = win.is_maximized().unwrap_or(false);
         apply_windows_rounded_corners(&win, !maximized);
@@ -1384,8 +1542,9 @@ fn echo_sys_tray_action(app: AppHandle, action: String, value: Option<f64>) {
             hide_tray_menu_internal(&app);
             let next = app
                 .try_state::<DesktopAppState>()
-                .map(|ds| !ds.mini_mode.load(Ordering::Relaxed))
-                .unwrap_or(true);
+                .and_then(|ds| ds.mini_mode())
+                .is_none()
+                .then_some(MiniMode::Compact);
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.show();
                 let _ = win.unminimize();
@@ -1806,12 +1965,7 @@ pub fn run() {
             }
             #[cfg(target_os = "macos")]
             if let Some(win) = app.get_webview_window("main") {
-                let _ = window_vibrancy::apply_vibrancy(
-                    &win,
-                    window_vibrancy::NSVisualEffectMaterial::HudWindow,
-                    None,
-                    Some(16.0),
-                );
+                apply_main_vibrancy(&win);
             }
 
             #[cfg(target_os = "macos")]
@@ -1970,6 +2124,7 @@ pub fn run() {
             echo_sys_window_action,
             echo_sys_set_mini_mode,
             echo_sys_set_mini_size,
+            echo_sys_resize_ipod,
             echo_sys_set_mini_always_on_top,
             echo_sys_desktop_lyrics_toggle,
             echo_sys_desktop_lyrics_set_locked,
@@ -2010,6 +2165,26 @@ pub fn run() {
 #[cfg(test)]
 mod tray_tests {
     use super::{clamp_window_rect_to_monitors, compute_tray_menu_position, format_menubar_lyric_title};
+    use super::{MiniMode, PersistedMiniGeometry};
+
+    #[test]
+    fn mini_modes_have_separate_positions_and_only_compact_reuses_drawer_height() {
+        let saved: PersistedMiniGeometry =
+            serde_json::from_str(r#"{"x":30,"y":40,"height":344}"#).unwrap();
+        assert_ne!(MiniMode::Compact.geometry_key(), MiniMode::Ipod.geometry_key());
+        assert_eq!(MiniMode::Compact.size(Some(&saved)), (364.0, 344.0));
+        assert_eq!(MiniMode::Ipod.size(Some(&saved)), (200.0, 400.0));
+        assert_eq!(serde_json::to_string(&MiniMode::Ipod).unwrap(), "\"ipod\"");
+    }
+
+    #[test]
+    fn ipod_restores_width_with_fixed_aspect_ratio_and_size_limits() {
+        let saved = PersistedMiniGeometry { x: 10.0, y: 40.0, width: Some(275.0), height: 440.0 };
+        assert_eq!(MiniMode::Ipod.size(Some(&saved)), (275.0, 550.0));
+        assert_eq!(super::ipod_size(20.0), (160.0, 320.0));
+        assert_eq!(super::ipod_size(900.0), (320.0, 640.0));
+        assert_eq!(super::ipod_size(f64::NAN), (200.0, 400.0));
+    }
 
     #[test]
     fn clamped_window_rect_preserves_valid_position_and_rejects_unplugged_monitor() {
