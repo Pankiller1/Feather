@@ -1369,6 +1369,78 @@ mod tests {
     use super::*;
 
     #[test]
+    fn progressive_playback_decodes_a_short_silent_wave_without_an_output_device() {
+        use crate::audio::cache::{ProgressiveFileSource, ProgressiveStreamState};
+        use crate::audio::mixer::create_deck_ringbuf;
+        use std::io::Write;
+
+        // 100 ms of silent 48 kHz stereo PCM. Exercise the same MediaSource
+        // and sample queue as the online player without fetching any audio.
+        let path =
+            std::env::temp_dir().join(format!("feather-fixture-{}.part", rand::random::<u64>()));
+        let data_len = 4_800_u32 * 4;
+        let mut bytes = b"RIFF".to_vec();
+        bytes.extend((data_len + 36).to_le_bytes());
+        bytes.extend(b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
+        bytes.extend(48_000_u32.to_le_bytes());
+        bytes.extend(192_000_u32.to_le_bytes());
+        bytes.extend(b"\x04\0\x10\0data");
+        bytes.extend(data_len.to_le_bytes());
+        bytes.resize(44 + data_len as usize, 0);
+        File::create_new(&path).unwrap().write_all(&bytes).unwrap();
+        let shared = Arc::new(ProgressiveStreamState::new(
+            path.clone(),
+            Some(bytes.len() as u64),
+        ));
+        shared.notify_done(bytes.len() as u64, None);
+        let source = ProgressiveFileSource::open(shared).unwrap();
+        let control = Arc::new(DeckControl::new(13, 48_000));
+        control.playing.store(true, Ordering::Relaxed);
+        let decoder = Arc::clone(&control);
+        let (prod, mut cons) = create_deck_ringbuf();
+        let worker = thread::spawn(move || {
+            decode_source_into_deck(
+                Box::new(source),
+                None,
+                None,
+                None,
+                0,
+                48_000,
+                prod,
+                decoder,
+                |_| {},
+                |err| panic!("decoder failed: {err}"),
+            )
+        });
+        let deadline = std::time::Instant::now() + Duration::from_secs(4);
+        let mut samples = Vec::new();
+        while !worker.is_finished() && std::time::Instant::now() < deadline {
+            while let Some(value) = cons.try_pop() {
+                samples.push(value);
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+        control.stop_flag.store(true, Ordering::Release);
+        worker.join().unwrap().unwrap();
+        while let Some(value) = cons.try_pop() {
+            samples.push(value);
+        }
+        let spec = control.get_spec();
+        assert_eq!(
+            (
+                spec.track_seq,
+                spec.sample_rate,
+                spec.channels,
+                spec.bit_depth
+            ),
+            (13, 48_000, 2, 16)
+        );
+        assert!(samples.len() >= 9_500 && samples.iter().all(|v| *v == 0.0));
+        assert!(control.eof_reached.load(Ordering::Acquire));
+        assert!(!path.exists());
+    }
+
+    #[test]
     fn shared_audio_control_frame_accurate_clock_and_speed_change() {
         let ctrl = SharedAudioControl::new();
         ctrl.duration_ms.store(240_000, Ordering::Relaxed);

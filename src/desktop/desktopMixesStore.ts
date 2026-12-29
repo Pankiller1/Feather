@@ -1,3 +1,4 @@
+import { canUseKugou, scopedKey } from '@/services/providers/context';
 import { defineStore } from 'pinia';
 import { computed, shallowRef, watch } from 'vue';
 import { durableReference } from '@/utils/listeningHistory';
@@ -11,7 +12,9 @@ export type SavedMix = MixBase & ({ kind: 'smart'; recipe: MixRecipe } | { kind:
 
 export const useDesktopMixesStore = defineStore('desktopMixes', () => {
   const accounts = useAccountsStore();
-  const storageKey = computed(() => 'desktop.mixes.v1.' + (accounts.activeAccount?.userid || 'guest'));
+  const storageKey = computed(() => canUseKugou()
+    ? 'desktop.mixes.v1.' + (accounts.activeAccount?.userid || 'guest')
+    : scopedKey('desktop.mixes.v1'));
   const items = shallowRef<SavedMix[]>([]);
   const loaded = shallowRef(false);
   let chain = Promise.resolve();

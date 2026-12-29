@@ -22,7 +22,9 @@ import iconSend from '@iconify/icons-tabler/send';
 import iconThumbDown from '@iconify/icons-tabler/thumb-down';
 import { openAlbumFromSong, openArtistProfileFromSong } from '@/services/playback/artistNavigation';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
-import { usePlayerStore } from '@/stores/player';
+import { isLocalTrackSong, usePlayerStore } from '@/stores/player';
+import { useNeteaseLibraryStore } from '@/stores/neteaseLibrary';
+import { canUseKugou } from '@/services/providers/context';
 import { usePlaylistsStore } from '@/stores/playlists';
 import { usePluginsStore } from '@/stores/plugins';
 import { useUiStore } from '@/stores/ui';
@@ -33,6 +35,7 @@ import { useDesktopDownloadStore } from './desktopDownloadStore';
 
 const router = useRouter();
 const player = usePlayerStore();
+const online = computed(canUseKugou);
 const playlistsStore = usePlaylistsStore();
 const plugins = usePluginsStore();
 const ui = useUiStore();
@@ -83,9 +86,13 @@ const selectedSongs = computed(() => desktop.contextMenu.songs);
 const isBatch = computed(() => selectedSongs.value.length > 1);
 const playlistCtx = computed(() => desktop.contextMenu.playlistContext);
 
-const isFav = computed(() =>
-  Boolean(song.value?.hash && player.favoriteHashes.has(song.value.hash.toLowerCase())),
-);
+const isFav = computed(() => player.isSongFavorite(song.value));
+const neteaseTrack = computed(() => !online.value && !isBatch.value &&
+  song.value?.platform === 'netease' && !isLocalTrackSong(song.value));
+const playDisabled = computed(() => neteaseTrack.value && Boolean(song.value?.isGray));
+const nextDisabled = computed(() => playDisabled.value || (
+  neteaseTrack.value && player.currentSong?.platform === 'netease' && player.currentSong.id === song.value?.id
+));
 
 const canRemoveFromPlaylist = computed(() => {
   if (!playlistCtx.value?.isOwner || !playlistCtx.value?.listId) return false;
@@ -101,7 +108,7 @@ const menuStyle = computed(() => {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
   const menuW = 224;
-  const estimatedH = isBatch.value ? 186 : canRemoveFromPlaylist.value ? 444 : 406;
+  const estimatedH = !online.value ? (isBatch.value ? 80 : 240) : isBatch.value ? 186 : canRemoveFromPlaylist.value ? 444 : 406;
   const left = Math.max(12, Math.min(desktop.contextMenu.x, vw - menuW - 12));
   const top = Math.max(12, Math.min(desktop.contextMenu.y, vh - estimatedH - 12));
   return { left: `${left}px`, top: `${top}px`, width: `${menuW}px` };
@@ -112,16 +119,17 @@ function close() {
 }
 
 function playNow() {
-  if (!song.value) return;
+  if (!song.value || playDisabled.value) return;
   void player.playSong(song.value);
   close();
 }
 
 function playNext() {
+  if (nextDisabled.value) return;
   for (const s of [...selectedSongs.value].reverse()) {
     player.addToQueueNext(s);
   }
-  ui.showToast(t('desktop.ctx.playNext'));
+  if (!neteaseTrack.value) ui.showToast(t('desktop.ctx.playNext'));
   close();
 }
 
@@ -132,8 +140,12 @@ function toggleFav() {
 }
 
 function addToPlaylist() {
-  if (selectedSongs.value.length === 0) return;
-  ui.openAddToPlaylist(selectedSongs.value);
+  if (!song.value || !selectedSongs.value.length) return;
+  if (neteaseTrack.value) {
+    useNeteaseLibraryStore().openAdd(song.value);
+  } else if (online.value && selectedSongs.value.every(s => s.platform !== 'netease' || isLocalTrackSong(s))) {
+    ui.openAddToPlaylist(selectedSongs.value);
+  }
   close();
 }
 
@@ -268,6 +280,8 @@ onUnmounted(() => {
         v-if="!isBatch"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
+        :disabled="playDisabled"
+        :class="{ 'opacity-50 pointer-events-none': playDisabled }"
         @click="playNow"
       >
         <Icon :icon="iconPlayerPlayFilled" class="w-4 h-4 am-accent-text" />
@@ -277,6 +291,8 @@ onUnmounted(() => {
       <button
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
+        :disabled="nextDisabled"
+        :class="{ 'opacity-50 pointer-events-none': nextDisabled }"
         @click="playNext"
       >
         <Icon :icon="iconPlayerTrackNext" class="w-4 h-4 text-[var(--text-secondary)]" />
@@ -284,7 +300,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="canPushNextToRemote"
+        v-if="online && canPushNextToRemote"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         data-desktop-ctx-push-next-remote
@@ -295,7 +311,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="canWirelessSendLocal"
+        v-if="online && canWirelessSendLocal"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         data-desktop-ctx-wireless-send
@@ -306,7 +322,10 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="!isBatch"
+        v-if="!isBatch && (online || neteaseTrack || isLocalTrackSong(song))"
+        data-desktop-ctx-favorite
+        :aria-pressed="isFav"
+        :disabled="player.isFavoriteBusy(song)"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         @click="toggleFav"
@@ -316,6 +335,9 @@ onUnmounted(() => {
       </button>
 
       <button
+        v-if="online || neteaseTrack"
+        data-desktop-ctx-add
+        :disabled="player.isFavoriteBusy(song)"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         @click="addToPlaylist"
@@ -324,10 +346,10 @@ onUnmounted(() => {
         <span>{{ t('desktop.ctx.addToPlaylist') }}</span>
       </button>
 
-      <div class="my-1 border-t border-[var(--hairline)]" />
+      <div v-if="online || !isBatch" class="my-1 border-t border-[var(--hairline)]" />
 
       <button
-        v-if="!isBatch"
+        v-if="online && !isBatch"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         @click="openComments"
@@ -337,7 +359,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="!isBatch"
+        v-if="online && !isBatch"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         @click="openUnblock"
@@ -347,7 +369,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="!isBatch"
+        v-if="online && !isBatch"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         @click="openSimilarFromContext"
@@ -357,7 +379,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="!isBatch"
+        v-if="online && !isBatch"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         @click="openLyricPoster"
@@ -367,7 +389,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="!isBatch"
+        v-if="!isBatch && !neteaseTrack"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         @click="openTrackDiagnostics"
@@ -377,7 +399,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="!isBatch"
+        v-if="online && !isBatch"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         @click="goArtist"
@@ -387,7 +409,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="!isBatch && song.albumId"
+        v-if="online && !isBatch && song.albumId"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         @click="goAlbum"
@@ -397,7 +419,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="plugins.hasDesktopDownloadCapability"
+        v-if="online && plugins.hasDesktopDownloadCapability"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
         data-desktop-ctx-download
@@ -418,7 +440,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="canDislikeDaily"
+        v-if="online && canDislikeDaily"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[#ff9500]/12 flex items-center gap-2.5 text-[12.5px] font-medium text-[#e08200] cursor-pointer transition-colors mt-0.5"
         data-desktop-ctx-dislike
@@ -429,7 +451,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="canRemoveFromPlaylist"
+        v-if="online && canRemoveFromPlaylist"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[#e5484d]/12 flex items-center gap-2.5 text-[12.5px] font-medium text-[#e5484d] cursor-pointer transition-colors mt-0.5"
         @click="removeFromPlaylist"

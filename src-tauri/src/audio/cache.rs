@@ -56,10 +56,51 @@ pub struct AudioCacheStats {
 
 #[derive(Debug)]
 pub struct FetchedTrackMedia {
-    pub local_path: PathBuf,
+    pub file: PlaybackFile,
     pub content_length: u64,
     pub from_cache: bool,
     pub suspected_short_trial: bool,
+}
+
+/// Only a file we created exclusively can be owned by a prefetch. Decoder
+/// threads share the owner so clearing a staged track cannot race File::open.
+#[derive(Debug)]
+pub struct PlaybackFile {
+    path: PathBuf,
+    temporary: bool,
+}
+
+impl PlaybackFile {
+    pub(super) fn existing(path: PathBuf) -> Self {
+        Self { path, temporary: false }
+    }
+
+    fn create_part(path: PathBuf) -> io::Result<(Self, File)> {
+        let writer = File::create_new(&path)?;
+        Ok((Self { path, temporary: true }, writer))
+    }
+
+    fn commit(&mut self, cache: &DiskAudioCache, key: &str, suspected_trial: bool) -> Result<(), String> {
+        let path = cache.commit_file(key, self.path(), suspected_trial)?;
+        // A rejected trial stays at the temporary path and remains owned.
+        if path != self.path {
+            self.temporary = false;
+            self.path = path;
+        }
+        Ok(())
+    }
+
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for PlaybackFile {
+    fn drop(&mut self) {
+        if self.temporary {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -618,7 +659,7 @@ impl DiskAudioCache {
             .headers(hdrs.clone())
             .send()
             .await
-            .map_err(|e| format!("音频流请求失败: {e}"))?;
+            .map_err(|e| format!("音频流请求失败: {}", e.without_url()))?;
         if !resp.status().is_success() {
             return Err(format!("音频流返回 HTTP {}", resp.status().as_u16()));
         }
@@ -651,7 +692,7 @@ impl DiskAudioCache {
                 Ok(Some(Err(e))) => {
                     drop(writer);
                     let _ = fs::remove_file(&tmp_path);
-                    return Err(format!("音频流传输中断: {e}"));
+                    return Err(format!("音频流传输中断: {}", e.without_url()));
                 }
                 Ok(None) => {
                     stream_finished = true;
@@ -733,7 +774,7 @@ impl DiskAudioCache {
                             }
                             Ok(Some(Err(e))) => {
                                 needs_resume = true;
-                                last_err_msg = Some(format!("音频流后台传输中断: {e}"));
+                                last_err_msg = Some(format!("音频流后台传输中断: {}", e.without_url()));
                                 break;
                             }
                             Ok(None) => {
@@ -790,7 +831,7 @@ impl DiskAudioCache {
                             break;
                         }
                         Err(e) => {
-                            last_err_msg = Some(format!("断点续传连接失败: {e}"));
+                            last_err_msg = Some(format!("断点续传连接失败: {}", e.without_url()));
                             if retries_used >= PROGRESSIVE_MAX_RANGE_RETRIES {
                                 failed_err = last_err_msg;
                                 break;
@@ -847,7 +888,7 @@ impl DiskAudioCache {
             if let Some(existing) = self.lookup(key) {
                 let len = fs::metadata(&existing).map(|m| m.len()).unwrap_or(0);
                 return Ok(FetchedTrackMedia {
-                    local_path: existing,
+                    file: PlaybackFile::existing(existing),
                     content_length: len,
                     from_cache: true,
                     suspected_short_trial: false,
@@ -872,7 +913,7 @@ impl DiskAudioCache {
             .headers(hdrs.clone())
             .send()
             .await
-            .map_err(|e| format!("音频流请求失败: {e}"))?;
+            .map_err(|e| format!("音频流请求失败: {}", e.without_url()))?;
         if !resp.status().is_success() {
             return Err(format!("音频流返回 HTTP {}", resp.status().as_u16()));
         }
@@ -883,21 +924,16 @@ impl DiskAudioCache {
             Self::now_ms(),
             rand::random::<u32>()
         );
-        let tmp_path = self.dir.join(tmp_name);
-        let mut file = File::create(&tmp_path)
+        // Declare the writer last so cancellation or an error closes it
+        // before the owner attempts to unlink the file on Windows.
+        let (mut media, mut file) = PlaybackFile::create_part(self.dir.join(tmp_name))
             .map_err(|e| format!("创建临时音频文件失败: {e}"))?;
 
         let mut received: u64 = 0;
         let mut stream = resp.bytes_stream();
         while let Some(chunk) = stream.next().await {
-            let bytes = chunk.map_err(|e| {
-                let _ = fs::remove_file(&tmp_path);
-                format!("音频流传输中断: {e}")
-            })?;
-            file.write_all(&bytes).map_err(|e| {
-                let _ = fs::remove_file(&tmp_path);
-                format!("写入缓存流失败: {e}")
-            })?;
+            let bytes = chunk.map_err(|e| format!("音频流传输中断: {}", e.without_url()))?;
+            file.write_all(&bytes).map_err(|e| format!("写入缓存流失败: {e}"))?;
             received = received.saturating_add(bytes.len() as u64);
         }
         let _ = file.flush();
@@ -909,14 +945,12 @@ impl DiskAudioCache {
         let suspected_short_trial = premature_eof
             || (expected_dur_sec >= 120 && received > 0 && received < 520_000);
 
-        let final_path = if let Some(key) = cache_key.filter(|k| !k.trim().is_empty()) {
-            self.commit_file(key, &tmp_path, suspected_short_trial)?
-        } else {
-            tmp_path
-        };
+        if let Some(key) = cache_key.filter(|k| !k.trim().is_empty()) {
+            media.commit(self, key, suspected_short_trial)?;
+        }
 
         Ok(FetchedTrackMedia {
-            local_path: final_path,
+            file: media,
             content_length: received,
             from_cache: false,
             suspected_short_trial,
@@ -927,6 +961,103 @@ impl DiskAudioCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn incomplete_stream_is_flagged_on_start_and_prefetch_without_caching_it() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        // A local fixture is deliberately much too short for its advertised duration.
+        let server = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .await
+            .unwrap();
+        let url = format!("http://{}/fixture", server.local_addr().unwrap());
+        let serve = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (mut socket, _) = server.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    request.push(socket.read_u8().await.unwrap());
+                    assert!(request.len() < 8192);
+                }
+                socket
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 4096\r\nConnection: close\r\n\r\n",
+                    )
+                    .await
+                    .unwrap();
+                socket.write_all(&[0; 4096]).await.unwrap();
+            }
+        });
+        let client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
+        let root = std::env::temp_dir().join(format!("feather_stream_{}", rand::random::<u64>()));
+        let cache = Arc::new(DiskAudioCache::open(&root).unwrap());
+        let media = cache
+            .prepare_progressive_stream(&client, &url, None, None, Some(180_000))
+            .await
+            .unwrap();
+        let PreparedStreamMedia::Progressive {
+            source,
+            shared,
+            suspected_short_trial,
+        } = media
+        else {
+            panic!("unkeyed stream unexpectedly came from disk cache");
+        };
+        assert!(suspected_short_trial);
+        drop(source);
+        assert!(!shared.tmp_path.exists());
+
+        let next = cache
+            .fetch_or_get(&client, &url, None, None, Some(180_000))
+            .await
+            .unwrap();
+        let staged = next.file.path().to_owned();
+        assert!(next.suspected_short_trial && staged.exists());
+        drop(next);
+        assert!(!staged.exists());
+        assert_eq!(cache.stats().used_bytes, 0);
+        serve.await.unwrap();
+        drop(cache);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn only_owned_prefetch_parts_are_removed_after_the_last_decoder_releases_them() {
+        let root = std::env::temp_dir().join(format!("feather_prefetch_{}", rand::random::<u64>()));
+        fs::create_dir(&root).unwrap();
+        let cache = DiskAudioCache::open(&root).unwrap();
+        let path = cache.dir.join("stream_fixture.part");
+        let (file, mut writer) = PlaybackFile::create_part(path.clone()).unwrap();
+        writer.write_all(b"fixture").unwrap();
+        drop(writer);
+        let staged = Arc::new(file);
+        let decoder = Arc::clone(&staged);
+        drop(staged);
+        assert_eq!(fs::read(decoder.path()).unwrap(), b"fixture");
+        drop(decoder);
+        assert!(!path.exists());
+
+        let (mut cached, writer) = PlaybackFile::create_part(path.clone()).unwrap();
+        drop(writer);
+        cached.commit(&cache, "fixture", false).unwrap();
+        let durable = cached.path().to_path_buf();
+        drop(cached);
+        drop(PlaybackFile::existing(durable.clone()));
+        assert!(durable.exists());
+
+        // Caller-owned paths are never claimed, even with a matching name.
+        fs::write(&path, b"local").unwrap();
+        assert!(PlaybackFile::create_part(path.clone()).is_err());
+        drop(PlaybackFile::existing(path.clone()));
+        assert_eq!(fs::read(&path).unwrap(), b"local");
+        drop(cache);
+        let _ = fs::remove_dir_all(root);
+    }
 
     #[test]
     fn trial_clips_never_enter_durable_cache_and_lru_evicts_oldest() {

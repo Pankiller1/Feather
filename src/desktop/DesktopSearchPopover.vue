@@ -9,13 +9,18 @@ import iconFlame from '@iconify/icons-tabler/flame';
 import iconClock from '@iconify/icons-tabler/clock';
 import iconPlaylist from '@iconify/icons-tabler/playlist';
 import type { HotSearchItem, PlaylistSummary } from '@/types/music';
-import { kugouApi } from '@/services/kugou/kugouEngine';
+import { getCatalog } from '@/services/providers/registry';
+import { getMusicScope, getScopeRevision, scopedKey } from '@/services/providers/context';
+import { readScopedValue } from '@/services/providers/storage';
 import { echoSystem } from '@/native/echoSystem';
 import { usePlaylistsStore } from '@/stores/playlists';
 import { useSettingsStore } from '@/stores/settings';
 import { useI18n } from '@/i18n';
 import { useDesktopStore } from './desktopState';
+import { useDesktopText } from './desktopText';
 
+const scope = getMusicScope();
+const revision = getScopeRevision();
 const SEARCH_HISTORY_KEY = 'search.history.v1';
 
 const route = useRoute();
@@ -24,6 +29,10 @@ const playlistsStore = usePlaylistsStore();
 const settings = useSettingsStore();
 const desktop = useDesktopStore();
 const { t } = useI18n();
+const tr = useDesktopText();
+const searchHint = computed(() => scope.platform === 'netease'
+  ? tr('搜索歌曲或歌单…', '搜尋歌曲或歌單…', 'Search songs or playlists…')
+  : t('desktop.search.placeholder'));
 
 const inputRef = ref<HTMLInputElement | null>(null);
 const containerRef = ref<HTMLElement | null>(null);
@@ -36,7 +45,7 @@ const loadedHot = ref(false);
 
 const matchingPlaylists = computed<PlaylistSummary[]>(() => {
   const q = query.value.trim().toLowerCase();
-  if (!q) return [];
+  if (!q || scope.platform !== 'kugou') return [];
   return playlistsStore.playlists
     .filter((pl) => pl.name.toLowerCase().includes(q))
     .slice(0, 4);
@@ -52,11 +61,13 @@ const showHot = computed(() => settings.desktopShowSearchHotwords && hotItems.va
 const hasSuggestions = computed(() => Boolean(query.value.trim() || filteredHistory.value.length || showHot.value));
 
 async function loadDropdownData() {
-  const saved = await echoSystem.kvGetJson<string[]>(SEARCH_HISTORY_KEY, []);
+  const saved = await readScopedValue<string[]>(SEARCH_HISTORY_KEY, [], scope);
+  if (revision !== getScopeRevision()) return;
   history.value = Array.isArray(saved) ? saved.slice(0, 12) : [];
   if (settings.desktopShowSearchHotwords && !loadedHot.value) {
     loadedHot.value = true;
-    const tabs = await kugouApi.getHotSearchTabs().catch(() => []);
+    const tabs = await getCatalog()?.getHotSearchTabs().catch(() => []) ?? [];
+    if (revision !== getScopeRevision()) return;
     hotItems.value = (tabs[0]?.items || []).slice(0, 8);
   }
 }
@@ -66,7 +77,7 @@ function saveHistoryKeyword(kw: string) {
   if (!clean) return;
   const next = [clean, ...history.value.filter((h) => h !== clean)].slice(0, 12);
   history.value = next;
-  void echoSystem.kvSetJson(SEARCH_HISTORY_KEY, next);
+  void echoSystem.kvSetJson(scopedKey(SEARCH_HISTORY_KEY, scope), next);
 }
 
 function submitSearch(raw?: string) {
@@ -123,12 +134,12 @@ function clearInput() {
 function removeHistoryKeyword(kw: string) {
   const next = history.value.filter((h) => h !== kw);
   history.value = next;
-  void echoSystem.kvSetJson(SEARCH_HISTORY_KEY, next);
+  void echoSystem.kvSetJson(scopedKey(SEARCH_HISTORY_KEY, scope), next);
 }
 
 function clearAllHistory() {
   history.value = [];
-  void echoSystem.kvSetJson(SEARCH_HISTORY_KEY, []);
+  void echoSystem.kvSetJson(scopedKey(SEARCH_HISTORY_KEY, scope), []);
 }
 
 function closePopover() {
@@ -195,8 +206,8 @@ onUnmounted(() => {
         ref="inputRef"
         v-model="query"
         type="text"
-        :placeholder="desktop.isMac ? t('search.title') : t('desktop.search.placeholder')"
-        :aria-label="t('desktop.search.placeholder')"
+        :placeholder="desktop.isMac ? t('search.title') : searchHint"
+        :aria-label="searchHint"
         class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]"
         @focus="onFocus"
         @keydown.enter.prevent="submitSearch()"

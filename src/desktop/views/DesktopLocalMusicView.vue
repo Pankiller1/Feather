@@ -22,7 +22,7 @@ import { isDesktopRuntime } from '@/platform/runtime';
 import { usePlayerStore } from '@/stores/player';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
-import { useConnectStore } from '@/services/sync/meluneConnectService';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
 import { useDesktopLocalLibraryStore } from '../desktopLocalLibraryStore';
 import DesktopSongTable from '../DesktopSongTable.vue';
 import DesktopSegmentedGlider from '../components/DesktopSegmentedGlider.vue';
@@ -37,7 +37,7 @@ import {
 import { compareLocalAlbumTracks, formatFileSize, importDroppedAudioFiles, localTrackToSong } from '../localAudioHelper';
 
 const player = usePlayerStore();
-const connect = useConnectStore();
+const online = computed(canUseKugou);
 const localLib = useDesktopLocalLibraryStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -54,6 +54,7 @@ const keyword = ref('');
 const zoneDragOver = ref(false);
 
 let hydrationAbort = { aborted: false };
+let disposed = false;
 
 const localFavoriteCount = computed(() =>
   tracks.value.filter((tr) => player.isSongFavorite(localTrackToSong(tr))).length,
@@ -212,7 +213,8 @@ const folderGroups = computed<LocalGroupCard[]>(() => {
 });
 
 async function runCoverHydration(allowOnline: boolean, opts?: { silent?: boolean }) {
-  if (!tracks.value.length) return;
+  if (disposed || !tracks.value.length) return;
+  allowOnline = allowOnline && online.value;
   const silent = Boolean(opts?.silent);
   if (silent && missingCoverCount.value === 0) return;
   hydrationAbort.aborted = true;
@@ -272,6 +274,7 @@ async function removeCustomFolder(folderPath: string) {
 }
 
 async function importAudioFiles() {
+  const revision = getScopeRevision();
   if (!isDesktopRuntime()) {
     ui.showToast(t('desktop.local.desktopOnlyHint'));
     return;
@@ -286,6 +289,7 @@ async function importAudioFiles() {
       return;
     }
     localLib.mergeTracks(probed);
+    if (revision !== getScopeRevision()) return;
     const songs = probed.map(localTrackToSong);
     void player.playQueue(songs, 0);
     ui.showToast(t('desktop.local.importedAndPlayed', { count: songs.length }));
@@ -296,6 +300,7 @@ async function importAudioFiles() {
 }
 
 async function onDropZoneDrop(e: DragEvent) {
+  const revision = getScopeRevision();
   zoneDragOver.value = false;
   const files = Array.from(e.dataTransfer?.files || []);
   if (!files.length) return;
@@ -305,6 +310,7 @@ async function onDropZoneDrop(e: DragEvent) {
     return;
   }
   localLib.mergeTracks(droppedTracks);
+  if (revision !== getScopeRevision()) return;
   void player.playQueue(songs, 0);
   ui.showToast(t('desktop.local.importedAndPlayed', { count: songs.length }));
   void runCoverHydration(true);
@@ -341,6 +347,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  disposed = true;
   hydrationAbort.aborted = true;
 });
 </script>
@@ -383,7 +390,7 @@ onUnmounted(() => {
           </button>
 
           <button
-            v-if="tracks.length && (missingCoverCount > 0 || matchingCovers)"
+            v-if="online && tracks.length && (missingCoverCount > 0 || matchingCovers)"
             type="button"
             :disabled="matchingCovers"
             class="dt-ghost-btn"

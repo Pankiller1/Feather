@@ -6,6 +6,7 @@ import iconVolume from '@iconify/icons-tabler/volume';
 import iconVolumeOff from '@iconify/icons-tabler/volume-off';
 import { useI18n } from '@/i18n';
 import { isDesktopRuntime } from '@/platform/runtime';
+import { hexToRgb, hslToHex, rgbToHsl } from '@/services/playback/coverPalette';
 import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
 import { useDesktopStore } from './desktopState';
@@ -25,6 +26,17 @@ const progress = computed(() => {
 });
 const volume = computed(() => Math.round(desktop.volume * 100));
 const failedCover = ref('');
+const caseColor = computed(() => {
+  const url = song.value?.coverUrl;
+  if (settings.isDark || !url || url === failedCover.value || url !== player.paletteCoverUrl) return;
+  const { artworkColors, accentLight, hasCoverColor } = player.palette;
+  const sample = artworkColors?.[0] ?? accentLight;
+  if (hasCoverColor === false || !/^#[0-9a-f]{6}$/i.test(sample)) return;
+
+  // Keep the dominant hue, but limit the metal's brightness range for dark icons.
+  const { h, s, l } = rgbToHsl(hexToRgb(sample));
+  return hslToHex({ h, s: Math.min(.78, s * 1.15), l: .6 + l * .18 });
+});
 const showingSpectrum = ref(false);
 const screenHint = computed(() => showingSpectrum.value ? t('desktop.ipod.showCover') : t('desktop.ipod.showSpectrum'));
 const showingTrack = ref(false);
@@ -174,8 +186,8 @@ onUnmounted(() => {
 <template>
   <div class="ipod-stage" @wheel.prevent="onScroll">
     <section
-      class="ipod" :class="{ graphite: settings.isDark }"
-      :style="{ transform: 'scale(' + scale + ')' }"
+      class="ipod" :class="{ graphite: settings.isDark, tinted: caseColor }"
+      :style="{ transform: 'scale(' + scale + ')', '--ipod-metal': caseColor }"
       data-desktop-ipod-player data-tauri-drag-region
       :aria-label="t('desktop.titlebar.ipod')"
     >
@@ -248,6 +260,13 @@ onUnmounted(() => {
         </button>
       </div>
 
+      <button
+        type="button" class="minimize"
+        :title="t('desktop.titlebar.minimize')" :aria-label="t('desktop.titlebar.minimize')"
+        @keydown.space.stop @keydown.enter.stop
+        @click="desktop.runWindowAction('minimize')"
+      />
+
       <div
         class="resize-grip" role="slider" tabindex="0" data-tauri-drag-region="false"
         :title="t('desktop.ipod.resize')" :aria-label="t('desktop.ipod.resize')"
@@ -270,6 +289,12 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+@font-face {
+  font-family: 'Fusion Pixel';
+  src: url('/fonts/fusion-pixel/fusion-pixel-12px-proportional-latin.ttf.woff') format('woff');
+  font-display: swap;
+}
+
 /* Scale the complete case independently of the main workspace's font zoom. */
 :global(html.is-ipod) { zoom: 1 !important; }
 .ipod-stage {
@@ -281,12 +306,12 @@ onUnmounted(() => {
   user-select: none;
 }
 .ipod {
-  --case: linear-gradient(116deg, #f6f6f6, #d6d7d9 25%, #bfc1c3 63%, #d4d5d7 94%, #ececee);
+  --case: linear-gradient(116deg, #fffd, #ffffff5c 25%, transparent 63%, #fff5 94%, #fffb);
   --dial: linear-gradient(160deg, #fff 2%, #f6f6f6 45%, #e8e8e8);
   --ink: #75777a;
   --rim: #78797c;
   --light: #fffd;
-  --key: linear-gradient(145deg, #e8e9ea, #bfc1c4 86%);
+  --key: linear-gradient(145deg, #ffffffa3, transparent 86%);
   --press: #0002;
   flex: none;
   width: 200px;
@@ -299,10 +324,15 @@ onUnmounted(() => {
   gap: 42px;
   padding-top: 16px;
   border-radius: 18px;
-  background: var(--case);
+  background: var(--case) var(--ipod-metal, #bfc1c3);
+  transition: background-color .32s;
   box-shadow: inset 0 0 0 1px var(--rim), inset 0 2px 1px var(--light),
     inset 0 -2px 1px #0004, inset 0 0 6px 1px #0003, inset 0 0 0 3px #fff4;
 }
+@supports (color: color-mix(in srgb, red, blue)) {
+  .tinted { --rim: color-mix(in srgb, var(--ipod-metal) 44%, #181a1e); }
+}
+.tinted .ipod-actions button, .tinted .center { color: #303238; }
 .graphite {
   --case: linear-gradient(116deg, #606266, #414347 26%, #232528 68%, #313235 94%, #4e5053);
   --dial: linear-gradient(155deg, #2d2e30, #191a1c 68%, #111214);
@@ -343,6 +373,11 @@ onUnmounted(() => {
   overflow: hidden;
   color: white;
   text-align: left;
+}
+.display, .track {
+  font-family: 'Fusion Pixel', system-ui, sans-serif;
+  font-weight: 400;
+  letter-spacing: normal;
 }
 .display {
   position: absolute;
@@ -400,8 +435,8 @@ onUnmounted(() => {
   inset: auto 9px 9px;
   padding: 7px 9px 8px;
   border-radius: 9px;
-  font-size: 11px;
-  line-height: 15px;
+  font-size: 12px;
+  line-height: 16px;
   opacity: 0;
   transform: translateY(4px);
 }
@@ -411,7 +446,7 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.track strong { font-size: 12px; font-weight: 600; }
+.track strong { font-weight: 400; }
 .track > span { color: #fffd; }
 .screen:is(:hover, :focus-visible) .track:not(.obscured), .track.shown:not(.obscured) {
   opacity: 1;
@@ -462,9 +497,9 @@ onUnmounted(() => {
   border-radius: 12px;
   pointer-events: auto;
   color: #505357;
-  background: var(--key);
+  background: var(--key) var(--ipod-metal, #bfc1c4);
   box-shadow: 0 0 0 1px var(--rim), 0 1px 2px #0004, inset 0 1px 1px var(--light);
-  transition: filter .12s, transform .1s, box-shadow .1s;
+  transition: filter .12s, transform .1s, box-shadow .1s, background-color .32s;
 }
 .graphite .ipod-actions button { color: var(--ink); }
 .ipod-actions button:hover { filter: brightness(1.08); }
@@ -481,7 +516,7 @@ onUnmounted(() => {
   background: var(--dial);
   touch-action: none;
   overflow: hidden;
-  box-shadow: 0 1px 1px var(--light), 0 0 0 1px var(--rim),
+  box-shadow: 0 0 0 1px var(--rim), 0 1px 1px var(--light),
     inset 0 1px 2px #0003, inset 0 -1px 2px #0001;
 }
 .sector {
@@ -539,23 +574,49 @@ onUnmounted(() => {
   position: absolute;
   inset: 44px;
   border-radius: 50%;
-  background: var(--key);
+  background: var(--key) var(--ipod-metal, #bfc1c4);
   box-shadow: 0 0 0 1px var(--rim), 0 1.5px 2px #0005, inset 0 1px 1px var(--light);
-  transition: transform .1s, box-shadow .1s;
+  transition: transform .1s, box-shadow .1s, background-color .32s;
 }
 .center svg { width: 20px; height: 20px; }
 .ipod .center:active {
   transform: translateY(1px) scale(.975);
   box-shadow: 0 0 0 1px var(--rim), inset 0 2px 4px #0003;
 }
-.resize-grip {
+.minimize, .resize-grip {
   position: absolute;
-  right: 2px;
   bottom: 2px;
   width: 30px;
   height: 30px;
   display: grid;
   place-items: center;
+}
+.ipod .minimize {
+  left: 2px;
+  border-radius: 9px;
+  background: transparent;
+  color: #303238;
+}
+.graphite .minimize { color: var(--ink); }
+.minimize::before {
+  content: '';
+  /* Match the grip's visible edge insets without moving the hit area. */
+  position: relative;
+  left: 2px;
+  bottom: 1px;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  -webkit-mask: url('../../design/feather-air/line/Feather-tray.png') center / contain no-repeat;
+  mask: url('../../design/feather-air/line/Feather-tray.png') center / contain no-repeat;
+  pointer-events: none;
+  opacity: .72;
+  transition: opacity .14s, transform .14s;
+}
+.minimize:is(:hover, :focus-visible)::before { opacity: 1; transform: scale(1.1); }
+.minimize:active::before { transform: scale(.95); }
+.resize-grip {
+  right: 2px;
   border-radius: 50%;
   cursor: nwse-resize;
   touch-action: none;
@@ -565,6 +626,6 @@ onUnmounted(() => {
 .resize-grip svg { pointer-events: none; filter: drop-shadow(0 1px var(--light)); }
 .resize-grip:is(:hover, :focus-visible, :active) { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
-  .ipod *, .ipod .center { transition: none; }
+  .ipod, .ipod *, .ipod .center, .minimize::before { transition: none; }
 }
 </style>

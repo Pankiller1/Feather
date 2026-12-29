@@ -25,6 +25,7 @@ import { compareSongTitles } from '@/utils/songTitleSort';
 import { openAlbumFromSong, openArtistProfileFromSong } from '@/services/playback/artistNavigation';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
 import { usePlayerStore } from '@/stores/player';
+import { canUseKugou } from '@/services/providers/context';
 import { usePlaylistsStore } from '@/stores/playlists';
 import { usePluginsStore } from '@/stores/plugins';
 import { useSettingsStore } from '@/stores/settings';
@@ -77,6 +78,7 @@ const emit = defineEmits<{
 
 const router = useRouter();
 const player = usePlayerStore();
+const online = computed(canUseKugou);
 const playlistsStore = usePlaylistsStore();
 const plugins = usePluginsStore();
 const connect = useConnectStore();
@@ -588,7 +590,7 @@ defineExpose({
           <span>{{ t('desktop.table.batchPlayNext') }}</span>
         </button>
         <button
-          v-if="plugins.hasDesktopDownloadCapability"
+          v-if="online && plugins.hasDesktopDownloadCapability"
           type="button"
           class="h-7 px-2.5 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-primary)] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
           :disabled="selectedKeys.size === 0"
@@ -599,6 +601,7 @@ defineExpose({
           <span>{{ t('desktop.table.batchDownload') }}</span>
         </button>
         <button
+          v-if="online"
           type="button"
           class="h-7 px-2.5 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-primary)] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
           :disabled="selectedKeys.size === 0"
@@ -608,7 +611,7 @@ defineExpose({
           <span>{{ t('desktop.table.batchAddToPlaylist') }}</span>
         </button>
         <button
-          v-if="canBatchPushRemote"
+          v-if="online && canBatchPushRemote"
           type="button"
           class="h-7 px-2.5 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-primary)] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
           :disabled="selectedKeys.size === 0"
@@ -619,7 +622,7 @@ defineExpose({
           <span>推给设备</span>
         </button>
         <button
-          v-if="canBatchRemoveFromPlaylist"
+          v-if="online && canBatchRemoveFromPlaylist"
           type="button"
           class="h-7 px-2.5 rounded-full border-0 bg-transparent hover:bg-[#e5484d]/12 text-[#e5484d] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
           :disabled="selectedKeys.size === 0 || batchRemoving"
@@ -852,6 +855,7 @@ defineExpose({
           <!-- Artist (Clickable -> Artist Profile) -->
           <div class="min-w-0">
             <button
+              v-if="online"
               type="button"
               class="max-w-full truncate text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline border-0 bg-transparent p-0 text-left cursor-pointer"
               @click.stop="
@@ -863,12 +867,13 @@ defineExpose({
             >
               {{ entry.song.artist }}
             </button>
+            <span v-else class="block truncate text-[13px] text-[var(--text-secondary)]">{{ entry.song.artist }}</span>
           </div>
 
           <!-- Album (Clickable -> Album View) -->
           <div class="dt-col-album min-w-0">
             <button
-              v-if="entry.song.album"
+              v-if="online && entry.song.album"
               type="button"
               class="max-w-full truncate text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline border-0 bg-transparent p-0 text-left cursor-pointer"
               @click.stop="
@@ -877,6 +882,7 @@ defineExpose({
             >
               {{ entry.song.album }}
             </button>
+            <span v-else-if="entry.song.album" class="block truncate text-[13px] text-[var(--text-secondary)]">{{ entry.song.album }}</span>
             <span v-else class="text-[12px] text-[var(--text-tertiary)]">—</span>
           </div>
 
@@ -908,6 +914,7 @@ defineExpose({
             </button>
 
             <button
+              v-if="online"
               type="button"
               class="dt-row-secondary-action w-6 h-6 rounded-full border-0 bg-transparent hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
               :title="t('desktop.ctx.addToPlaylist')"
@@ -918,7 +925,7 @@ defineExpose({
             </button>
 
             <button
-              v-if="entry.song.hash"
+              v-if="online && entry.song.hash"
               type="button"
               class="dt-row-secondary-action w-6 h-6 rounded-full border-0 bg-transparent hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:am-accent-text flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
               :title="t('desktop.ctx.comments')"
@@ -929,7 +936,7 @@ defineExpose({
             </button>
 
             <button
-              v-if="entry.song.hash"
+              v-if="online && entry.song.hash"
               type="button"
               class="w-6 h-6 rounded-full border-0 bg-transparent hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:am-accent-text flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
               :title="t('desktop.context.download')"

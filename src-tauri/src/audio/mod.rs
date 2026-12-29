@@ -19,7 +19,7 @@ use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::http::HttpState;
-use cache::{AudioCacheStats, DiskAudioCache, PreparedStreamMedia, ProgressiveStreamState};
+use cache::{AudioCacheStats, DiskAudioCache, PlaybackFile, PreparedStreamMedia, ProgressiveStreamState};
 use convolver::{
     decode_impulse_bytes, decode_impulse_file, delete_local_spatial_ir, import_local_spatial_ir,
     list_local_spatial_irs, LocalSpatialEffectEntry,
@@ -45,6 +45,8 @@ pub struct PlayerTrackMetadata {
     pub album: String,
     pub cover_url: Option<String>,
     pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub require_full_track: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -215,7 +217,7 @@ enum SmtcMsg {
 #[derive(Debug, Clone)]
 struct PreparedUpcomingItem {
     payload: UpcomingTrackPayload,
-    local_file: PathBuf,
+    local_file: Arc<PlaybackFile>,
     staged_seq: Option<u64>,
 }
 
@@ -600,7 +602,7 @@ impl AudioEngineState {
 
         if let Some(item) = upcoming_opt {
             if let Ok(mut fg) = self.active_file.lock() {
-                *fg = Some(item.local_file);
+                *fg = Some(item.local_file.path().to_path_buf());
             }
             self.update_metadata(item.payload.metadata.clone());
             let _ = self.app.emit(
@@ -649,7 +651,7 @@ impl AudioEngineState {
         let Some(item) = candidate else {
             return;
         };
-        if !item.local_file.exists() {
+        if !item.local_file.path().exists() {
             return;
         }
         // Serialize the final staging decision with clear_upcoming. File access
@@ -717,11 +719,11 @@ impl AudioEngineState {
             }
             drop(ready);
 
-            let file_path = item.local_file.clone();
+            let file = item.local_file;
             let track_idx = item.payload.audio_track_index.filter(|&i| i >= 0);
             thread::spawn(move || {
                 let _ = decode_file_into_deck(
-                    &file_path,
+                    file.path(),
                     track_idx,
                     0,
                     out_rate,
@@ -927,7 +929,7 @@ impl AudioEngineState {
 
     fn start_file_on_mixer(
         &self,
-        file_path: PathBuf,
+        file: Arc<PlaybackFile>,
         audio_track_index: Option<i32>,
         seq: u64,
         start_position_ms: u64,
@@ -988,7 +990,7 @@ impl AudioEngineState {
             *guard = Some(ctrl.clone());
         }
         if let Ok(mut fguard) = self.active_file.lock() {
-            *fguard = Some(file_path.clone());
+            *fguard = Some(file.path().to_path_buf());
         }
         if let Ok(mut tguard) = self.active_audio_track_index.lock() {
             *tguard = audio_track_index;
@@ -1003,7 +1005,7 @@ impl AudioEngineState {
 
         thread::spawn(move || {
             let _ = decode_file_into_deck(
-                &file_path,
+                file.path(),
                 audio_track_index,
                 start_position_ms,
                 out_rate,
@@ -1201,7 +1203,7 @@ impl AudioEngineState {
                 return Ok(());
             }
             self.start_file_on_mixer(
-                local_path,
+                Arc::new(PlaybackFile::existing(local_path)),
                 track_idx,
                 seq,
                 start_pos,
@@ -1235,7 +1237,7 @@ impl AudioEngineState {
         match prepared {
             Ok(PreparedStreamMedia::CachedFile(path)) => {
                 self.start_file_on_mixer(
-                    path,
+                    Arc::new(PlaybackFile::existing(path)),
                     track_idx,
                     seq,
                     start_pos,
@@ -1250,6 +1252,11 @@ impl AudioEngineState {
                 shared,
                 suspected_short_trial,
             }) => {
+                if suspected_short_trial && options.metadata.require_full_track {
+                    self.is_buffering.store(false, Ordering::Relaxed);
+                    self.emit_state(false, false, false, seq);
+                    return Err("未收到完整音频，请检查播放权限或稍后重试".to_string());
+                }
                 if suspected_short_trial && !options.is_recovery.unwrap_or(false) {
                     let _ = self.app.emit(
                         "echo-player://playback-recovery",
@@ -1323,8 +1330,8 @@ impl AudioEngineState {
                     None
                 };
 
-                let resolved_path = if let Some(p) = local_opt.filter(|p| p.exists()) {
-                    Some(p)
+                let resolved = if let Some(p) = local_opt.filter(|p| p.exists()) {
+                    Some(PlaybackFile::existing(p))
                 } else {
                     engine
                         .cache
@@ -1337,14 +1344,15 @@ impl AudioEngineState {
                         )
                         .await
                         .ok()
-                        .map(|f| f.local_path)
+                        .filter(|f| !item.metadata.require_full_track || !f.suspected_short_trial)
+                        .map(|f| f.file)
                 };
 
                 if engine.track_seq.load(Ordering::Relaxed) != expected_seq {
                     return;
                 }
                 if idx == 0 {
-                    if let Some(local_file) = resolved_path {
+                    if let Some(local_file) = resolved {
                         if let Ok(mut g) = engine.upcoming_ready.lock() {
                             // A completed fetch must not recreate a cleared queue or
                             // overwrite an already staged deck on incremental prefetch.
@@ -1356,7 +1364,7 @@ impl AudioEngineState {
                             }
                             *g = Some(PreparedUpcomingItem {
                                 payload: item,
-                                local_file,
+                                local_file: Arc::new(local_file),
                                 staged_seq: None,
                             });
                         }
@@ -1427,7 +1435,9 @@ impl AudioEngineState {
     }
 
     pub fn stop(&self) {
-        let seq = self.track_seq.load(Ordering::Relaxed);
+        // Invalidate a load still waiting for its stream. Notify the UI using
+        // the stopped track's original sequence, not the invalidation token.
+        let seq = self.track_seq.fetch_add(1, Ordering::AcqRel);
         self.clear_upcoming();
         self.stop_all_decks();
         self.is_buffering.store(false, Ordering::Relaxed);

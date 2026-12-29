@@ -13,6 +13,7 @@ import iconUserHeart from '@iconify/icons-tabler/user-heart';
 import iconUserCheck from '@iconify/icons-tabler/user-check';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import type { ArtistSummary, PlaylistSummary } from '@/types/music';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import { getPlaylistCacheKey } from '@/services/playback/playlistCoverResolver';
 import { readPlaylistSnapshot } from '@/services/playback/playlistSnapshotCache';
@@ -70,7 +71,8 @@ function formatArtistFans(n: number): string {
 }
 
 async function fetchFollowedArtists(force = false) {
-  if (!accounts.isLoggedIn) {
+  const revision = getScopeRevision();
+  if (!canUseKugou() || !accounts.isLoggedIn) {
     followedArtists.value = [];
     artistsLoaded.value = false;
     artistsError.value = '';
@@ -80,9 +82,12 @@ async function fetchFollowedArtists(force = false) {
   loadingArtists.value = true;
   artistsError.value = '';
   try {
-    followedArtists.value = await kugouApi.getFollowedArtists();
+    const artists = await kugouApi.getFollowedArtists();
+    if (revision !== getScopeRevision()) return;
+    followedArtists.value = artists;
     artistsLoaded.value = true;
   } catch (e: any) {
+    if (revision !== getScopeRevision()) return;
     artistsError.value = e?.message || '拉取已关注歌手失败，请稍后重试';
   } finally {
     loadingArtists.value = false;
@@ -97,10 +102,12 @@ function openArtistDetail(artist: ArtistSummary) {
 }
 
 async function handleUnfollowArtist(artist: ArtistSummary) {
-  if (unfollowingArtistIds.value[artist.id]) return;
+  const revision = getScopeRevision();
+  if (!canUseKugou() || unfollowingArtistIds.value[artist.id]) return;
   unfollowingArtistIds.value = { ...unfollowingArtistIds.value, [artist.id]: true };
   try {
     const ok = await kugouApi.setArtistFollow(artist.id, false);
+    if (revision !== getScopeRevision()) return;
     if (ok) {
       followedArtists.value = followedArtists.value.filter((a) => a.id !== artist.id);
       ui.showToast(`已取消关注 ${artist.name}`);
@@ -108,7 +115,7 @@ async function handleUnfollowArtist(artist: ArtistSummary) {
       ui.showToast('取消关注失败，请稍后重试');
     }
   } catch {
-    ui.showToast('取消关注失败，请检查网络');
+    if (revision === getScopeRevision()) ui.showToast('取消关注失败，请检查网络');
   } finally {
     const next = { ...unfollowingArtistIds.value };
     delete next[artist.id];
@@ -150,8 +157,11 @@ function openPlaylist(pl: PlaylistSummary) {
 }
 
 async function quickPlayPlaylist(pl: PlaylistSummary) {
+  const revision = getScopeRevision();
+  const current = () => canUseKugou() && revision === getScopeRevision();
   const cacheKey = getPlaylistCacheKey(pl);
   const snap = await readPlaylistSnapshot(cacheKey).catch(() => null);
+  if (!current()) return;
   if (snap?.songs.length) {
     void player.playQueue(snap.songs, 0);
     return;
@@ -163,6 +173,7 @@ async function quickPlayPlaylist(pl: PlaylistSummary) {
       page: 1,
       pagesize: 100,
     });
+    if (!current()) return;
     if (res.songs.length) {
       void player.playQueue(res.songs, 0);
       return;
@@ -170,7 +181,7 @@ async function quickPlayPlaylist(pl: PlaylistSummary) {
   } catch {
     // fallback to detail route
   }
-  openPlaylist(pl);
+  if (current()) openPlaylist(pl);
 }
 
 function openCreateModal(ev?: MouseEvent) {
@@ -209,12 +220,13 @@ async function submitEditor() {
   editorSubmitting.value = true;
   try {
     const target = editingPlaylist.value;
-    await playlistsStore.updatePlaylist({
+    const updated = await playlistsStore.updatePlaylist({
       listId: target.listId || target.id,
       name: cleanName,
       intro: editorIntro.value.trim(),
       totalVer: target.totalVer,
     });
+    if (!updated) return;
     ui.showToast(t('playlist.updatedToast'));
     editorOpen.value = false;
   } catch (e: any) {
@@ -229,7 +241,7 @@ async function confirmDeletePlaylist() {
   if (!pl || deleting.value) return;
   deleting.value = true;
   try {
-    await playlistsStore.deletePlaylist(pl);
+    if (!await playlistsStore.deletePlaylist(pl)) return;
     const toastKey = pl.isOwner === false ? 'playlist.uncollectedToast' : 'playlist.deletedToast';
     ui.showToast(t(toastKey, { name: pl.name }));
     managingPlaylist.value = null;

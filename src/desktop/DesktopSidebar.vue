@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import { navGroups } from './sidebarLayout';
 import DesktopSearchPopover from './DesktopSearchPopover.vue';
+import DesktopPlatformSwitcher from './components/DesktopPlatformSwitcher.vue';
+import NeteaseSidebarPlaylists from './netease/NeteaseSidebarPlaylists.vue';
 import { useDesktopText } from './desktopText';
 import iconWand from '@iconify/icons-tabler/wand';
 import iconHome from '@iconify/icons-tabler/home';
@@ -39,6 +41,9 @@ import {
 import { usePlaylistsStore } from '@/stores/playlists';
 import { usePlayerStore } from '@/stores/player';
 import { useAccountsStore } from '@/stores/accounts';
+import { useNeteaseStore } from '@/stores/netease';
+import { usePlatformsStore } from '@/stores/platforms';
+import { getScopeRevision } from '@/services/providers/context';
 import { usePluginsStore } from '@/stores/plugins';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
@@ -61,6 +66,9 @@ const router = useRouter();
 const playlistsStore = usePlaylistsStore();
 const player = usePlayerStore();
 const accounts = useAccountsStore();
+const netease = useNeteaseStore();
+const platforms = usePlatformsStore();
+const kugouActive = computed(() => platforms.activePlatform === 'kugou');
 const plugins = usePluginsStore();
 const settings = useSettingsStore();
 const ui = useUiStore();
@@ -133,7 +141,7 @@ const playlistMenu = ref<{
 const discoverNav = computed(() =>
   [
     { id: 'home', path: '/home', label: t('desktop.nav.home'), icon: iconHome },
-    { id: 'daily', path: '/daily', label: t('desktop.nav.daily'), icon: iconSparkles },
+    { id: 'daily', path: '/daily', label: kugouActive.value ? t('desktop.nav.daily') : t('library.daily'), icon: iconSparkles },
     { id: 'fm', path: '/fm', label: t('desktop.nav.fm'), icon: iconRadio },
     { id: 'rankings', path: '/rankings', label: t('desktop.nav.rankings'), icon: iconTrophy },
     { id: 'new-songs', path: '/new-songs', label: t('desktop.nav.newSongs'), icon: iconDisc },
@@ -153,7 +161,8 @@ const libraryNav = computed(() =>
 
 const sections = computed(() => {
   const groups = navGroups(settings.desktopSidebarOrder, settings.desktopPinnedNavIds);
-  const visible = [...discoverNav.value, ...libraryNav.value];
+  const visible = [...discoverNav.value, ...libraryNav.value]
+    .filter(item => kugouActive.value || ['home', 'daily', 'library', 'local'].includes(item.id));
   const items = (group: string[]) => group.flatMap(id => visible.filter(item => item.id === id));
   return [
     { id: 'pinned', label: tr('置顶','置頂','Pinned'), items: items(groups.pinned) },
@@ -163,7 +172,7 @@ const sections = computed(() => {
 });
 
 const pinnedExtensionNav = computed(() => {
-  if (plugins.safeMode) return [];
+  if (!kugouActive.value || plugins.safeMode) return [];
   return getDesktopVisibleInstalledPlugins(plugins.installed)
     .filter((item) => item.enabled && settings.isDesktopPluginPinnedToSidebar(item.manifest))
     .map((item) => {
@@ -201,7 +210,7 @@ function isPinnedExtensionActive(item: { id: string; routePath: string; isDirect
 const footerNav = computed(() => [
   { id: 'plugins', path: '/desktop/plugins', label: t('desktop.nav.plugins'), icon: iconPuzzle },
   { id: 'settings', path: '/desktop/settings', label: t('desktop.nav.settings'), icon: iconSettings },
-]);
+].filter(item => kugouActive.value || item.id === 'settings'));
 
 function sortList(items: PlaylistSummary[]): PlaylistSummary[] {
   if (sortMode.value === 'default') return items;
@@ -250,6 +259,8 @@ function cycleSortMode() {
 }
 
 async function refreshPlaylistsFromCloud() {
+  if (!kugouActive.value || platforms.switching) return;
+  const revision = getScopeRevision();
   if (!accounts.isLoggedIn) {
     ui.loginModalOpen = true;
     return;
@@ -258,7 +269,7 @@ async function refreshPlaylistsFromCloud() {
   refreshingPlaylists.value = true;
   try {
     await playlistsStore.fetchPlaylists(true);
-    ui.showToast(t('common.done'));
+    if (revision === getScopeRevision()) ui.showToast(t('common.done'));
   } finally {
     refreshingPlaylists.value = false;
   }
@@ -292,8 +303,12 @@ function openPlaylist(pl: PlaylistSummary) {
 
 async function quickPlayPlaylist(pl: PlaylistSummary, shuffle = false) {
   playlistMenu.value.open = false;
+  const revision = getScopeRevision();
+  const current = () => !platforms.switching && kugouActive.value && revision === getScopeRevision();
+  if (!current()) return;
   const cacheKey = getPlaylistCacheKey(pl);
   const snap = await readPlaylistSnapshot(cacheKey).catch(() => null);
+  if (!current()) return;
   let tracks = snap?.songs || [];
   if (!tracks.length) {
     const res = await kugouApi
@@ -305,11 +320,13 @@ async function quickPlayPlaylist(pl: PlaylistSummary, shuffle = false) {
       })
       .catch(() => ({ songs: [] }));
     tracks = res.songs;
+    if (!current()) return;
   }
   if (tracks.length) {
     const ordered = pl.isFavorite
       ? resolveFavoriteQuickPlaySongs(tracks)
       : sortPlaylistSongs(tracks, await readPlaylistSortPref(cacheKey, false));
+    if (!current()) return;
     const idx = shuffle ? Math.floor(Math.random() * ordered.length) : 0;
     void player.playQueue(ordered, idx, shuffle ? 'shuffle' : 'sequence');
   } else {
@@ -319,12 +336,15 @@ async function quickPlayPlaylist(pl: PlaylistSummary, shuffle = false) {
 
 async function handleDeletePlaylistFromMenu(pl: PlaylistSummary) {
   playlistMenu.value.open = false;
-  if (pl.isFavorite) return;
+  if (!kugouActive.value || platforms.switching || pl.isFavorite) return;
+  const revision = getScopeRevision();
   try {
-    await playlistsStore.deletePlaylist(pl);
+    const deleted = await playlistsStore.deletePlaylist(pl);
+    if (!deleted || revision !== getScopeRevision()) return;
     const key = pl.isOwner === false ? 'playlist.uncollectedToast' : 'playlist.deletedToast';
     ui.showToast(t(key, { name: pl.name }));
   } catch (e: any) {
+    if (revision !== getScopeRevision()) return;
     ui.showToast(e?.message || t('playlist.actionFailed'));
   }
 }
@@ -363,6 +383,7 @@ function toggleCreatePlaylistPopover(ev: MouseEvent) {
 }
 
 function onSidebarPlaylistCreated(created: PlaylistSummary) {
+  if (!kugouActive.value || platforms.switching) return;
   activePlaylistTab.value = 'created';
   openPlaylist(created);
 }
@@ -384,6 +405,8 @@ async function onPlaylistDrop(e: DragEvent, pl: PlaylistSummary) {
   e.preventDefault();
   const dropped = desktop.draggingSongs.length > 0 ? [...desktop.draggingSongs] : [];
   desktop.endDragSongs();
+  if (!kugouActive.value || platforms.switching) return;
+  const revision = getScopeRevision();
 
   if (dropped.length === 0 && e.dataTransfer?.types.includes(MELUNE_DRAG_MIME)) {
     return;
@@ -399,8 +422,10 @@ async function onPlaylistDrop(e: DragEvent, pl: PlaylistSummary) {
   }
   try {
     await playlistsStore.addSongsToPlaylist(pl, cloudSongs);
+    if (revision !== getScopeRevision()) return;
     ui.showToast(t('desktop.sidebar.dropAdded', { count: cloudSongs.length, name: pl.name }));
   } catch (err: any) {
+    if (revision !== getScopeRevision()) return;
     ui.showToast(err?.message || t('desktop.sidebar.dropFailed'));
   }
 }
@@ -424,6 +449,7 @@ onUnmounted(() => {
     style="width: var(--dt-sidebar-width)"
     data-desktop-sidebar
   >
+    <DesktopPlatformSwitcher :compact="desktop.sidebarCompact" />
     <DesktopSearchPopover v-if="desktop.isMac" class="dt-rail-search" />
     <div
       ref="sidebarScrollRef"
@@ -501,8 +527,13 @@ onUnmounted(() => {
         </div>
       </div>
 
+      <NeteaseSidebarPlaylists
+        v-if="platforms.activePlatform === 'netease' && !platforms.switching && !desktop.sidebarCompact &&
+          netease.loggedIn && settings.isDesktopSidebarItemVisible('playlists')"
+      />
+
       <!-- EchoMusic Dual-Category Playlists (Section Toolbar + Full-Width Tab Switcher) -->
-      <div v-if="!desktop.sidebarCompact && accounts.isLoggedIn && settings.isDesktopSidebarItemVisible('playlists')" data-sidebar-playlists-section>
+      <div v-if="kugouActive && !desktop.sidebarCompact && accounts.isLoggedIn && settings.isDesktopSidebarItemVisible('playlists')" data-sidebar-playlists-section>
         <div class="px-2 pb-1.5 flex items-center justify-between gap-1">
           <span class="text-[11.5px] font-semibold text-[var(--text-secondary)] select-none">
             {{ t('desktop.nav.playlists') }}

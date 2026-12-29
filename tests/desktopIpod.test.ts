@@ -7,6 +7,7 @@ import DesktopIpodSpectrum from '@/desktop/components/DesktopIpodSpectrum.vue';
 import { startWheelGesture, type WheelKey } from '@/desktop/ipodWheel';
 import { ipodDragWidth } from '@/desktop/ipodSize';
 import { useDesktopStore } from '@/desktop/desktopState';
+import { buildPaletteFromSamples, hexToRgb, rgbToHsl } from '@/services/playback/coverPalette';
 import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
 import { echoPlayer } from '@/native/echoPlayer';
@@ -82,6 +83,51 @@ describe('iPod click wheel', () => {
   });
 });
 
+describe('iPod case finish', () => {
+  function preview() {
+    const pinia = createPinia();
+    const settings = useSettingsStore(pinia);
+    settings.appearance = 'light';
+    const player = usePlayerStore(pinia);
+    player.queue = [{ id: '1', hash: '', title: 'Song', artist: '', album: '', duration: 180, coverUrl: 'art.jpg' }];
+    player.currentIndex = 0;
+    player.paletteCoverUrl = 'art.jpg';
+    // A small red patch is more vivid than the main teal area.
+    player.palette = buildPaletteFromSamples(['#168e79', '#168e79', '#168e79', '#ff0000'].map(hexToRgb));
+    const render = () => renderToString(createSSRApp(DesktopIpodPlayer).use(pinia));
+    return { player, settings, render };
+  }
+
+  it('uses the dominant artwork hue even with a fixed accent and keeps dark mode graphite', async () => {
+    const { settings, render } = preview();
+    settings.accentMode = 'apple-music-red';
+    const metal = (await render()).match(/--ipod-metal:(#[\da-f]{6})/i)?.[1];
+    expect(metal).toBeDefined();
+    const hue = (hex: string) => rgbToHsl(hexToRgb(hex)).h;
+    expect(Math.abs(hue(metal!) - hue('#168e79'))).toBeLessThan(2);
+
+    settings.appearance = 'dark';
+    const dark = await render();
+    expect(dark).toContain('graphite');
+    expect(dark).not.toContain('--ipod-metal');
+  });
+
+  it('keeps the silver case for missing, pending or monochrome artwork', async () => {
+    const { player, render } = preview();
+    player.queue[0].coverUrl = '';
+    player.paletteCoverUrl = '';
+    expect(await render()).not.toContain('--ipod-metal');
+
+    player.queue[0].coverUrl = 'next.jpg';
+    player.paletteCoverUrl = 'art.jpg';
+    expect(await render()).not.toContain('--ipod-metal');
+
+    player.paletteCoverUrl = 'next.jpg';
+    player.palette = buildPaletteFromSamples([hexToRgb('#777777')]);
+    expect(await render()).not.toContain('--ipod-metal');
+  });
+});
+
 describe('desktop mini window synchronization', () => {
   beforeEach(() => { setActivePinia(createPinia()); });
   afterEach(() => {
@@ -118,6 +164,23 @@ describe('desktop mini window synchronization', () => {
     desktop.windowState.miniMode = 'compact';
     desktop.resizeIpod(250);
     expect(resize.mock.calls).toEqual([[225, false], [320, true]]);
+  });
+
+  it('offers a labeled minimize button and preserves the iPod session when minimized', async () => {
+    const pinia = createPinia();
+    useSettingsStore(pinia).locale = 'zh-CN';
+    const desktop = useDesktopStore(pinia);
+    await desktop.setMiniMode('ipod');
+    desktop.resizeIpod(240);
+    const html = await renderToString(createSSRApp(DesktopIpodPlayer).use(pinia));
+    expect(html).toMatch(/<button[^>]*title="最小化"[^>]*aria-label="最小化"/);
+
+    __setMeluneRuntimeForTest('tauri');
+    const action = vi.spyOn(tauriSystemBridge, 'windowAction').mockResolvedValue({ ...desktop.windowState });
+    await desktop.runWindowAction('minimize');
+    expect(action).toHaveBeenCalledExactlyOnceWith('minimize');
+    expect(desktop.windowState.miniMode).toBe('ipod');
+    expect(desktop.ipodWidth).toBe(240);
   });
 
   it('starts on artwork and keeps 12 pixel columns in every playback state', async () => {

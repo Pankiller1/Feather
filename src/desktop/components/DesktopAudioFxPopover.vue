@@ -23,11 +23,14 @@ import {
 } from '@/services/kugou/kugouEngine';
 import { SONG_EFFECT_OPTIONS, type SongEffectId } from '@/constants/songEffects';
 import { usePlayerStore } from '@/stores/player';
+import { canUseKugou } from '@/services/providers/context';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import { useApplePaneTransition } from '@/composables/useApplePaneTransition';
 import { useDesktopStore } from '../desktopState';
+import { useDesktopText } from '../desktopText';
+import { useDesktopQuality } from '../useDesktopQuality';
 
 const props = defineProps<{
   open: boolean;
@@ -46,9 +49,16 @@ const settings = useSettingsStore();
 const ui = useUiStore();
 const desktop = useDesktopStore();
 const { t } = useI18n();
+const tr = useDesktopText();
+const { showQuality, preferenceLabel, qualityOptions, displayedQuality, isQualityAvailable, neteaseTrack } = useDesktopQuality();
 
-const activeTab = ref<FxTab>('song');
-const spatialSub = ref<SpatialSub>('artist');
+const online = computed(canUseKugou);
+const activeTab = ref<FxTab>(online.value ? 'song' : 'eq');
+const spatialSub = ref<SpatialSub>(online.value ? 'artist' : 'mine');
+watch(online, available => {
+  activeTab.value = available ? 'song' : 'eq';
+  spatialSub.value = available ? 'artist' : 'mine';
+});
 const applyingSpatialId = ref('');
 const spatialSubDirection = ref<'forward' | 'backward'>('forward');
 
@@ -89,31 +99,13 @@ const marketEffects = ref<SpatialEffectItem[]>([]);
 const marketQuery = ref('');
 const loadingMarket = ref(false);
 
-const navItems = computed<Array<{ id: FxTab; label: string }>>(() => [
+const navItems = computed(() => ([
   { id: 'song', label: t('desktop.audioFx.tabSong') },
   { id: 'eq', label: 'EQ & 响度' },
   { id: 'spatial', label: t('desktop.audioFx.tabSpatial') },
   { id: 'market', label: t('desktop.audioFx.tabMarket') },
-  { id: 'output', label: '音质与声卡' },
-]);
-
-const qualityOptions = computed<Array<{ id: AudioQuality; label: string }>>(() => [
-  { id: 'high', label: t('settings.qualityHigh') },
-  { id: 'flac', label: t('settings.qualityFlac') },
-  { id: '320', label: t('settings.quality320') },
-  { id: '128', label: t('settings.quality128') },
-]);
-
-const displayedQuality = computed<AudioQuality>(() =>
-  player.currentSong && player.activeStreamQuality ? player.activeStreamQuality : settings.quality,
-);
-
-function isQualityAvailable(q: AudioQuality): boolean {
-  if (!player.currentSong) return true;
-  const avail = player.availableQualities;
-  if (!avail || avail.length === 0) return true;
-  return avail.includes(q);
-}
+  { id: 'output', label: showQuality.value ? tr('音质与声卡', '音質與音效卡', 'Quality & output') : t('desktop.settings.outputDevice') },
+] as const).filter(item => online.value || (item.id !== 'market' && item.id !== 'song')));
 
 function pickQuality(q: AudioQuality) {
   if (!isQualityAvailable(q)) return;
@@ -184,7 +176,7 @@ async function selectSongEffect(id: SongEffectId) {
 }
 
 async function ensureArtistEffects(force = false) {
-  if (loadingArtist.value || (artistEffects.value.length > 0 && !force)) return;
+  if (!online.value || loadingArtist.value || (artistEffects.value.length > 0 && !force)) return;
   loadingArtist.value = true;
   try {
     artistEffects.value = await kugouApi.getArtistSpatialEffects(1, 30);
@@ -196,10 +188,11 @@ async function ensureArtistEffects(force = false) {
 }
 
 async function ensureHeadphones(force = false) {
-  if (loadingHeadphone.value || (headphoneBrands.value.length > 0 && !force)) return;
+  if (!online.value || loadingHeadphone.value || (headphoneBrands.value.length > 0 && !force)) return;
   loadingHeadphone.value = true;
   try {
     const brands = await kugouApi.getHeadphoneBrands(1, 50);
+    if (!online.value) return;
     headphoneBrands.value = brands;
     if (brands.length > 0 && !selectedBrandId.value) {
       await pickBrand(brands[0].brandId);
@@ -248,7 +241,7 @@ async function removeLocalIr(loc: LocalSpatialEffectItem) {
 }
 
 async function ensureMarket(force = false) {
-  if (loadingMarket.value || (marketEffects.value.length > 0 && !force)) return;
+  if (!online.value || loadingMarket.value || (marketEffects.value.length > 0 && !force)) return;
   loadingMarket.value = true;
   try {
     const res = await kugouApi.getMarketplaceSpatialEffects({
@@ -354,7 +347,7 @@ onMounted(() => {
         </nav>
 
         <button
-          v-if="hasAnyFx"
+          v-if="online && hasAnyFx"
           type="button"
           class="dt-spring-press w-full h-8 px-2.5 rounded-[10px] border border-[var(--hairline)] bg-[var(--bg-subtle)] hover:bg-[var(--dt-hover-row)] text-[11.5px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center gap-1 cursor-pointer"
           @click="player.resetAllAudioEffects()"
@@ -369,6 +362,7 @@ onMounted(() => {
         <div class="pt-pane-stage" style="--pt-pane-bg: var(--dt-popover-solid, var(--bg-card));">
         <!-- Tab 1: Song Stem Effects (EchoMusic 3-column card grid) -->
         <div
+          v-if="online"
           class="pt-pane dt-scroll p-4 space-y-3.5"
           :class="fxPaneTransition.getPaneClass(0)"
           :aria-hidden="activeFxTabIndex !== 0"
@@ -526,7 +520,7 @@ onMounted(() => {
                   { id: 'artist', label: t('audio.spatialArtist') },
                   { id: 'headphone', label: t('audio.spatialHeadphone') },
                   { id: 'mine', label: t('audio.spatialMine') },
-                ] as const)"
+                ] as const).filter(item => online || item.id === 'mine')"
                 :key="sub.id"
                 type="button"
                 class="h-7 px-2.5 rounded-full border text-[11.5px] font-semibold cursor-pointer transition-all"
@@ -674,6 +668,7 @@ onMounted(() => {
 
         <!-- Tab 4: Spatial FX Marketplace -->
         <div
+          v-if="online"
           class="pt-pane dt-scroll p-4 space-y-3"
           :class="fxPaneTransition.getPaneClass(3)"
           :aria-hidden="activeFxTabIndex !== 3"
@@ -743,12 +738,17 @@ onMounted(() => {
             <div class="text-[12.5px] font-bold am-accent-text tabular-nums mt-0.5">{{ activeSpecLabel }}</div>
           </div>
 
-          <div class="space-y-1.5">
-            <div class="text-[11.5px] font-bold text-[var(--text-secondary)]">当前曲目音质</div>
+          <div v-if="showQuality" class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1 text-[11.5px] font-bold text-[var(--text-secondary)]">
+              <span>{{ online ? tr('当前曲目音质', '目前曲目音質', 'Track quality') : preferenceLabel }}</span>
+              <span v-if="neteaseTrack && player.sourceTag" class="am-accent-text">{{ player.sourceTag }}</span>
+            </div>
             <div class="grid grid-cols-2 gap-1.5">
               <button
                 v-for="q in qualityOptions"
                 :key="q.id"
+                :data-quality-option="q.id"
+                :aria-pressed="displayedQuality === q.id"
                 type="button"
                 class="h-8.5 px-2.5 rounded-[10px] border text-[12px] font-semibold flex items-center justify-between gap-1.5 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 :class="

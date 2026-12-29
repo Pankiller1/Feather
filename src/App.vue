@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconX from '@iconify/icons-tabler/x';
@@ -18,6 +18,12 @@ import { hydratePlaylistCoverCache } from '@/services/playback/playlistCoverReso
 import { FALLBACK_APP_VERSION } from '@/utils/appVersion';
 import { buildLocalSyncEnvelope, mergeIncomingLanStatsPayload } from '@/services/sync/meluneSyncRunner';
 import { useSettingsStore } from '@/stores/settings';
+import { canUseKugou, getMusicScope, getScopeRevision } from '@/services/providers/context';
+import { usePlatformsStore } from '@/stores/platforms';
+import { useNeteaseStore } from '@/stores/netease';
+import { useNeteaseLibraryStore } from '@/stores/neteaseLibrary';
+import { useDesktopDownloadStore } from '@/desktop/desktopDownloadStore';
+import { usePlaylistsStore } from '@/stores/playlists';
 import { useAccountsStore } from '@/stores/accounts';
 import { usePluginsStore } from '@/stores/plugins';
 import { usePlayerStore } from '@/stores/player';
@@ -75,20 +81,22 @@ const mountedOverlays = reactive({
 const router = useRouter();
 const settings = useSettingsStore();
 const accounts = useAccountsStore();
+const platforms = usePlatformsStore();
+const desktopHydrated = ref(false);
 const plugins = usePluginsStore();
 const player = usePlayerStore();
 const stats = useStatsStore();
 const statsReady = ref(false);
 const loadStats = ref(false);
 let archiveLoad = Promise.resolve();
-watch(() => loadStats.value && (isDesktopUiMode() ? accounts.activeAccount?.userid || '' : undefined), (account, _, onCleanup) => {
-  if (account === false) return;
+watch(() => loadStats.value && (isDesktopUiMode() ? getMusicScope() : undefined), (scope, _, onCleanup) => {
+  if (scope === false) return;
   statsReady.value = false;
   let cancelled = false;
   onCleanup(() => { cancelled = true; });
   archiveLoad = archiveLoad.then(async () => {
     if (cancelled) return;
-    await stats.hydrate(account);
+    await stats.hydrate(scope?.userId, scope?.platform);
     if (!cancelled) statsReady.value = true;
   }).catch(error => console.warn('Replay archive unavailable', error));
 });
@@ -450,6 +458,76 @@ function openRequestedPluginSurface(pluginId: string) {
   plugins.openPlugin(cleanId);
 }
 
+let launchHooksDue = false;
+function runPendingLaunchHooks() {
+  if (!launchHooksDue || !canUseKugou()) return;
+  launchHooksDue = false;
+  void plugins.runLaunchHooks();
+}
+
+function warmActivePlatform() {
+  if (!onlineServicesStarted) return;
+  if (!canUseKugou()) {
+    player.warmRestoredNeteaseTrack();
+    const current = getScopeRevision();
+    void useNeteaseStore().verify().then(() => {
+      if (getScopeRevision() === current) void useNeteaseLibraryStore().refreshLikes();
+    });
+    return;
+  }
+  runPendingLaunchHooks();
+  const revision = getScopeRevision();
+  void initKugouEngine().then(() => {
+    if (revision === getScopeRevision()) player.syncNativeContextAndCatalog(true);
+  });
+  if (accounts.activeAccount) {
+    void player.ensureFavoriteListReady();
+    void accounts.refreshAccountProfile(accounts.activeAccount.userid).finally(() => {
+      if (revision !== getScopeRevision()) return;
+      player.syncNativeContextAndCatalog(true);
+      if (accounts.isLoggedIn) void player.ensureFavoriteListReady();
+    });
+  }
+}
+
+async function suspendDesktopSession() {
+  const downloads = useDesktopDownloadStore();
+  await downloads.suspendPlatformDownloads();
+  try {
+    await player.suspendPlatformSession();
+  } catch (error) {
+    await downloads.ensureInitialized();
+    throw error;
+  }
+  usePlaylistsStore().reset();
+  ui.clearToast();
+  ui.closeSongActions();
+  ui.loginModalOpen = false;
+  ui.accountSheetOpen = false;
+  ui.commentsSheetSong = null;
+  ui.addToPlaylistSongs = null;
+  ui.artistPickerCandidates = null;
+  ui.unblockModalSong = null;
+  ui.lyricPosterSong = null;
+  ui.portraitCoverWallOpen = false;
+}
+
+async function resumeDesktopSession() {
+  await router.replace('/home');
+  await nextTick();
+  await Promise.all([
+    player.resumePlatformSession(), hydratePlaylistCoverCache(), archiveLoad,
+    canUseKugou() && useDesktopDownloadStore().ensureInitialized(),
+  ]);
+  warmActivePlatform();
+}
+
+// Shared controls may request a login from a local track. Never open a
+// KuGou dialog on behalf of a provider without its own login flow.
+watch(() => ui.loginModalOpen, open => {
+  if (open && !canUseKugou()) ui.loginModalOpen = false;
+});
+
 /**
  * Strictly gated behind explicit user acceptance of ComplianceDisclaimerModal:
  * ZERO external network requests or plugin launch hooks fire before the user agrees!
@@ -460,19 +538,9 @@ function startOnlineServicesOnce() {
   complianceReady.value = true;
 
   // Stage 2 staggered background init: keep first 1.2s completely free for buttery 120fps touch/scroll!
+  const revision = getScopeRevision();
   setTimeout(() => {
-    void initKugouEngine().then(() => {
-      player.syncNativeContextAndCatalog(true);
-    });
-    if (accounts.activeAccount) {
-      void player.ensureFavoriteListReady();
-      void accounts.refreshAccountProfile(accounts.activeAccount.userid).finally(() => {
-        player.syncNativeContextAndCatalog(true);
-        if (accounts.isLoggedIn) {
-          void player.ensureFavoriteListReady();
-        }
-      });
-    }
+    if (revision === getScopeRevision()) warmActivePlatform();
   }, 450);
 
   if (pendingOpenNowPlayingOnConsent && player.currentSong) {
@@ -495,7 +563,8 @@ function startOnlineServicesOnce() {
   }
 
   setTimeout(() => {
-    void plugins.runLaunchHooks();
+    launchHooksDue = true;
+    runPendingLaunchHooks();
   }, 2600);
 
   // Plugin-gated mobile LAN auto-discovery, symmetric host mode & built-in TV Connect Host
@@ -611,6 +680,7 @@ watch(
   (ts) => {
     if (!ts) return;
     player.recoverOnNetworkRestored();
+    if (!canUseKugou()) return;
     void initKugouEngine().then(() => {
       player.syncNativeContextAndCatalog(true);
     });
@@ -779,9 +849,15 @@ onMounted(async () => {
   // Stage 0 critical local hydration ONLY (zero plugin compile blocking before first paint!)
   await Promise.all([
     settings.hydrate(),
-    accounts.hydrate({ deferNetworkRefresh: true }),
-    player.hydrate(),
-    hydratePlaylistCoverCache(),
+    (async () => {
+      if (desktopMode.value) {
+        await platforms.hydrate({ suspend: suspendDesktopSession, resume: resumeDesktopSession });
+      } else {
+        await accounts.hydrate({ deferNetworkRefresh: true });
+      }
+      await Promise.all([player.hydrate(), hydratePlaylistCoverCache()]);
+      desktopHydrated.value = true;
+    })(),
   ]);
 
   // Instant 0ms cold launch by default! Only play brand splash when explicitly enabled in Settings.
@@ -868,7 +944,7 @@ onMounted(async () => {
 
 <template>
   <template v-if="desktopMode">
-    <DesktopShellAsync v-if="complianceReady" />
+    <DesktopShellAsync v-if="complianceReady && desktopHydrated" />
   </template>
   <template v-else-if="tvMode">
     <TvShellAsync v-if="complianceReady" />
@@ -881,22 +957,22 @@ onMounted(async () => {
     <NowPlayingSheet />
   </template>
   <ReplayDelivery
-    v-if="complianceReady && statsReady && !tvMode && !carMode"
+    v-if="complianceReady && statsReady && !tvMode && !carMode && canUseKugou()"
     :desktop-mode="desktopMode"
   />
   <FoliaPortraitWallStage v-if="mountedOverlays.portraitWall" />
   <AudioEffectSheet v-if="mountedOverlays.audioEffect" />
-  <AccountVipSheet v-if="mountedOverlays.accountVip" />
-  <LoginModal v-if="mountedOverlays.login" />
+  <AccountVipSheet v-if="mountedOverlays.accountVip && canUseKugou()" />
+  <LoginModal v-if="mountedOverlays.login && canUseKugou()" />
   <SongActionSheet v-if="mountedOverlays.songAction" />
-  <AddToPlaylistSheet v-if="mountedOverlays.addToPlaylist" />
-  <SongCommentsSheet v-if="mountedOverlays.songComments" />
+  <AddToPlaylistSheet v-if="mountedOverlays.addToPlaylist && canUseKugou()" />
+  <SongCommentsSheet v-if="mountedOverlays.songComments && canUseKugou()" />
   <ArtistPickerSheet v-if="mountedOverlays.artistPicker" />
-  <UnblockSourceSheet v-if="mountedOverlays.unblockSource" />
+  <UnblockSourceSheet v-if="mountedOverlays.unblockSource && canUseKugou()" />
   <PluginDetailSheet v-if="mountedOverlays.pluginDetail" />
   <PluginInstallModal v-if="mountedOverlays.pluginInstall" />
   <LyricPosterModal v-if="mountedOverlays.lyricPoster" />
-  <VerificationModal v-if="mountedOverlays.verification" />
+  <VerificationModal v-if="mountedOverlays.verification && canUseKugou()" />
   <MobileConnectSheet v-if="mountedOverlays.connect && !desktopMode" />
   <ComplianceDisclaimerModal :is-tv-mode="tvMode" />
   <SplashOverlay :skip-initial="skipInitialSplash" @done="onSplashDone" />

@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, watch } from 'vue';
-import { isDesktopRuntime } from '@/platform/runtime';
+import { isDesktopRuntime, isDesktopUiMode } from '@/platform/runtime';
+import { canUseKugou, getMusicScope, scopedKey } from '@/services/providers/context';
+import { readScopedValue } from '@/services/providers/storage';
 import { buildShuffleOrder, movedQueueIndex } from '@/utils/queueOrder';
 import type { AudioQuality, CoverPalette, ParsedLyrics, PlayMode, SleepTimerMode, Song, SongClimaxRange, UnblockCandidate } from '@/types/music';
 import {
@@ -61,6 +63,7 @@ import { useStatsStore } from './stats';
 import { useUiStore } from './ui';
 import { useNetworkStore } from './network';
 import { useAccountsStore } from './accounts';
+import { useNeteaseLibraryStore } from './neteaseLibrary';
 
 const RECENT_KEY = 'player.recent.v1';
 const QUEUE_KEY = 'player.queue.v1';
@@ -71,6 +74,7 @@ export function isLocalTrackSong(song?: Partial<Song> | null): boolean {
   if (!song) return false;
   if (isLocalAudioUri(song.resolvedUrl)) return true;
   if (song.localFilePath) return true;
+  if (song.platform && song.platform !== 'kugou') return false;
   const rawHash = String(song.hash || '').trim().toLowerCase();
   const rawId = String(song.id || '').trim().toLowerCase();
   if (rawHash.startsWith('local_') || rawHash.startsWith('local:') || rawId.startsWith('local_') || rawId.startsWith('local:')) {
@@ -242,6 +246,7 @@ export const usePlayerStore = defineStore('player', () => {
   const songEffectSlow = ref<boolean>(false);
   const songEffectFallbackForCurrent = ref<boolean>(false);
   const palette = ref<CoverPalette>(DEFAULT_APPLE_PALETTE);
+  const paletteCoverUrl = ref('');
 
   const lyrics = ref<ParsedLyrics>({
     lines: [],
@@ -293,6 +298,43 @@ export const usePlayerStore = defineStore('player', () => {
   const monotonicNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
   let trackSeq = 0;
+  // Keep native sequence numbers monotonic across switches. An idle restored
+  // queue has no corresponding decoder, even when trackSeq is nonzero.
+  let idleSeq = 0;
+  let sessionSuspended = false;
+  let sessionVersion = 0;
+  let playerScope = getMusicScope();
+
+  function sessionKey(base: string) {
+    return isDesktopUiMode() ? scopedKey(base, playerScope) : base;
+  }
+
+  function readSession<T>(base: string, fallback: T) {
+    return isDesktopUiMode()
+      ? readScopedValue(base, fallback, playerScope)
+      : echoSystem.kvGetJson(base, fallback);
+  }
+
+  function acceptsTrack(song: Song) {
+    if (sessionSuspended || !song) return false;
+    if (isLocalAudioUri(song.resolvedUrl)) return true;
+    return canUseKugou()
+      ? !song.platform || song.platform === 'kugou'
+      : song.platform === 'netease' && /^[1-9]\d*$/.test(song.id);
+  }
+
+  function acceptsQueue(songs: readonly Song[]) {
+    return !sessionSuspended && songs.every(acceptsTrack);
+  }
+
+  function hasAudioResolvers() {
+    return canUseKugou() && pluginRuntime.hasAudioResolvers();
+  }
+
+  function ignoreNativeEvent(seq: number) {
+    return sessionSuspended || seq < trackSeq || (idleSeq > 0 && trackSeq === idleSeq);
+  }
+
   let fmSwitchSeq = 0;
   let songEffectOpSeq = 0;
   let songEffectSlowTimer: ReturnType<typeof setTimeout> | null = null;
@@ -464,10 +506,14 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   const settingsStore = useSettingsStore();
+  const neteaseQuality = ref<AudioQuality>('320');
+  const preferredQuality = computed(() => canUseKugou() ? settingsStore.quality : neteaseQuality.value);
+  let qualityRequest = 0;
+  let qualityWrite = Promise.resolve();
   const statsStore = useStatsStore();
   const accountsStore = useAccountsStore();
   let favoriteAccountVersion = 0;
-  watch(() => accountsStore.activeAccount?.userid, () => {
+  function resetCloudFavorites() {
     favoriteAccountVersion++;
     cloudFavoriteSongs.value = [];
     favoriteHashes.value = new Set();
@@ -475,7 +521,8 @@ export const usePlayerStore = defineStore('player', () => {
     favoriteListId.value = '';
     favoriteGlobalId.value = '';
     cachedCloudFavoritesForCar = [];
-  }, { flush: 'sync' });
+  }
+  watch(() => accountsStore.activeAccount?.userid, resetCloudFavorites, { flush: 'sync' });
   watch(() => statsStore.archiveScope, listeningClock.reset);
 
   const currentSong = computed<Song | null>(() => {
@@ -507,7 +554,7 @@ export const usePlayerStore = defineStore('player', () => {
   });
 
   async function persistFmConfig() {
-    await echoSystem.kvSetJson(FM_CONFIG_KEY, {
+    await echoSystem.kvSetJson(sessionKey(FM_CONFIG_KEY), {
       mode: fmMode.value,
       poolId: fmPoolId.value,
       station: fmStation.value,
@@ -541,6 +588,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function fetchFmBatch(action: 'play' | 'garbage' = 'play'): Promise<Song[]> {
+    if (sessionSuspended || !canUseKugou()) return [];
     if (fmMode.value === 'radio' && fmStation.value?.fmid) {
       return kugouApi.getFmStationSongs(fmStation.value.fmid, fmStation.value.fmtype || 2, 20);
     }
@@ -557,7 +605,9 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function fetchFmBatchResilient(action: 'play' | 'garbage' = 'play', maxRetries = 2): Promise<Song[]> {
+    const version = sessionVersion;
     for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      if (version !== sessionVersion) return [];
       try {
         const list = await fetchFmBatch(action);
         if (list.length > 0) return list;
@@ -635,7 +685,7 @@ export const usePlayerStore = defineStore('player', () => {
     const pushNow = () => {
       nativeCatalogSyncTimer = null;
       // The desktop engine receives direct queue indices.
-      if (isDesktopRuntime()) return;
+      if (isDesktopRuntime() || !canUseKugou()) return;
       const sess = getActiveKugouSessionSnapshot();
       const activeAcc = accountsStore.activeAccount;
       const effectiveFmMode = activeFmMode.value || fmMode.value;
@@ -672,14 +722,16 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function reconcileNativeStateFromService(forcePrefetch = false) {
-    if (reconcileInFlight) return;
+    if (reconcileInFlight || sessionSuspended || (idleSeq > 0 && trackSeq === idleSeq)) return;
+    const version = sessionVersion;
     reconcileInFlight = true;
     try {
       const snap = await echoPlayer.getState().catch(() => null);
-      if (!snap) return;
+      if (!snap || version !== sessionVersion) return;
 
       if (snap.hasNativeAppendedFmTracks) {
         const appended = await echoPlayer.drainNativeAppendedFmTracks();
+        if (version !== sessionVersion) return;
         if (appended.length > 0) {
           const existingIds = new Set(queue.value.map((s) => s.id));
           const freshSongs = appended
@@ -761,8 +813,16 @@ export const usePlayerStore = defineStore('player', () => {
       const lk = getLocalFavoriteKey(song);
       return Boolean(lk && localFavoriteKeys.value.has(lk));
     }
+    // The owning catalog determines likes, even if another audio source
+    // provided playback. A NetEase ID must never match a KuGou hash.
+    if (song.platform === 'netease') return !canUseKugou() && useNeteaseLibraryStore().isLiked(song);
+    if (!canUseKugou()) return false;
     const h = song.hash?.toLowerCase();
     return Boolean(h && favoriteHashes.value.has(h));
+  }
+
+  function isFavoriteBusy(song?: Partial<Song> | null): boolean {
+    return song?.platform === 'netease' && !canUseKugou() && !isLocalTrackSong(song) && useNeteaseLibraryStore().busy;
   }
 
   const isCurrentFavorite = computed(() => isSongFavorite(currentSong.value));
@@ -910,7 +970,7 @@ export const usePlayerStore = defineStore('player', () => {
     if (!song) return;
     const durMs = durationMs.value || (song.duration ? song.duration * 1000 : 0);
     const hash = song.hash ? String(song.hash) : '';
-    const clx = hash ? await kugouApi.getSongClimax(hash, durMs).catch(() => null) : null;
+    const clx = hash && canUseKugou() ? await kugouApi.getSongClimax(hash, durMs).catch(() => null) : null;
     if (seq !== climaxSeq) return;
     if (clx && clx.endMs > clx.startMs + 2000) {
       climaxRange.value = clx;
@@ -1015,7 +1075,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   function triggerLiveQualityReload(nextQ: AudioQuality) {
     const song = currentSong.value;
-    if (!song || trackSeq <= 0 || isResolving.value) return;
+    if (!song || trackSeq === idleSeq || isResolving.value) return;
     if (activeSongEffectId.value !== 'off') {
       useUiStore().showToast(`已设为优先${formatQualityShortName(nextQ)}（切回原声后生效）`);
       return;
@@ -1045,7 +1105,52 @@ export const usePlayerStore = defineStore('player', () => {
     });
   }
 
+  // Resolve before replacing the decoder so a failed upgrade leaves the
+  // original stream playing. Only the latest request may replace the track.
+  async function changeNeteaseQuality(song: Song, quality: AudioQuality, request: number) {
+    const seq = trackSeq;
+    const current = () => request === qualityRequest && trackSeq === seq && !sessionSuspended;
+    try {
+      const stream = await resolvePlayableStream(song, quality, { bypassCache: true });
+      if (!current()) return;
+      const ok = await loadAndPlayCurrent(isPlaying.value, stream, {
+        startPositionMs: currentTimeMs.value, overrideQuality: quality, isRecovery: true,
+      });
+      if (ok && request === qualityRequest) {
+        useUiStore().showToast(stream.qualityCapReason || '已切换音质：' + stream.sourceTag);
+      }
+    } catch (error) {
+      if (current()) useUiStore().showToast(error instanceof Error ? error.message : '网易云音质切换失败');
+    }
+  }
+
+  function applyNeteaseQuality(song: Song) {
+    const quality = neteaseQuality.value;
+    // NetEase's intermediate 192k stream shares the lowest internal tier with 128k.
+    if (activeStreamQuality.value === quality && !(quality === '128' && sourceTag.value.includes('192k'))) {
+      qualityCapReason.value = '';
+      refreshQueuePrefetch();
+      return;
+    }
+    void changeNeteaseQuality(song, quality, qualityRequest);
+  }
+
   function selectQualityForCurrentTrack(nextQ: AudioQuality) {
+    if (sessionSuspended) return false;
+    if (!canUseKugou()) {
+      const request = ++qualityRequest;
+      const key = sessionKey('player.quality.v1');
+      neteaseQuality.value = nextQ;
+      qualityWrite = qualityWrite.then(() => echoSystem.kvSetJson(key, nextQ)).catch(() => {
+        if (request === qualityRequest && !canUseKugou()) useUiStore().showToast('网易云音质偏好未能保存');
+      });
+      const song = currentSong.value;
+      if (song?.platform === 'netease' && !isLocalTrackSong(song) && trackSeq !== idleSeq &&
+          !isResolving.value && !playbackStalledReason.value) {
+        applyNeteaseQuality(song);
+      }
+      return true;
+    }
     const avail = availableQualities.value;
     if (currentSong.value && avail.length > 0 && !avail.includes(nextQ)) {
       useUiStore().showToast(
@@ -1074,22 +1179,30 @@ export const usePlayerStore = defineStore('player', () => {
   watch(
     () => settingsStore.quality,
     (nextQ, prevQ) => {
-      if (qualitySwitchSuppressWatch || !prevQ || nextQ === prevQ) return;
+      if (!canUseKugou() || qualitySwitchSuppressWatch || !prevQ || nextQ === prevQ) return;
       triggerLiveQualityReload(nextQ);
     },
   );
 
   let persistQueueTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingQueueWrite: Promise<void> | null = null;
   let lastPositionPersistedAt = 0;
 
-  async function flushPersistQueueNow() {
+  async function flushPersistQueueNow(fullQueue = false) {
+    if (sessionSuspended && !fullQueue) return;
     const snapshot = buildPersistedQueueSnapshot(
       queue.value,
       currentIndex.value,
       playMode.value,
       currentTimeMs.value,
       durationMs.value || (currentSong.value?.duration || 0) * 1000,
+      fullQueue ? queue.value.length : undefined,
     );
+    // Early playback positions are useful on an explicit switch even though
+    // normal checkpoints discard the first two seconds.
+    if (fullQueue && currentTimeMs.value > 0 && currentTimeMs.value < 2000) {
+      snapshot.currentTimeMs = Math.round(currentTimeMs.value);
+    }
     // Queue snapshots may be a window of a much larger library. Save indices
     // relative to the window so restored pins and edits still reference its rows.
     const start = currentIndex.value - snapshot.currentIndex;
@@ -1101,10 +1214,21 @@ export const usePlayerStore = defineStore('player', () => {
     if (pinnedQueueIndices.value.length) snapshot.pinnedIndices = withinWindow(pinnedQueueIndices.value);
     if (playbackHistory.value.length) snapshot.history = withinWindow(playbackHistory.value);
     lastPositionPersistedAt = Date.now();
-    await echoSystem.kvSetJson(QUEUE_KEY, snapshot);
+    // Older checkpoints must finish before the switch snapshot, even if the
+    // native storage bridge completes concurrent writes out of order.
+    const key = sessionKey(QUEUE_KEY);
+    const write = () => echoSystem.kvSetJson(key, snapshot);
+    const pending = pendingQueueWrite ? pendingQueueWrite.then(write, write) : write();
+    pendingQueueWrite = pending;
+    try {
+      await pending;
+    } finally {
+      if (pendingQueueWrite === pending) pendingQueueWrite = null;
+    }
   }
 
   function persistQueue(): Promise<void> {
+    if (sessionSuspended) return Promise.resolve();
     if (persistQueueTimer) {
       clearTimeout(persistQueueTimer);
     }
@@ -1123,12 +1247,12 @@ export const usePlayerStore = defineStore('player', () => {
       artist: cleaned.artist,
     };
     recentPlays.value = prependRecent(recentPlays.value, clean);
-    void echoSystem.kvSetJson(RECENT_KEY, recentPlays.value);
+    void echoSystem.kvSetJson(sessionKey(RECENT_KEY), recentPlays.value);
   }
 
   function clearRecentPlays() {
     recentPlays.value = [];
-    void echoSystem.kvSetJson(RECENT_KEY, []);
+    void echoSystem.kvSetJson(sessionKey(RECENT_KEY), []);
   }
 
   function syncLiveLyricLine(posMs: number) {
@@ -1313,7 +1437,7 @@ export const usePlayerStore = defineStore('player', () => {
    * heartbeat guarantees infinite continuation even if WebView freezes completely.
    */
   async function runUpcomingPrefetch(expectedSeq: number, options?: { bypassCache?: boolean }) {
-    if (expectedSeq !== trackSeq) return;
+    if (expectedSeq !== trackSeq || sessionSuspended || trackSeq === idleSeq) return;
     const version = ++prefetchVersion;
     const isCurrent = () => expectedSeq === trackSeq && version === prefetchVersion;
     if (playMode.value === 'repeat-one') {
@@ -1335,14 +1459,15 @@ export const usePlayerStore = defineStore('player', () => {
       }
     }
 
-    const upcomingIndices = pickUpcomingIndices(4);
+    // NetEase grants expiring URLs. Stage just the next track for gapless playback.
+    const upcomingIndices = pickUpcomingIndices(canUseKugou() ? 4 : 1);
     if (!upcomingIndices.length) {
       upcomingTrackMeta.clear();
       await echoPlayer.clearNext();
       return;
     }
 
-    const desiredEffect = sanitizeSongEffectId(settingsStore.songEffectId);
+    const desiredEffect = canUseKugou() ? sanitizeSongEffectId(settingsStore.songEffectId) : 'off';
     upcomingTrackMeta.clear();
 
     const resolvedTracks: UpcomingNativeTrack[] = [];
@@ -1350,7 +1475,7 @@ export const usePlayerStore = defineStore('player', () => {
     for (const qIdx of upcomingIndices) {
       if (!isCurrent()) return;
       const nextSong = queue.value[qIdx];
-      if (!nextSong) continue;
+      if (!nextSong || !acceptsTrack(nextSong)) continue;
       try {
         let upUrl = '';
         let upHeaders: Record<string, string> | undefined;
@@ -1358,7 +1483,7 @@ export const usePlayerStore = defineStore('player', () => {
         let upVariantId = '';
         let upAudioTrackIndex = -1;
         let upSourceTag = '';
-        let upQuality: AudioQuality = settingsStore.quality;
+        let upQuality: AudioQuality = preferredQuality.value;
         let upAvail: AudioQuality[] | undefined;
         let upCapReason: string | undefined;
         let upEffectId: SongEffectId = 'off';
@@ -1381,8 +1506,8 @@ export const usePlayerStore = defineStore('player', () => {
         }
 
         if (!upUrl) {
-          const resolved = await resolvePlayableStream(nextSong, settingsStore.quality, {
-            enableUnblock: pluginRuntime.hasAudioResolvers(),
+          const resolved = await resolvePlayableStream(nextSong, preferredQuality.value, {
+            enableUnblock: hasAudioResolvers(),
             bypassCache: Boolean(options?.bypassCache),
             sourcePriority: settingsStore.audioSourcePriority,
           });
@@ -1419,6 +1544,7 @@ export const usePlayerStore = defineStore('player', () => {
             album: nextSong.album,
             coverUrl: nextSong.coverUrl,
             durationMs: (nextSong.duration || 0) * 1000,
+            requireFullTrack: nextSong.platform === 'netease' || undefined,
           },
           cacheKey: upCacheKey,
           variantId: upVariantId || undefined,
@@ -1464,7 +1590,7 @@ export const usePlayerStore = defineStore('player', () => {
     listenersBound = true;
 
     await echoPlayer.onTimeUpdate((ev) => {
-      if (ev.trackSeq < trackSeq) return;
+      if (ignoreNativeEvent(ev.trackSeq)) return;
       if (ev.trackSeq > trackSeq) {
         void reconcileNativeStateFromService(true);
         return;
@@ -1515,7 +1641,7 @@ export const usePlayerStore = defineStore('player', () => {
     });
 
     await echoPlayer.onStateChange((ev) => {
-      if (ev.trackSeq < trackSeq) return;
+      if (ignoreNativeEvent(ev.trackSeq)) return;
       if (ev.trackSeq > trackSeq) {
         void reconcileNativeStateFromService(true);
         return;
@@ -1541,7 +1667,7 @@ export const usePlayerStore = defineStore('player', () => {
     });
 
     await echoPlayer.onError((ev) => {
-      if (ev.trackSeq < trackSeq) return;
+      if (ignoreNativeEvent(ev.trackSeq)) return;
       if (ev.trackSeq > trackSeq) {
         void reconcileNativeStateFromService(true);
         return;
@@ -1561,7 +1687,7 @@ export const usePlayerStore = defineStore('player', () => {
         reason: 'stream_error',
         positionMs: currentTimeMs.value,
         attemptsSoFar: MAX_STREAM_RECOVERY_ATTEMPTS,
-        enableUnblock: pluginRuntime.hasAudioResolvers(),
+        enableUnblock: hasAudioResolvers(),
         alreadyUnblocked: activeTrackIsUnblocked,
         songTitle: currentSong.value?.title || '当前歌曲',
         errorMessage: ev.message,
@@ -1569,12 +1695,12 @@ export const usePlayerStore = defineStore('player', () => {
       if (decision.action === 'stop_with_notice') {
         needsRecoveryResumeOnPlay = true;
         playbackStalledReason.value = !network.isOnline ? 'offline' : 'error';
-        ui.showToast(decision.toastMessage);
+        ui.showToast(currentSong.value?.platform === 'netease' ? '网易云播放中断，请点击播放重试' : decision.toastMessage);
       }
     });
 
     await echoPlayer.onPlaybackRecovery(async (ev) => {
-      if (ev.trackSeq < trackSeq) return;
+      if (ignoreNativeEvent(ev.trackSeq)) return;
       if (ev.trackSeq > trackSeq) {
         await reconcileNativeStateFromService(true);
         return;
@@ -1599,6 +1725,7 @@ export const usePlayerStore = defineStore('player', () => {
 
       if (recoveryInFlight) return;
       recoveryInFlight = true;
+      const version = sessionVersion;
       const ui = useUiStore();
       const targetPosMs = ev.positionMs || currentTimeMs.value;
       try {
@@ -1610,9 +1737,11 @@ export const usePlayerStore = defineStore('player', () => {
             recoveryAttemptsForCurrentTrack = 1;
             const { useConnectStore } = await import('@/services/sync/meluneConnectService');
             const { useAccountsStore } = await import('@/stores/accounts');
+            if (version !== sessionVersion) return;
             const connectStore = useConnectStore();
             const accountsStore = useAccountsStore();
             const reconnected = await connectStore.verifyOrReconnectActiveHost(accountsStore.activeAccount?.userid);
+            if (version !== sessionVersion) return;
             const freshToken = connectStore.activeRemoteHost?.token;
             if (reconnected && freshToken && song.resolvedUrl) {
               try {
@@ -1630,6 +1759,7 @@ export const usePlayerStore = defineStore('player', () => {
               }
             }
           }
+          if (version !== sessionVersion) return;
           isPlaying.value = false;
           isBuffering.value = false;
           isResolving.value = false;
@@ -1648,14 +1778,14 @@ export const usePlayerStore = defineStore('player', () => {
           return;
         }
 
-        while (currentSong.value?.id === song.id) {
+        while (version === sessionVersion && currentSong.value?.id === song.id) {
           const canAutoSkip =
             queue.value.length > 1 && autoSkipStreak < Math.min(MAX_AUTO_SKIP_STREAK, queue.value.length - 1);
           const decision = decidePlaybackRecovery({
             reason: ev.reason,
             positionMs: targetPosMs,
             attemptsSoFar: recoveryAttemptsForCurrentTrack,
-            enableUnblock: pluginRuntime.hasAudioResolvers(),
+            enableUnblock: hasAudioResolvers(),
             alreadyUnblocked: activeTrackIsUnblocked,
             songTitle: song.title,
             errorMessage: ev.message,
@@ -1671,6 +1801,7 @@ export const usePlayerStore = defineStore('player', () => {
             clearCachedResolvedStream(song);
             if (activeTrackCacheKey) {
               await echoPlayer.removeCachedTrack(activeTrackCacheKey).catch(() => {});
+              if (version !== sessionVersion) return;
             }
             const ok = await loadAndPlayCurrent(true, undefined, {
               startPositionMs: decision.positionMs,
@@ -1679,7 +1810,7 @@ export const usePlayerStore = defineStore('player', () => {
               overrideQuality: decision.action === 'reload_stable_quality' ? '128' : undefined,
               isRecovery: true,
             });
-            if (ok) return;
+            if (ok || version !== sessionVersion) return;
             if (decision.action === 'reload_force_unblock') {
               activeTrackIsUnblocked = true;
             }
@@ -1699,16 +1830,18 @@ export const usePlayerStore = defineStore('player', () => {
             clearBufferingSlowTimer();
             needsRecoveryResumeOnPlay = true;
             playbackStalledReason.value = !useNetworkStore().isOnline ? 'offline' : 'error';
-            ui.showToast(decision.toastMessage);
+            ui.showToast(song.platform === 'netease' ? '网易云播放中断，请点击播放重试' : decision.toastMessage);
           }
           return;
         }
       } finally {
-        recoveryInFlight = false;
+        if (version === sessionVersion) recoveryInFlight = false;
       }
     });
 
     await echoPlayer.onMediaCommand((ev) => {
+      if (sessionSuspended) return;
+      const version = sessionVersion;
       if (ev.command === 'next') void next();
       else if (ev.command === 'previous') void previous(true);
       else if (ev.command === 'play') void togglePlay(true);
@@ -1717,18 +1850,18 @@ export const usePlayerStore = defineStore('player', () => {
       else if (ev.command === 'toggleFavorite' && currentSong.value) void toggleFavorite(currentSong.value);
       else if (ev.command === 'cyclePlayMode') cyclePlayMode();
       else if (ev.command === 'startPersonalFm') void playPersonalFm();
-      else if (ev.command === 'playDailyRecommend') {
+      else if (ev.command === 'playDailyRecommend' && canUseKugou()) {
         void kugouApi
           .getEverydayRecommend()
           .then((list) => {
-            if (list.length) void playQueue(list, 0);
+            if (version === sessionVersion && list.length) void playQueue(list, 0);
           })
           .catch(() => {});
-      } else if (ev.command === 'playCloudDisk') {
+      } else if (ev.command === 'playCloudDisk' && canUseKugou()) {
         void kugouApi
           .getCloudSongs(1, 50)
           .then((res) => {
-            if (res.songs.length) void playQueue(res.songs, 0);
+            if (version === sessionVersion && res.songs.length) void playQueue(res.songs, 0);
           })
           .catch(() => {});
       }
@@ -1757,11 +1890,11 @@ export const usePlayerStore = defineStore('player', () => {
 
     if (typeof echoPlayer.onAudioSpec === 'function') {
       await echoPlayer.onAudioSpec((spec) => {
-        if (!spec || spec.trackSeq < trackSeq) return;
+        if (!spec || ignoreNativeEvent(spec.trackSeq)) return;
         activeAudioSpec.value = spec;
         // Reconcile official stream label with real hardware decoded codec/sampleRate/bitDepth/bitrate (Issue #22)
         const inferred = inferQualityFromAudioSpec(spec);
-        if (inferred) {
+        if (inferred && currentSong.value?.platform !== 'netease') {
           activeStreamQuality.value = inferred.quality;
           if (activeSongEffectId.value === 'off' && isPlainOfficialQualityTag(sourceTag.value)) {
             sourceTag.value = inferred.label;
@@ -1772,7 +1905,7 @@ export const usePlayerStore = defineStore('player', () => {
     }
 
     await echoPlayer.onTrackAutoAdvanced((ev) => {
-      if (ev.trackSeq < trackSeq) return;
+      if (ignoreNativeEvent(ev.trackSeq)) return;
       trackSeq = ev.trackSeq;
       // A transition may have fired just before the native queue was cleared.
       if (!queue.value.length || stopAfterCurrent.value) {
@@ -1884,12 +2017,83 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function hydrate() {
     await bindNativeListeners();
-    const [savedRecent, savedQueue, savedFm, savedLocalFavs] = await Promise.all([
-      echoSystem.kvGetJson<Song[]>(RECENT_KEY, []),
-      echoSystem.kvGetJson<PersistedQueue>(QUEUE_KEY, { queue: [], currentIndex: -1, playMode: 'sequence' }),
-      echoSystem.kvGetJson<PersistedFmConfig | null>(FM_CONFIG_KEY, null),
+    await resumePlatformSession();
+  }
+
+  async function suspendPlatformSession() {
+    if (sessionSuspended) return;
+    sessionSuspended = true;
+    sessionVersion++;
+    fmSwitchSeq++;
+    songEffectOpSeq++;
+    climaxSeq++;
+    if (persistQueueTimer) clearTimeout(persistQueueTimer);
+    persistQueueTimer = null;
+    clearSongEffectTimers();
+    clearClimaxTimer();
+    idleSeq = ++trackSeq;
+    isPlaying.value = false;
+    isBuffering.value = false;
+    isResolving.value = false;
+    clearResolvingSlowTimer();
+    clearBufferingSlowTimer();
+    listeningClock.reset();
+    songEffectSwitching.value = false;
+    songEffectSlow.value = false;
+    recoveryInFlight = false;
+    needsRecoveryResumeOnPlay = false;
+    lyricsLoading.value = false;
+    try {
+      // Keep complete queues on explicit switches, bounded windows for checkpoints.
+      await Promise.all([flushPersistQueueNow(true), echoPlayer.stop(), qualityWrite]);
+    } catch (error) {
+      // Keep the old in-memory queue and position available for manual resume.
+      sessionSuspended = false;
+      throw error;
+    }
+
+    if (playerScope.platform === 'netease') clearCachedResolvedStream();
+    queue.value = [];
+    resetQueueSession();
+    resetPlaybackState();
+    clearSleepTimer();
+    resetCloudFavorites();
+    recentPlays.value = [];
+    playMode.value = 'sequence';
+    fmMode.value = 'normal';
+    fmPoolId.value = 0;
+    fmStation.value = null;
+    lastFmSong.value = null;
+    activeTrackCacheKey = '';
+    activeTrackIsUnblocked = false;
+    activeSongEffectId.value = 'off';
+    activeSongEffectLabel.value = '';
+    activeSongEffectUrl = '';
+    lastOriginalSourceTag = '';
+    songEffectFallbackForCurrent.value = false;
+    availableQualities.value = [];
+    qualityCapReason.value = '';
+    autoSkipStreak = 0;
+    palette.value = DEFAULT_APPLE_PALETTE;
+    paletteCoverUrl.value = '';
+    climaxRange.value = null;
+    if (lastDesktopLyricKey) void echoPlayer.setDesktopLyricsLines?.('', '', '');
+    lastDesktopLyricKey = '';
+  }
+
+  async function resumePlatformSession() {
+    const version = ++sessionVersion;
+    playerScope = getMusicScope();
+    const [savedRecent, storedQueue, savedFm, savedLocalFavs, savedQuality] = await Promise.all([
+      readSession<Song[]>(RECENT_KEY, []),
+      readSession<PersistedQueue>(QUEUE_KEY, { queue: [], currentIndex: -1, playMode: 'sequence' }),
+      readSession<PersistedFmConfig | null>(FM_CONFIG_KEY, null),
       echoSystem.kvGetJson<Song[]>(LOCAL_FAVORITES_KEY, []),
+      canUseKugou() ? null : readSession<AudioQuality>('player.quality.v1', '320'),
     ]);
+    if (version !== sessionVersion) return;
+    sessionSuspended = false;
+    neteaseQuality.value = savedQuality && Object.hasOwn(QUALITY_RANK_MAP, savedQuality) ? savedQuality : '320';
     if (Array.isArray(savedLocalFavs)) {
       localFavorites.value = savedLocalFavs.filter((s) => Boolean(s && s.title));
     }
@@ -1915,8 +2119,12 @@ export const usePlayerStore = defineStore('player', () => {
         artist: cleaned.artist,
       };
     };
-    recentPlays.value = Array.isArray(savedRecent) ? savedRecent.map(cleanSong) : [];
+    recentPlays.value = Array.isArray(savedRecent) ? savedRecent.filter(acceptsTrack).map(cleanSong) : [];
     resetQueueSession();
+    // Position, history and shuffle order are indices into the same queue.
+    // Never apply them to a partially filtered, out-of-scope snapshot.
+    const savedQueue: PersistedQueue = Array.isArray(storedQueue?.queue) && acceptsQueue(storedQueue.queue)
+      ? storedQueue : { queue: [], currentIndex: -1, playMode: 'sequence' };
     stopAfterCurrent.value = Boolean(savedQueue.stopAfterCurrent && savedQueue.queue?.length === 1);
     queue.value = Array.isArray(savedQueue.queue) ? savedQueue.queue.map(cleanSong) : [];
     currentIndex.value =
@@ -1948,8 +2156,10 @@ export const usePlayerStore = defineStore('player', () => {
       currentTimeMs.value = clampedPos;
       lastSampleTimeMs.value = clampedPos;
       lastSampleAt.value = monotonicNow();
-      void refreshCoverPalette(currentSong.value.coverUrl);
-      void loadLyrics(currentSong.value);
+      if (currentSong.value.platform !== 'netease') {
+        void refreshCoverPalette(currentSong.value.coverUrl);
+        void loadLyrics(currentSong.value);
+      }
     }
     if (queue.value.length > 0) {
       syncNativeContextAndCatalog(true);
@@ -2012,30 +2222,49 @@ export const usePlayerStore = defineStore('player', () => {
   );
 
   async function refreshCoverPalette(coverUrl: string) {
+    const version = sessionVersion;
     const p = await extractPaletteFromCoverUrl(coverUrl);
-    if (currentSong.value?.coverUrl === coverUrl) palette.value = p;
+    if (version !== sessionVersion || currentSong.value?.coverUrl !== coverUrl) return;
+    palette.value = p;
+    paletteCoverUrl.value = coverUrl;
+  }
+
+  // On cold launch the queue is restored before the online services can start.
+  function warmRestoredNeteaseTrack() {
+    const song = currentSong.value;
+    if (sessionSuspended || trackSeq !== idleSeq || song?.platform !== 'netease' || lyricsLoading.value) return;
+    void refreshCoverPalette(song.coverUrl);
+    void loadLyrics(song);
   }
 
   let activeLyricSourceKey = '';
+  let lyricRequest = 0;
 
   async function loadLyrics(song: Song, options?: FetchLyricsOptions) {
+    const request = ++lyricRequest;
     const scopeKey = `${options?.resolvedSourcePlatform || ''}:${options?.resolvedExternalId || ''}`;
     activeLyricSourceKey = scopeKey;
     lyricsLoading.value = true;
     lyrics.value = { lines: [], hasWordTiming: false, hasTranslation: false, source: 'none' };
+    if (!canUseKugou() && (song.platform !== 'netease' || isLocalTrackSong(song))) {
+      lyricsLoading.value = false;
+      return;
+    }
     const reqSeq = trackSeq;
+    const version = sessionVersion;
+    // A quality change replaces the decoder but keeps the same NetEase lyrics.
+    const current = () => request === lyricRequest && version === sessionVersion &&
+      (song.platform === 'netease' ? currentSong.value?.id === song.id : reqSeq === trackSeq);
     try {
       const parsed = await fetchLyricsForSong(song, options);
-      if (reqSeq === trackSeq && activeLyricSourceKey === scopeKey) {
-        lyrics.value = parsed;
-      }
+      if (current()) lyrics.value = parsed;
     } finally {
-      if (reqSeq === trackSeq && activeLyricSourceKey === scopeKey) lyricsLoading.value = false;
+      if (current()) lyricsLoading.value = false;
     }
   }
 
   async function refreshSongAvailableQualities(song: Song, expectedSeq: number) {
-    if (!song.hash || isDirectAudioUri(song.resolvedUrl)) return;
+    if (!canUseKugou() || !song.hash || isDirectAudioUri(song.resolvedUrl)) return;
     try {
       const priv = await kugouApi.getSongPrivilegeLite(song.hash, song.albumId);
       if (expectedSeq !== trackSeq) return;
@@ -2068,7 +2297,7 @@ export const usePlayerStore = defineStore('player', () => {
     },
   ): Promise<boolean> {
     const song = currentSong.value;
-    if (!song) return false;
+    if (!song || !acceptsTrack(song)) return false;
     atQueueEnd = false;
     if (prefetchTimer) clearTimeout(prefetchTimer);
     ensureShuffleBag();
@@ -2077,6 +2306,7 @@ export const usePlayerStore = defineStore('player', () => {
     const resumePosMs = Math.max(0, Math.round(resumeOptions?.startPositionMs || 0));
 
     const seq = ++trackSeq;
+    const initialQualityRequest = qualityRequest;
     if (isRecovery) listeningClock.interrupt();
     else listeningClock.reset();
     needsRecoveryResumeOnPlay = false;
@@ -2125,7 +2355,7 @@ export const usePlayerStore = defineStore('player', () => {
       let playUrl = customStream?.url || '';
       let tag = customStream?.sourceTag || '';
       let headers = customStream?.headers;
-      let resolvedQuality = resumeOptions?.overrideQuality || settingsStore.quality;
+      let resolvedQuality = resumeOptions?.overrideQuality || preferredQuality.value;
       let resolvedUnblocked = Boolean(customStream && /解灰|酷狗异版/i.test(customStream.sourceTag || ''));
       let cacheKey: string | undefined;
       let resolvedVariantId = '';
@@ -2134,7 +2364,7 @@ export const usePlayerStore = defineStore('player', () => {
       let resolvedEffectLabel = '';
       let effectFallback = false;
 
-      const desiredEffect = resumeOptions?.ignoreSongEffect
+      const desiredEffect = !canUseKugou() || resumeOptions?.ignoreSongEffect
         ? 'off'
         : sanitizeSongEffectId(settingsStore.songEffectId);
 
@@ -2158,7 +2388,7 @@ export const usePlayerStore = defineStore('player', () => {
 
       if (!playUrl) {
         const resolved = await resolvePlayableStream(song, resolvedQuality, {
-          enableUnblock: pluginRuntime.hasAudioResolvers(),
+          enableUnblock: hasAudioResolvers(),
           bypassCache: resumeOptions?.bypassCache,
           forceUnblock: resumeOptions?.forceUnblock,
           sourcePriority: settingsStore.audioSourcePriority,
@@ -2179,7 +2409,7 @@ export const usePlayerStore = defineStore('player', () => {
         const isNeteaseStream =
           resolved.sourcePlatform === 'netease' || /网易云|netease|ncm/i.test(resolved.sourceTag || '');
         const alreadyNeteaseTrack = String(song.id || '').startsWith('ncm_') && !resolved.externalId;
-        if (isNeteaseStream && !alreadyNeteaseTrack) {
+        if (canUseKugou() && isNeteaseStream && !alreadyNeteaseTrack) {
           const desiredKey = `netease:${resolved.externalId || ''}`;
           if (activeLyricSourceKey !== desiredKey) {
             void loadLyrics(song, {
@@ -2190,6 +2420,7 @@ export const usePlayerStore = defineStore('player', () => {
           }
         }
       } else if (customStream) {
+        if (song.platform === 'netease') activeAudioSpec.value = null;
         if (customStream.quality) {
           resolvedQuality = customStream.quality;
           activeStreamQuality.value = customStream.quality;
@@ -2238,6 +2469,7 @@ export const usePlayerStore = defineStore('player', () => {
             album: song.album,
             coverUrl: song.coverUrl,
             durationMs: (song.duration || 0) * 1000,
+            requireFullTrack: song.platform === 'netease' || undefined,
           },
           autoPlay,
           trackSeq: seq,
@@ -2261,6 +2493,7 @@ export const usePlayerStore = defineStore('player', () => {
             album: song.album,
             coverUrl: song.coverUrl,
             durationMs: (song.duration || 0) * 1000,
+            requireFullTrack: song.platform === 'netease' || undefined,
           },
           autoPlay,
           trackSeq: seq,
@@ -2285,10 +2518,15 @@ export const usePlayerStore = defineStore('player', () => {
         isPlaying.value = autoPlay;
         scheduleNextTrackPrefetch(seq, 0);
       }
-      return true;
+      return seq === trackSeq;
     } catch (err: any) {
       if (seq !== trackSeq) return false;
-      if (!isRecovery) {
+      if (!isRecovery || song.platform === 'netease') {
+        if (song.platform === 'netease') {
+          // A failed resolution must not leave the previous recording audible.
+          await echoPlayer.stop().catch(() => {});
+          if (seq !== trackSeq) return false;
+        }
         const canAutoSkip =
           Boolean(resumeOptions?.autoAdvance) &&
           queue.value.length > 1 &&
@@ -2304,17 +2542,17 @@ export const usePlayerStore = defineStore('player', () => {
         isBuffering.value = false;
         clearBufferingSlowTimer();
         needsRecoveryResumeOnPlay = true;
-        const msg = String(err?.message || '');
+        const msg = String(err?.message || (song.platform === 'netease' && typeof err === 'string' ? err : ''));
         const isTimeout = /超时|timeout|abort/i.test(msg);
         playbackStalledReason.value = !useNetworkStore().isOnline ? 'offline' : isTimeout ? 'timeout' : 'error';
-        if (pluginRuntime.hasAudioResolvers() && !isTimeout && useNetworkStore().isOnline) {
+        if (hasAudioResolvers() && !isTimeout && useNetworkStore().isOnline) {
           if (song.isGray && accountsStore.isLoggedIn && !isSongFavorite(song)) {
             ui.showToast('无版权曲目，点击 ❤️ 收藏后可尝试酷狗官方解锁，或使用换源', 3200);
           } else {
             ui.showToast(msg || '暂无官方直链，已为你打开扩展音源面板');
           }
           ui.unblockModalSong = song;
-        } else if (song.isGray && accountsStore.isLoggedIn && !isSongFavorite(song) && useNetworkStore().isOnline) {
+        } else if (canUseKugou() && song.isGray && accountsStore.isLoggedIn && !isSongFavorite(song) && useNetworkStore().isOnline) {
           ui.showToast('无版权曲目，点击 ❤️ 收藏后可尝试酷狗官方解锁播放', 3200);
         } else {
           ui.showToast(
@@ -2331,11 +2569,15 @@ export const usePlayerStore = defineStore('player', () => {
       if (seq === trackSeq) {
         isResolving.value = false;
         clearResolvingSlowTimer();
+        // Coalesce selections made while the initial stream or a replacement was loading.
+        if (initialQualityRequest !== qualityRequest && song.platform === 'netease' &&
+            !isLocalTrackSong(song) && !playbackStalledReason.value) applyNeteaseQuality(song);
       }
     }
   }
 
   async function playSong(song: Song, newQueue?: Song[]) {
+    if (!acceptsTrack(song) || (newQueue && !acceptsQueue(newQueue))) return;
     echoSystem.haptic('light');
     resetQueueUndo();
     if (newQueue && newQueue.length > 0) {
@@ -2378,7 +2620,7 @@ export const usePlayerStore = defineStore('player', () => {
       skipCrossfade?: boolean;
     },
   ) {
-    if (!songs.length) return;
+    if (!songs.length || !acceptsQueue(songs)) return;
     echoSystem.haptic('light');
     resetQueueSession();
     queue.value = [...songs];
@@ -2438,7 +2680,8 @@ export const usePlayerStore = defineStore('player', () => {
     isPlaying: boolean;
     playMode?: PlayMode;
   }): Promise<boolean> {
-    if (!Array.isArray(payload.queue) || payload.queue.length === 0) return false;
+    if (!Array.isArray(payload.queue) || payload.queue.length === 0 || sessionSuspended || !canUseKugou()) return false;
+    const version = sessionVersion;
     const sanitizedQueue: Song[] = payload.queue.map((item) => {
       if (item.resolvedUrl && isLanNasAudioUri(item.resolvedUrl)) {
         return { ...item };
@@ -2458,7 +2701,7 @@ export const usePlayerStore = defineStore('player', () => {
     const cur = currentSong.value;
     const sameTrackLoaded =
       Boolean(cur && targetSong) &&
-      trackSeq > 0 &&
+      trackSeq !== idleSeq &&
       !playbackStalledReason.value &&
       getTrackKey(cur!) === getTrackKey(targetSong);
 
@@ -2469,6 +2712,7 @@ export const usePlayerStore = defineStore('player', () => {
       playMode.value = nextMode;
       resetShuffleBag(safeIdx);
       await seek(targetPosMs, { autoResume: shouldPlay });
+      if (version !== sessionVersion) return false;
       if (!shouldPlay && isPlaying.value) {
         await togglePlay(false);
       } else if (shouldPlay && !isPlaying.value) {
@@ -2491,6 +2735,7 @@ export const usePlayerStore = defineStore('player', () => {
     poolId?: PersonalFmPoolId;
     station?: FmStationSelection | null;
   }) {
+    if (sessionSuspended || !canUseKugou()) return;
     echoSystem.haptic('medium');
     const ui = useUiStore();
     const opSeq = ++fmSwitchSeq;
@@ -2527,8 +2772,10 @@ export const usePlayerStore = defineStore('player', () => {
       return;
     }
     echoSystem.haptic('light');
+    const seq = trackSeq;
     try {
       const more = await fetchFmBatch('garbage');
+      if (seq !== trackSeq) return;
       if (more.length > 0) {
         queue.value.splice(currentIndex.value + 1, 0, ...more);
         handleShuffleAfterQueueInsert(currentIndex.value + 1, false, more.length);
@@ -2536,15 +2783,16 @@ export const usePlayerStore = defineStore('player', () => {
     } catch {
       // non-fatal, still skip current track
     }
-    await next();
+    if (seq === trackSeq) await next();
   }
 
   async function togglePlay(forceState?: boolean) {
-    if (!currentSong.value) return;
+    if (!currentSong.value || sessionSuspended) return;
+    const seq = trackSeq;
     echoSystem.haptic('light');
     const target = forceState !== undefined ? forceState : !isPlaying.value;
     if (target) {
-      if (trackSeq === 0 || atQueueEnd) {
+      if (trackSeq === idleSeq || atQueueEnd) {
         await loadAndPlayCurrent(true, undefined, {
           startPositionMs: currentTimeMs.value > 0 ? currentTimeMs.value : 0,
         });
@@ -2561,9 +2809,11 @@ export const usePlayerStore = defineStore('player', () => {
         return;
       }
       await echoPlayer.play();
+      if (seq !== trackSeq) return;
       isPlaying.value = true;
     } else {
       await echoPlayer.pause();
+      if (seq !== trackSeq) return;
       isPlaying.value = false;
       void flushPersistQueueNow();
     }
@@ -2588,7 +2838,9 @@ export const usePlayerStore = defineStore('player', () => {
     }
     if (playMode.value === 'repeat-one') {
       listeningClock.reset();
+      const seq = trackSeq;
       await seek(0);
+      if (seq !== trackSeq) return;
       await echoPlayer.play();
       return;
     }
@@ -2666,6 +2918,8 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function seek(positionMs: number, options?: { autoResume?: boolean }) {
+    if (sessionSuspended) return;
+    const seq = trackSeq;
     listeningClock.interrupt();
     const knownDurMs = durationMs.value || (currentSong.value?.duration ? currentSong.value.duration * 1000 : 0);
     const clamped = Math.max(0, knownDurMs > 0 ? Math.min(knownDurMs, positionMs) : positionMs);
@@ -2674,13 +2928,14 @@ export const usePlayerStore = defineStore('player', () => {
     currentTimeMs.value = clamped;
     lastSampleTimeMs.value = clamped;
     lastSampleAt.value = monotonicNow();
-    if ((trackSeq === 0 || atQueueEnd) && currentSong.value) {
+    if ((trackSeq === idleSeq || atQueueEnd) && currentSong.value) {
       await loadAndPlayCurrent(Boolean(options?.autoResume), undefined, {
         startPositionMs: clamped,
       });
       return;
     }
     await echoPlayer.seek(clamped);
+    if (seq !== trackSeq) return;
     void persistQueue();
     if (options?.autoResume && !isPlaying.value) {
       await togglePlay(true);
@@ -2788,6 +3043,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   function addToQueueNext(song: Song) {
+    if (!acceptsTrack(song)) return;
     echoSystem.haptic('light');
     if (!queue.value.length) {
       void playSong(song);
@@ -2797,6 +3053,33 @@ export const usePlayerStore = defineStore('player', () => {
     if (existing === currentIndex.value) return;
     insertNext(song, existing);
     useUiStore().showToast('已添加到下一首播放');
+  }
+
+  function appendToQueue(song: Song) {
+    if (!acceptsTrack(song)) return;
+    if (!queue.value.length) {
+      resetQueueSession();
+      idleSeq = ++trackSeq;
+      queue.value = [song];
+      playMode.value = 'sequence';
+      currentIndex.value = 0;
+      durationMs.value = (song.duration || 0) * 1000;
+      void persistQueue();
+      useUiStore().showToast('已添加到播放队列');
+      return;
+    }
+    if (queue.value.some(s => s.id === song.id && s.hash === song.hash)) {
+      useUiStore().showToast('歌曲已在播放队列中');
+      return;
+    }
+    resetQueueUndo();
+    stopAfterCurrent.value = false;
+    const index = queue.value.length;
+    queue.value.push(song);
+    if (playMode.value === 'shuffle') shuffleBag.value.push(index);
+    refreshQueuePrefetch();
+    void persistQueue();
+    useUiStore().showToast('已添加到播放队列');
   }
 
   function moveQueueItemNext(index: number) {
@@ -2859,8 +3142,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   // Invalidating the request prevents its completion handlers from clearing
   // pending state. Reset it here, keeping a last-row removal undoable.
-  function stopEmptyQueue() {
-    ++trackSeq;
+  function resetPlaybackState() {
     currentIndex.value = -1;
     shuffleBag.value = [];
     stopAfterCurrent.value = false;
@@ -2887,6 +3169,11 @@ export const usePlayerStore = defineStore('player', () => {
     activeFmStationId.value = '';
     nativeCatalogOffset = 0;
     refreshQueuePrefetch();
+  }
+
+  function stopEmptyQueue() {
+    ++trackSeq;
+    resetPlaybackState();
     void echoPlayer.stop();
     void persistQueue();
   }
@@ -2923,8 +3210,11 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function applyUnblockCandidate(song: Song, candidate: UnblockCandidate, pin: boolean) {
+    if (sessionSuspended || !canUseKugou()) return false;
+    const version = sessionVersion;
     const ui = useUiStore();
     const resolved = await pluginRuntime.resolveAudioCandidate(candidate, settingsStore.quality, song.duration);
+    if (version !== sessionVersion) return false;
     if (!resolved?.url) {
       ui.showToast('该候选音源解析失败，请换一个试试');
       return false;
@@ -2932,6 +3222,7 @@ export const usePlayerStore = defineStore('player', () => {
     clearCachedResolvedStream(song);
     if (pin) {
       await pluginRuntime.pinAudioSource(song, candidate, resolved.url, resolved.headers);
+      if (version !== sessionVersion) return false;
     }
     const tag =
       resolved.sourceTag ||
@@ -2960,6 +3251,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function syncFavoritesFromPlaylist(listId: string, tracks: Song[], globalId?: string) {
+    if (sessionSuspended || !canUseKugou()) return;
     favoriteListId.value = listId;
     if (globalId) favoriteGlobalId.value = globalId;
     const set = new Set<string>();
@@ -3015,6 +3307,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function ensureFavoriteListReady(): Promise<boolean> {
+    if (sessionSuspended || !canUseKugou()) return false;
     if (favoriteListId.value) return true;
     const accounts = useAccountsStore();
     if (!accounts.isLoggedIn) return false;
@@ -3047,8 +3340,8 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function toggleFavorite(song: Song) {
+    if (!acceptsTrack(song)) return;
     const ui = useUiStore();
-    const accounts = useAccountsStore();
 
     // 1. Local scanned device tracks: persist cleanly in dedicated local favorites (no KuGou cloud login needed!)
     if (isLocalTrackSong(song)) {
@@ -3071,8 +3364,13 @@ export const usePlayerStore = defineStore('player', () => {
       return;
     }
 
+    if (!canUseKugou()) {
+      if (song.platform === 'netease' && !isFavoriteBusy(song)) await useNeteaseLibraryStore().toggleLike(song);
+      return;
+    }
     const key = song.hash?.toLowerCase();
     if (!key) return;
+    const accounts = useAccountsStore();
     if (accounts.sessionExpired) {
       ui.showToast('登录状态已过期，请重新登录后再收藏', 2600);
       ui.loginModalOpen = true;
@@ -3216,13 +3514,14 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function applySongEffect(rawEffectId: SongEffectId): Promise<boolean> {
+    if (!canUseKugou()) return false;
     const effectId = sanitizeSongEffectId(rawEffectId);
     const ui = useUiStore();
     settingsStore.songEffectId = effectId;
     echoSystem.haptic('selection');
 
     const song = currentSong.value;
-    if (!song || trackSeq <= 0) {
+    if (!song || trackSeq === idleSeq) {
       songEffectOpSeq += 1;
       clearSongEffectTimers();
       songEffectSwitching.value = false;
@@ -3452,6 +3751,7 @@ export const usePlayerStore = defineStore('player', () => {
     sourceTag,
     availableQualities,
     activeStreamQuality,
+    preferredQuality,
     qualityCapReason,
     selectQualityForCurrentTrack,
     activeSongEffectId,
@@ -3460,6 +3760,7 @@ export const usePlayerStore = defineStore('player', () => {
     songEffectSlow,
     songEffectFallbackForCurrent,
     palette,
+    paletteCoverUrl,
     climaxRange,
     lyrics,
     lyricsLoading,
@@ -3469,6 +3770,7 @@ export const usePlayerStore = defineStore('player', () => {
     favoriteHashes,
     cloudFavoriteSongs,
     isSongFavorite,
+    isFavoriteBusy,
     isCurrentFavorite,
     sleepTimerMode,
     sleepRemainingSec,
@@ -3477,6 +3779,9 @@ export const usePlayerStore = defineStore('player', () => {
     loudnessTelemetry,
     activeAudioSpec,
     hydrate,
+    suspendPlatformSession,
+    resumePlatformSession,
+    warmRestoredNeteaseTrack,
     playSong,
     playQueue,
     playQueueIndex,
@@ -3492,6 +3797,7 @@ export const usePlayerStore = defineStore('player', () => {
     setPlaybackSpeed,
     cyclePlayMode,
     addToQueueNext,
+    appendToQueue,
     moveQueueItemNext,
     reorderQueueItem,
     clearQueue,

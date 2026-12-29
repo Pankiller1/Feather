@@ -3,6 +3,7 @@ import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import type { AudioQuality, PlaylistSortMode } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
+import { getMusicScope, scopedKey } from '@/services/providers/context';
 import {
   EQ_BAND_FREQUENCIES,
   EQ_PRESET_BANDS,
@@ -794,14 +795,21 @@ export const useSettingsStore = defineStore('settings', () => {
     void echoPlayer.setAudioCacheMaxMb(sanitizeAudioCacheLimitMb(mb));
   });
 
+  // NetEase decimal IDs can overlap legacy KuGou IDs. Leave shared local keys intact.
+  function lyricOffsetKey(trackKey: string) {
+    return getMusicScope().platform === 'netease' && /^[1-9]\d*$/.test(trackKey)
+      ? scopedKey(trackKey) : trackKey;
+  }
+
   function getLyricOffset(trackKey: string): number {
     if (!trackKey) return 0;
-    return Number(lyricOffsets.value[trackKey] || 0);
+    return Number(lyricOffsets.value[lyricOffsetKey(trackKey)] || 0);
   }
 
   function adjustLyricOffset(trackKey: string, deltaMs: number): number {
     if (!trackKey) return 0;
     const prev = getLyricOffset(trackKey);
+    trackKey = lyricOffsetKey(trackKey);
     const next = Math.max(-10000, Math.min(10000, Math.round((prev + deltaMs) / 100) * 100));
     const copy = { ...lyricOffsets.value };
     if (next === 0) {
@@ -820,6 +828,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   function resetLyricOffset(trackKey: string): void {
+    trackKey = lyricOffsetKey(trackKey);
     if (!trackKey || lyricOffsets.value[trackKey] === undefined) return;
     const copy = { ...lyricOffsets.value };
     delete copy[trackKey];

@@ -2,6 +2,9 @@ import { ref } from 'vue';
 import type { Song } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
 import { kugouApi } from '@/services/kugou/kugouEngine';
+import { isDesktopUiMode } from '@/platform/runtime';
+import { readScopedValue } from '@/services/providers/storage';
+import { canUseKugou, getScopeRevision, scopedKey } from '@/services/providers/context';
 import { useUiStore } from '@/stores/ui';
 
 const DAILY_DISLIKED_KV_KEY = 'daily.disliked.v1';
@@ -16,26 +19,41 @@ export function getDailyDislikeKey(song: Pick<Song, 'id' | 'hash' | 'title' | 'a
   return `t:${String(song.title || '').trim()}::${String(song.artist || '').trim()}`;
 }
 
+function storageKey(): string {
+  return isDesktopUiMode() ? scopedKey(DAILY_DISLIKED_KV_KEY) : DAILY_DISLIKED_KV_KEY;
+}
+
 const dislikedKeySet = ref<Set<string>>(new Set());
-let loadedOnce = false;
+let loadedKey = '';
+let loading: Promise<void> | undefined;
 const pendingCommitTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 export function useDailyDislike() {
-  async function ensureDislikedLoaded() {
-    if (loadedOnce) return;
-    loadedOnce = true;
-    const saved = await echoSystem.kvGetJson<string[]>(DAILY_DISLIKED_KV_KEY, []).catch(() => []);
-    if (Array.isArray(saved)) {
-      dislikedKeySet.value = new Set(saved.filter((k) => typeof k === 'string' && k.length > 0));
-    }
+  function ensureDislikedLoaded(): Promise<void> {
+    const key = storageKey();
+    if (loadedKey === key && loading) return loading;
+    clearSession();
+    loadedKey = key;
+    const read = isDesktopUiMode()
+      ? readScopedValue<string[]>(DAILY_DISLIKED_KV_KEY, [])
+      : echoSystem.kvGetJson<string[]>(key, []);
+    const pending = read.catch(() => []).then(saved => {
+      if (loading === pending && Array.isArray(saved)) {
+        dislikedKeySet.value = new Set(saved.filter(k => typeof k === 'string' && k.length > 0));
+      }
+    });
+    loading = pending;
+    return pending;
   }
 
   function filterDailySongs(list: Song[]): Song[] {
+    if (loadedKey && loadedKey !== storageKey()) return list;
     if (!dislikedKeySet.value.size) return list;
     return list.filter((s) => !dislikedKeySet.value.has(getDailyDislikeKey(s)));
   }
 
   function undoNotInterested(song: Song, onRestore?: (restored: Song) => void) {
+    if (loadedKey !== storageKey()) return;
     const key = getDailyDislikeKey(song);
     const pending = pendingCommitTimers.get(key);
     if (pending) {
@@ -46,7 +64,7 @@ export function useDailyDislike() {
       const next = new Set(dislikedKeySet.value);
       next.delete(key);
       dislikedKeySet.value = next;
-      void echoSystem.kvSetJson(DAILY_DISLIKED_KV_KEY, Array.from(next)).catch(() => {});
+      void echoSystem.kvSetJson(loadedKey, Array.from(next)).catch(() => {});
     }
     onRestore?.(song);
     const ui = useUiStore();
@@ -57,7 +75,10 @@ export function useDailyDislike() {
     song: Song,
     options?: { onRestore?: (restored: Song) => void; immediateCommit?: boolean },
   ): Promise<{ syncedOfficial: boolean; pendingCommit: boolean }> {
+    const revision = getScopeRevision();
+    const current = () => revision === getScopeRevision() && canUseKugou();
     await ensureDislikedLoaded();
+    if (!current()) return { syncedOfficial: false, pendingCommit: false };
     const key = getDailyDislikeKey(song);
     const existingTimer = pendingCommitTimers.get(key);
     if (existingTimer) {
@@ -69,7 +90,7 @@ export function useDailyDislike() {
     next.add(key);
     const trimmed = Array.from(next).slice(-MAX_STORED_DISLIKES);
     dislikedKeySet.value = new Set(trimmed);
-    void echoSystem.kvSetJson(DAILY_DISLIKED_KV_KEY, trimmed).catch(() => {});
+    void echoSystem.kvSetJson(loadedKey, trimmed).catch(() => {});
 
     const ui = useUiStore();
     if (options?.immediateCommit) {
@@ -80,6 +101,7 @@ export function useDailyDislike() {
       } catch {
         syncedOfficial = false;
       }
+      if (!current()) return { syncedOfficial, pendingCommit: false };
       ui.showToast(
         syncedOfficial
           ? `已移除「${song.title}」，并同步不感兴趣反馈至酷狗推荐`
@@ -91,23 +113,24 @@ export function useDailyDislike() {
     // Delay official KuGou dislike submission by 4.8s so clicking Undo within 5s causes zero recommendation pollution.
     const commitTimer = setTimeout(() => {
       pendingCommitTimers.delete(key);
-      if (!dislikedKeySet.value.has(key)) return;
+      if (!current() || !dislikedKeySet.value.has(key)) return;
       void kugouApi.dislikeDailyRecommendSong(song).catch(() => {});
     }, UNDO_COMMIT_DELAY_MS);
     pendingCommitTimers.set(key, commitTimer);
 
     ui.showToast(`已隐藏「${song.title}」，将减少此类推荐`, 5000, {
       actionLabel: '撤销',
-      onAction: () => undoNotInterested(song, options?.onRestore),
+      onAction: () => { if (current()) undoNotInterested(song, options?.onRestore); },
     });
 
     return { syncedOfficial: false, pendingCommit: true };
   }
 
-  function resetForTest() {
+  function clearSession() {
     for (const timer of pendingCommitTimers.values()) clearTimeout(timer);
     pendingCommitTimers.clear();
-    loadedOnce = false;
+    loadedKey = '';
+    loading = undefined;
     dislikedKeySet.value = new Set();
   }
 
@@ -117,6 +140,6 @@ export function useDailyDislike() {
     filterDailySongs,
     markNotInterested,
     undoNotInterested,
-    resetForTest,
+    resetForTest: clearSession,
   };
 }

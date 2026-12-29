@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconX from '@iconify/icons-tabler/x';
@@ -24,6 +24,10 @@ import {
   type DesktopLyricsSyncPayload,
   type TrayMenuSyncPayload,
 } from '@/platform/tauriBridges';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
+import { usePlatformsStore } from '@/stores/platforms';
+import { useNeteaseStore } from '@/stores/netease';
+import { useNeteaseLibraryStore } from '@/stores/neteaseLibrary';
 import DesktopTitlebar from './DesktopTitlebar.vue';
 import DesktopSidebar from './DesktopSidebar.vue';
 import DesktopPlayerDock from './DesktopPlayerDock.vue';
@@ -53,6 +57,62 @@ const ui = useUiStore();
 const desktop = useDesktopStore();
 const connect = useConnectStore();
 const { t } = useI18n();
+const platforms = usePlatformsStore();
+const readyForConnect = computed(() => canUseKugou() && !platforms.switching && plugins.hasDeviceConnectCapability);
+const sharedPage = (name: unknown) => name === 'desktop-local' || name === 'desktop-settings';
+const DesktopNeteaseView = defineAsyncComponent(() => import('./views/DesktopNeteaseView.vue'));
+const DesktopNeteaseLibraryDialog = defineAsyncComponent(() => import('./components/DesktopNeteaseLibraryDialog.vue'));
+const netease = useNeteaseStore();
+const neteaseLibrary = useNeteaseLibraryStore();
+// The compact view has no title bar to host the QR dialog.
+watch(() => netease.loginOpen || !!neteaseLibrary.dialog, open => {
+  if (open && desktop.miniPlayerMode) void desktop.setMiniMode(null);
+});
+const neteasePages = new Set(['home', 'daily', 'search', 'library', 'playlist']);
+const neteaseView = computed(() => !canUseKugou() && neteasePages.has(String(route.name)));
+const showSharedOrKugou = computed(() => canUseKugou() || sharedPage(route.name));
+
+// The native back/forward buttons can revisit a search or private playlist
+// after its KeepAlive subtree was discarded. Never replay it in a new session.
+const visited = new Map<number, { path: string; revision: number }>();
+function rememberPage() {
+  const position = window.history.state?.position;
+  if (typeof position === 'number') visited.set(position, { path: route.fullPath, revision: getScopeRevision() });
+}
+rememberPage();
+const stopRemembering = router.afterEach((_to, _from, failure) => {
+  if (!failure) rememberPage();
+});
+const removeSessionGuard = router.beforeEach(to => {
+  if (to.name === 'home' || sharedPage(to.name)) return;
+  const { current, position } = window.history.state ?? {};
+  const entry = visited.get(position);
+  if ((!canUseKugou() && !neteasePages.has(String(to.name))) || (current === to.fullPath && entry?.path === to.fullPath &&
+      entry.revision !== getScopeRevision())) {
+    return { name: 'home', replace: true };
+  }
+});
+
+watch(() => platforms.switching, switching => {
+  if (!switching) return;
+  desktop.searchOpen = false;
+  desktop.closeImmersive();
+  desktop.closeDockPopover();
+  desktop.closeImportModal();
+  desktop.closeDiagnosticsModal();
+  desktop.closeContextMenu();
+  desktop.contextMenu.song = null;
+  desktop.contextMenu.songs = [];
+  desktop.contextMenu.playlistContext = null;
+  desktop.draggingSongs = [];
+  desktop.dragHoverPlaylistId = '';
+  desktop.similarSeedSong = null;
+  desktop.resetCommentsTarget();
+  if (desktop.inspectorTab === 'comments' || desktop.inspectorTab === 'similar') desktop.inspectorTab = 'lyrics';
+  cachedPcStatsEnvelopeJson = '';
+  cachedPcQueueDigest = '';
+  cachedPcQueueJson = '[]';
+});
 useDesktopOverlayScrollbars();
 
 // macOS: keep the display awake ONLY while the expanded immersive fullscreen stage is
@@ -231,7 +291,7 @@ useDesktopShortcuts({
   onFocusSearch: () => desktop.requestFocusSearch(),
   onFocusPageFilter: () => {
     const name = String(route.name || '');
-    if (FILTERABLE_ROUTES.has(name)) {
+    if (canUseKugou() && FILTERABLE_ROUTES.has(name)) {
       desktop.requestFocusPageFilter();
     } else {
       desktop.requestFocusSearch();
@@ -411,7 +471,7 @@ function switchCloseToDirectQuit() {
 watch(
   () => accounts.activeAccount?.userid,
   (uid) => {
-    if (isDesktopRuntime() && plugins.hasDeviceConnectCapability) {
+    if (isDesktopRuntime() && readyForConnect.value) {
       void connect.syncAccountFingerprintToPc(uid);
     }
   },
@@ -431,9 +491,12 @@ async function activatePcConnectRuntime() {
     getUserId: () => accounts.activeAccount?.userid,
   });
   await connect.hydrateConfig();
+  if (!readyForConnect.value) return;
   await connect.syncAccountFingerprintToPc(accounts.activeAccount?.userid);
+  if (!readyForConnect.value) return;
   await connect.bindPcConnectHost({
     onRemoteCommand(command, value) {
+      if (!readyForConnect.value) return;
       if (command === 'toggle') void player.togglePlay();
       else if (command === 'play') void player.togglePlay(true);
       else if (command === 'pause') void player.togglePlay(false);
@@ -450,6 +513,7 @@ async function activatePcConnectRuntime() {
       setTimeout(() => emitPcConnectSnapshotNow(), 120);
     },
     async onHandoffIncoming(payload, fromName) {
+      if (!readyForConnect.value) return;
       if (payload.queue.length > 0) {
         await player.applyHandoffState(payload);
         emitPcConnectSnapshotNow();
@@ -457,6 +521,7 @@ async function activatePcConnectRuntime() {
       }
     },
     onHandoffPulled(toName) {
+      if (!readyForConnect.value) return;
       if (player.isPlaying) {
         void player.togglePlay(false);
       }
@@ -464,17 +529,20 @@ async function activatePcConnectRuntime() {
       ui.showToast(`已无缝流转至「${toName}」继续播放`);
     },
     onQueueInsertNext(song, fromName) {
+      if (!readyForConnect.value) return;
       player.addToQueueNext(song);
       emitPcConnectSnapshotNow();
       ui.showToast(`已将「${fromName}」推送的《${song.title}》加入下一首播放`);
     },
     onStatsMerge(payload, fromName) {
+      if (!readyForConnect.value) return;
       void mergeIncomingLanStatsPayload(payload).then(() => {
         void refreshCachedPcStatsEnvelope();
         ui.showToast(`已与「${fromName}」完成听歌档案双向累加同步`);
       });
     },
     onTrackReceived(ev) {
+      if (!readyForConnect.value) return;
       ui.showToast(`收到局域网曲目：${ev.fileName}`, 3200);
       if (ev.autoPlay && ev.path) {
         const cleanTitle = ev.fileName.replace(/\.[^.]+$/, '') || ev.fileName;
@@ -511,6 +579,7 @@ async function activatePcConnectRuntime() {
     connectSnapTimer = null;
   }
   await refreshCachedPcStatsEnvelope();
+  if (!readyForConnect.value) return;
   emitPcConnectSnapshotNow();
   void connect.syncPcLocalLibraryToNas();
   connectSnapTimer = setInterval(() => {
@@ -523,7 +592,9 @@ let pcLastPausedAtMs = 0;
 async function refreshCachedPcStatsEnvelope() {
   if (!isDesktopRuntime()) return;
   try {
+    const revision = getScopeRevision();
     const env = await buildLocalSyncEnvelope();
+    if (revision !== getScopeRevision() || !readyForConnect.value) return;
     cachedPcStatsEnvelopeJson = JSON.stringify(env);
   } catch {
     // non-fatal
@@ -533,7 +604,7 @@ async function refreshCachedPcStatsEnvelope() {
 watch(
   () => [stats.totalSeconds, stats.totalPlays, player.recentPlays.length] as const,
   () => {
-    if (isDesktopRuntime() && plugins.hasDeviceConnectCapability) {
+    if (isDesktopRuntime() && readyForConnect.value) {
       void refreshCachedPcStatsEnvelope();
     }
   },
@@ -558,7 +629,7 @@ function getSerializedPcQueueJson(): string {
 }
 
 function emitPcConnectSnapshotNow(force = true) {
-  if (!isDesktopRuntime() || !plugins.hasDeviceConnectCapability) return;
+  if (!isDesktopRuntime() || !readyForConnect.value) return;
   const now = Date.now();
   if (!force && !player.isPlaying && !connect.hasLivePeers && now - lastPcSnapshotPushedAt < 5000) {
     return;
@@ -655,7 +726,7 @@ function stopPcConnectRuntime() {
 }
 
 watch(
-  () => plugins.hasDeviceConnectCapability,
+  readyForConnect,
   (enabled) => {
     if (!isDesktopRuntime()) return;
     if (enabled) {
@@ -770,6 +841,8 @@ watch(
 );
 
 onMounted(async () => {
+  // Router history may have been restored before this shell registered its guard.
+  if (!showSharedOrKugou.value && !neteaseView.value) void router.replace({ name: 'home' });
   if (typeof document !== 'undefined') {
     document.body.classList.add('is-desktop-mode');
     ensureDesktopLiquidGlassSvgFilter();
@@ -820,7 +893,7 @@ onMounted(async () => {
   }
 
   if (isDesktopRuntime()) {
-    if (plugins.hasDeviceConnectCapability) {
+    if (readyForConnect.value) {
       void activatePcConnectRuntime();
     }
 
@@ -883,6 +956,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  removeSessionGuard();
+  stopRemembering();
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', onWindowResize);
   }
@@ -962,14 +1037,14 @@ onUnmounted(() => {
       <div class="dt-ambient-layer" :class="{ 'is-disabled': !settings.desktopAmbientTint }" />
 
       <!-- Top Frameless Unified Titlebar -->
-      <DesktopTitlebar />
+      <DesktopTitlebar :key="getScopeRevision()" />
 
       <div
         class="flex-1 min-h-0 flex relative z-10 overflow-hidden"
         :class="{ 'gap-2.5 px-2.5 pb-2.5': !desktop.isMac }"
         data-desktop-inset-workspace
       >
-        <DesktopSidebar />
+        <DesktopSidebar :key="getScopeRevision()" />
 
         <!-- Main browsing area -->
         <main
@@ -977,7 +1052,12 @@ onUnmounted(() => {
           data-desktop-rounded-canvas
         >
           <div class="flex-1 min-h-0 relative overflow-hidden">
-            <router-view v-slot="{ Component, route: currentRoute }">
+            <DesktopNeteaseView
+              v-if="neteaseView && !platforms.switching"
+              :key="getScopeRevision() + ':' + route.fullPath"
+              class="w-full h-full dt-route-enter"
+            />
+            <router-view v-else-if="showSharedOrKugou && !platforms.switching" :key="getScopeRevision()" v-slot="{ Component, route: currentRoute }">
               <KeepAlive include="DesktopHomeView,DesktopLibraryView,DesktopSearchView">
                 <component
                   :is="resolveDesktopRouteComponent(currentRoute, Component)"
@@ -991,7 +1071,7 @@ onUnmounted(() => {
           <!-- Smart Continue-Playing Floating Capsule (Phone / Tablet Playing or Recently Paused <=15m -> 1-click resume on PC) -->
           <Transition name="dt-popover">
             <div
-              v-if="plugins.hasDeviceConnectCapability && connect.continuePlayingPrompt && !connect.handoffSuggestion"
+              v-if="readyForConnect && connect.continuePlayingPrompt && !connect.handoffSuggestion"
               class="pointer-events-auto absolute left-1/2 -translate-x-1/2 bottom-[92px] z-[35] dt-popover rounded-full pl-2 pr-2 py-1.5 flex items-center gap-2.5 max-w-[520px]"
               data-desktop-continue-capsule
             >
@@ -1054,7 +1134,7 @@ onUnmounted(() => {
           <!-- Plugin-Driven Continuity Handoff Floating Capsule (auto-dismisses after 6.5s) -->
           <Transition name="dt-popover">
             <div
-              v-if="plugins.hasDeviceConnectCapability && connect.handoffSuggestion"
+              v-if="readyForConnect && connect.handoffSuggestion"
               class="pointer-events-auto absolute left-1/2 -translate-x-1/2 bottom-[92px] z-[35] dt-popover rounded-full pl-2 pr-2.5 py-1.5 flex items-center gap-2.5 max-w-[440px]"
               data-desktop-handoff-capsule
             >
@@ -1097,7 +1177,7 @@ onUnmounted(() => {
         </main>
 
         <!-- Right 3rd-Column Translucent Rounded Inspector (Now Playing + Lyrics | Queue | Comments | Similar) -->
-        <DesktopRightInspector />
+        <DesktopRightInspector :key="getScopeRevision()" />
       </div>
     </div>
 
@@ -1172,7 +1252,8 @@ onUnmounted(() => {
 
     <!-- Global Desktop Glass Right-Click Menu & Modals -->
     <DesktopContextMenu />
-    <DesktopImportPlaylistModal />
+    <DesktopImportPlaylistModal v-if="canUseKugou()" />
+    <DesktopNeteaseLibraryDialog v-if="!canUseKugou() && neteaseLibrary.dialog" />
     <DesktopTrackDiagnosticsModal />
   </div>
 </template>

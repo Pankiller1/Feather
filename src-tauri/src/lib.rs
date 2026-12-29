@@ -2,6 +2,7 @@ mod audio;
 mod connect;
 mod http;
 mod local_media;
+mod netease;
 mod replay_lan;
 mod storage;
 mod web_auth;
@@ -689,7 +690,10 @@ fn set_ipod_frame(win: &tauri::WebviewWindow, enabled: bool) {
     #[cfg(target_os = "macos")]
     {
         let _ = win.set_decorations(!enabled);
-        if !enabled {
+        if enabled {
+            // Removing the macOS window frame also clears the miniaturizable style.
+            let _ = win.set_minimizable(true);
+        } else {
             let _ = win.set_title_bar_style(tauri::TitleBarStyle::Overlay);
         }
         let window = win.clone();
@@ -1942,6 +1946,7 @@ pub fn run() {
             let connect_state = ConnectState::new(handle.clone());
 
             app.manage(http_state);
+            app.manage(netease::NeteaseState::default());
             app.manage(storage_state);
             app.manage(download_state);
             app.manage(desktop_state);
@@ -2048,6 +2053,8 @@ pub fn run() {
             // Official Allowlisted In-App WebView Auth Bridge
             web_auth::echo_web_auth_open,
             // Encrypted SQLite KV & Snapshot Cache
+            netease::ncm_session,
+            netease::ncm_catalog,
             storage::echo_sys_kv_get,
             storage::echo_sys_kv_set,
             storage::echo_sys_kv_delete,

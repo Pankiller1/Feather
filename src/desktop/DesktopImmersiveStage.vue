@@ -25,6 +25,7 @@ import { resolveLyricFontStack, resolveLyricHighlightRgb } from '@/utils/lyricCa
 import { useDecodedCover } from '@/composables/useDecodedCover';
 import type { CoverPalette } from '@/types/music';
 import { usePlayerStore } from '@/stores/player';
+import { canUseKugou } from '@/services/providers/context';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
@@ -53,6 +54,7 @@ const STAGE_ENTER_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const STAGE_LEAVE_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
 
 const player = usePlayerStore();
+const online = computed(canUseKugou);
 const settings = useSettingsStore();
 const ui = useUiStore();
 const desktop = useDesktopStore();
@@ -952,7 +954,7 @@ function onScrubCancel() {
           </div>
 
           <button
-            v-if="player.currentSong"
+            v-if="online && player.currentSong"
             type="button"
             class="w-9 h-9 rounded-full border border-white/16 bg-white/10 hover:bg-white/18 backdrop-blur-xl text-white flex items-center justify-center cursor-pointer transition-all dt-spring-press"
             :title="t('desktop.stage.lyricPoster')"
@@ -1085,6 +1087,9 @@ function onScrubCancel() {
                 </div>
                 <button
                   v-if="player.currentSong"
+                  data-stage-favorite
+                  :aria-pressed="player.isCurrentFavorite"
+                  :disabled="player.isFavoriteBusy(player.currentSong)"
                   type="button"
                   class="w-9 h-9 rounded-full border border-white/12 bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0 transition-colors dt-spring-press"
                   :title="player.isCurrentFavorite ? t('desktop.dock.unlike') : t('desktop.dock.like')"
@@ -1304,6 +1309,8 @@ function onScrubCancel() {
                 </button>
                 <button
                   v-if="player.currentSong"
+                  data-stage-favorite
+                  :disabled="player.isFavoriteBusy(player.currentSong)"
                   type="button"
                   :title="player.isCurrentFavorite ? t('desktop.dock.unlike') : t('desktop.dock.like')"
                   :aria-pressed="player.isCurrentFavorite"

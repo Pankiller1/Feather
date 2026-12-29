@@ -1,5 +1,6 @@
 import { computed, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { getDailyDislikeKey, useDailyDislike } from '@/composables/useDailyDislike';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import { useAccountsStore } from '@/stores/accounts';
 import { useNetworkStore } from '@/stores/network';
@@ -33,9 +34,14 @@ export function useHomeRecommendations() {
 
   const user = computed(() => {
     const uid = accounts.activeAccount?.userid;
-    return accounts.isLoggedIn && uid && stats.tracksAccountId === uid && ready.value ? uid : '';
+    return canUseKugou() && accounts.isLoggedIn && uid && stats.tracksAccountId === uid && ready.value ? uid : '';
   });
-  void dislikes.ensureDislikedLoaded().then(() => { ready.value = true; });
+  watch(getScopeRevision, async revision => {
+    ready.value = false;
+    if (!canUseKugou()) return;
+    await dislikes.ensureDislikedLoaded();
+    if (revision === getScopeRevision()) ready.value = true;
+  }, { immediate: true, flush: 'sync' });
 
   const favorites = computed(() => user.value ? dislikes.filterDailySongs(player.cloudFavoriteSongs) : []);
   const favoriteSeeds = computed(() => pickHomeFavoriteSeeds(favorites.value));
@@ -66,6 +72,7 @@ export function useHomeRecommendations() {
     const previous = batch.value?.id;
     const start = rotate ? options.findIndex(s => s.song.mixSongId === previous) + 1 : 0;
     const uid = user.value;
+    const revision = getScopeRevision();
     const seq = ++request;
     const tried = new Set<number>();
     try {
@@ -78,7 +85,7 @@ export function useHomeRecommendations() {
         tried.add(id);
         pendingId.value = id;
         const raw = await kugouApi.getSongRecommendations(id).catch(() => []);
-        if (seq !== request || user.value !== uid || !active.value) return;
+        if (revision !== getScopeRevision() || seq !== request || user.value !== uid || !active.value) return;
         if (!seeds.value.some(item => item.song.mixSongId === id)) continue;
         const filter = (songs: Song[]) =>
           filterHomeRelated(dislikes.filterDailySongs(songs), song, stats.listenedTracks, today.value);

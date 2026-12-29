@@ -9,8 +9,11 @@ import iconTrash from '@iconify/icons-tabler/trash';
 import iconX from '@iconify/icons-tabler/x';
 import iconSearch from '@iconify/icons-tabler/search';
 import type { AlbumSummary, ArtistSummary, HotSearchTab, PlaylistSummary, Song } from '@/types/music';
-import { formatCompactCount, kugouApi } from '@/services/kugou/kugouEngine';
+import { formatCompactCount } from '@/services/kugou/kugouEngine';
 import { getPlaylistCacheKey } from '@/services/playback/playlistCoverResolver';
+import { getCatalog } from '@/services/providers/registry';
+import { getMusicScope, scopedKey } from '@/services/providers/context';
+import { readScopedValue } from '@/services/providers/storage';
 import { echoSystem } from '@/native/echoSystem';
 import { useNetworkStore } from '@/stores/network';
 import { usePlayerStore } from '@/stores/player';
@@ -26,6 +29,7 @@ defineOptions({ name: 'DesktopSearchView' });
 
 type SearchTab = 'song' | 'lyric' | 'artist' | 'album' | 'playlist';
 
+const scope = getMusicScope();
 const HISTORY_KEY = 'search.history.v1';
 
 const route = useRoute();
@@ -62,11 +66,11 @@ let searchSeq = 0;
 const activeHotTab = computed(() => hotTabs.value[activeHotTabIdx.value] || hotTabs.value[0] || null);
 
 async function loadHotTabs() {
-  hotTabs.value = await kugouApi.getHotSearchTabs().catch(() => []);
+  hotTabs.value = await getCatalog()?.getHotSearchTabs().catch(() => []) ?? [];
 }
 
 async function loadHistory() {
-  history.value = await echoSystem.kvGetJson<string[]>(HISTORY_KEY, []);
+  history.value = await readScopedValue<string[]>(HISTORY_KEY, [], scope);
 }
 
 watch(searchSourceOptions, (opts) => {
@@ -102,7 +106,7 @@ async function runSearch(keyword: string) {
 
   const nextHist = [kw, ...history.value.filter((h) => h !== kw)].slice(0, 14);
   history.value = nextHist;
-  void echoSystem.kvSetJson(HISTORY_KEY, nextHist);
+  void echoSystem.kvSetJson(scopedKey(HISTORY_KEY, scope), nextHist);
 
   try {
     if (selectedSource.value !== 'kugou') {
@@ -115,12 +119,14 @@ async function runSearch(keyword: string) {
       playlists.value = [];
       return;
     }
+    const catalog = getCatalog();
+    if (!catalog || scope !== getMusicScope()) return;
     const [songRes, lyricRes, artistRes, albumRes, plRes] = await Promise.all([
-      kugouApi.searchSongs(kw, 1, 40).catch(() => ({ songs: [], total: 0 })),
-      kugouApi.searchByLyrics(kw, 1, 30).catch(() => ({ songs: [], total: 0 })),
-      kugouApi.searchArtists(kw, 1, 24).catch(() => []),
-      kugouApi.searchAlbums(kw, 1, 24).catch(() => []),
-      kugouApi.searchPlaylists(kw, 1, 24).catch(() => []),
+      catalog.searchSongs(kw, 1, 40).catch(() => ({ songs: [], total: 0 })),
+      catalog.searchByLyrics(kw, 1, 30).catch(() => ({ songs: [], total: 0 })),
+      catalog.searchArtists(kw, 1, 24).catch(() => []),
+      catalog.searchAlbums(kw, 1, 24).catch(() => []),
+      catalog.searchPlaylists(kw, 1, 24).catch(() => []),
     ]);
     if (seq !== searchSeq) return;
     songs.value = songRes.songs;
@@ -151,7 +157,7 @@ function clearSearch() {
 
 function clearHistory() {
   history.value = [];
-  void echoSystem.kvSetJson(HISTORY_KEY, []);
+  void echoSystem.kvSetJson(scopedKey(HISTORY_KEY, scope), []);
 }
 
 function openArtist(art: ArtistSummary) {

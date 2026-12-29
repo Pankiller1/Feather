@@ -6,10 +6,12 @@ import iconWaveSine from '@iconify/icons-tabler/wave-sine';
 import iconWand from '@iconify/icons-tabler/wand';
 import type { AudioQuality, SleepTimerMode } from '@/types/music';
 import { usePlayerStore } from '@/stores/player';
+import { canUseKugou } from '@/services/providers/context';
 import { useSettingsStore, type TransitionModeId } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import { useDesktopStore } from '../desktopState';
+import { useDesktopQuality } from '../useDesktopQuality';
 
 defineProps<{
   open: boolean;
@@ -21,12 +23,7 @@ const ui = useUiStore();
 const desktop = useDesktopStore();
 const { t } = useI18n();
 
-const qualityOptions = computed<Array<{ id: AudioQuality; label: string; tag: string }>>(() => [
-  { id: 'high', label: t('settings.qualityHigh'), tag: 'Hi-Res' },
-  { id: 'flac', label: t('settings.qualityFlac'), tag: 'FLAC' },
-  { id: '320', label: t('settings.quality320'), tag: '320k' },
-  { id: '128', label: t('settings.quality128'), tag: '128k' },
-]);
+const { showQuality, preferenceLabel, qualityOptions, displayedQuality, isQualityAvailable } = useDesktopQuality();
 
 const transitionOptions: Array<{ id: TransitionModeId; label: string }> = [
   { id: 'off', label: '关闭' },
@@ -54,17 +51,6 @@ const honestSpecText = computed(() => {
   return [sp.codec, [sr, bits].filter(Boolean).join(' / '), kbps].filter(Boolean).join(' · ');
 });
 
-const displayedQuality = computed<AudioQuality>(() =>
-  player.currentSong && player.activeStreamQuality ? player.activeStreamQuality : settings.quality,
-);
-
-function isQualityAvailable(q: AudioQuality): boolean {
-  if (!player.currentSong) return true;
-  const avail = player.availableQualities;
-  if (!avail || avail.length === 0) return true;
-  return avail.includes(q);
-}
-
 function pickQuality(q: AudioQuality) {
   if (!isQualityAvailable(q)) return;
   player.selectQualityForCurrentTrack(q);
@@ -86,7 +72,7 @@ function onCrossfadeSlider(e: Event) {
 }
 
 function openUnblockModal() {
-  if (!player.currentSong) return;
+  if (!canUseKugou() || !player.currentSong) return;
   desktop.closeDockPopover();
   ui.unblockModalSong = player.currentSong;
 }
@@ -119,6 +105,7 @@ function openUnblockModal() {
           </div>
         </div>
         <button
+          v-if="canUseKugou()"
           type="button"
           class="h-6.5 px-2 rounded-lg border-0 bg-[var(--bg-card)] hover:bg-[var(--dt-hover-row)] text-[10.5px] font-semibold text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer shrink-0"
           @click="desktop.openDiagnosticsModal()"
@@ -129,13 +116,13 @@ function openUnblockModal() {
       </div>
 
       <!-- 1. Streaming Quality -->
-      <div class="space-y-2">
+      <div v-if="showQuality" class="space-y-2">
         <div class="flex items-center justify-between px-0.5">
           <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--text-tertiary)]">
-            {{ t('desktop.playback.qualityTitle') }}
+            {{ canUseKugou() ? t('desktop.playback.qualityTitle') : preferenceLabel }}
           </span>
           <button
-            v-if="player.currentSong"
+            v-if="canUseKugou() && player.currentSong"
             type="button"
             class="border-0 bg-transparent p-0 text-[11px] font-semibold am-accent-text hover:underline inline-flex items-center gap-1 cursor-pointer"
             @click="openUnblockModal"
@@ -148,6 +135,8 @@ function openUnblockModal() {
           <button
             v-for="q in qualityOptions"
             :key="q.id"
+            :data-quality-option="q.id"
+            :aria-pressed="displayedQuality === q.id"
             type="button"
             class="h-8.5 px-2.5 rounded-[10px] border text-[12px] font-semibold flex items-center justify-between gap-1.5 cursor-pointer transition-colors duration-120 disabled:opacity-40 disabled:cursor-not-allowed"
             :class="

@@ -1,3 +1,4 @@
+import type { MusicPlatform } from '@/services/providers/context';
 import { defineStore } from 'pinia';
 import { computed, ref, toRaw } from 'vue';
 import type { Song } from '@/types/music';
@@ -663,9 +664,11 @@ export const useStatsStore = defineStore('stats', () => {
 
   // v1/v2 archives predate account separation. Keep the original keys for the
   // first desktop account and never offer that history to a subsequent login.
-  async function hydrate(desktopAccount?: string) {
+  async function hydrate(desktopAccount?: string, platform: MusicPlatform = 'kugou') {
     let scope = '';
-    if (desktopAccount !== undefined) {
+    if (platform !== 'kugou') {
+      scope = '.' + platform + (desktopAccount ? '.user.' + encodeURIComponent(desktopAccount) : '.guest');
+    } else if (desktopAccount !== undefined) {
       const ownerKey = 'replay.archive.owner.v1';
       const owner = await echoSystem.kvGetJson(ownerKey, '');
       if (!owner && desktopAccount) await echoSystem.kvSetJson(ownerKey, desktopAccount);

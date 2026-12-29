@@ -14,6 +14,7 @@ import iconPlaylist from '@iconify/icons-tabler/playlist';
 import iconMessageCircle from '@iconify/icons-tabler/message-circle';
 import iconAdjustments from '@iconify/icons-tabler/adjustments';
 import { useDesktopText } from './desktopText';
+import { useDesktopQuality } from './useDesktopQuality';
 import iconWave from '@iconify/icons-tabler/wave-sine';
 import iconDots from '@iconify/icons-tabler/dots';
 import iconBadgeCc from '@iconify/icons-tabler/badge-cc';
@@ -27,6 +28,7 @@ import iconArrowsMaximize from '@iconify/icons-tabler/arrows-maximize';
 import iconMusic from '@iconify/icons-tabler/music';
 import { openArtistProfileFromSong } from '@/services/playback/artistNavigation';
 import { usePlayerStore } from '@/stores/player';
+import { canUseKugou } from '@/services/providers/context';
 import { usePluginsStore } from '@/stores/plugins';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
@@ -43,6 +45,8 @@ import { useOpticalGlassLens } from '@/composables/useOpticalGlassLens';
 
 const router = useRouter();
 const player = usePlayerStore();
+const online = computed(canUseKugou);
+const { showQuality, neteaseTrack, neteaseBadge } = useDesktopQuality();
 const plugins = usePluginsStore();
 const settings = useSettingsStore();
 const ui = useUiStore();
@@ -156,6 +160,9 @@ const hoverPreviewMs = computed(() =>
 );
 
 const qualityBadge = computed(() => {
+  if (!online.value && showQuality.value) {
+    return { text: neteaseBadge.value || tr('音质', '音質', 'Quality'), accent: ['Hi-Res', 'FLAC', 'ALAC', 'WAV'].includes(neteaseBadge.value) };
+  }
   const sp = player.activeAudioSpec;
   if (sp && sp.codec) {
     const codecUpper = sp.codec.toUpperCase();
@@ -173,6 +180,7 @@ const qualityBadge = computed(() => {
     }
     return { text: codecUpper, accent: false };
   }
+  if (!online.value) return { text: tr('本地', '本機', 'Local'), accent: false };
   const q = player.activeStreamQuality || settings.quality;
   if (q === 'high') return { text: 'Hi-Res', accent: true };
   if (q === 'flac') return { text: 'FLAC', accent: true };
@@ -188,13 +196,12 @@ const qualityTooltip = computed(() => {
     const kbps = sp.bitrateKbps ? `${sp.bitrateKbps}kbps` : '';
     return [sp.codec, sr, bits, kbps].filter(Boolean).join(' · ');
   }
-  return t('desktop.playback.qualityBtnHint');
+  return showQuality.value ? t('desktop.playback.qualityBtnHint') : tr('播放设置', '播放設定', 'Playback settings');
 });
 
 const hasAnyAudioFxActive = computed(
   () =>
-    player.activeSongEffectId !== 'off' ||
-    settings.songEffectId !== 'off' ||
+    (online.value && (player.activeSongEffectId !== 'off' || settings.songEffectId !== 'off')) ||
     settings.eqPreset !== 'flat' ||
     Boolean(settings.spatialEffectId),
 );
@@ -315,6 +322,13 @@ function openArtist() {
   });
 }
 
+function openNeteaseMenu(event: MouseEvent) {
+  if (!neteaseTrack.value || !song.value || online.value) return;
+  event.preventDefault();
+  desktop.closeDockPopover();
+  desktop.openContextMenu({ x: event.clientX, y: event.clientY, song: song.value });
+}
+
 async function toggleDeviceMenu() {
   if (!deviceMenuOpen.value) {
     desktop.closeDockPopover();
@@ -423,7 +437,7 @@ onUnmounted(() => {
       class="absolute right-2 z-[96] pointer-events-auto"
       data-dock-popover-layer="connect"
     >
-      <DesktopConnectPopover :open="desktop.activeDockPopover === 'connect'" />
+      <DesktopConnectPopover v-if="online" :open="desktop.activeDockPopover === 'connect'" />
     </div>
 
     <div v-if="desktop.activeDockPopover === 'more'" data-dock-popover-layer="more" class="absolute right-2 z-[96]">
@@ -433,7 +447,7 @@ onUnmounted(() => {
           <Icon :icon="iconBadgeCc" />{{ t('desktop.dock.floatingLyrics') }}
           <Icon v-if="desktop.desktopLyricsState.visible" :icon="iconCheck" class="ml-auto am-accent-text" />
         </button>
-        <button type="button" :aria-pressed="desktop.inspectorOpen && desktop.inspectorTab === 'comments'"
+        <button v-if="online" type="button" :aria-pressed="desktop.inspectorOpen && desktop.inspectorTab === 'comments'"
           @click="desktop.closeDockPopover(); desktop.toggleInspector('comments')">
           <Icon :icon="iconMessageCircle" />{{ t('desktop.dock.commentsPanel') }}
         </button>
@@ -441,7 +455,7 @@ onUnmounted(() => {
           <Icon :icon="iconHeadphones" />{{ t('desktop.dock.outputDevice') }}
         </button>
         <button type="button" @click.stop="togglePlaybackOptionsPopover">
-          <Icon :icon="iconWave" />{{ tr('音质与播放设置','音質與播放設定','Quality and playback') }}
+          <Icon :icon="iconWave" />{{ showQuality ? tr('音质与播放设置','音質與播放設定','Quality and playback') : tr('播放设置', '播放設定', 'Playback settings') }}
         </button>
       </div>
     </div>
@@ -495,7 +509,7 @@ onUnmounted(() => {
       data-desktop-floating-dock-capsule
     >
       <!-- Left: Artwork (click -> Immersive Stage) with Cover Breathing Aura + Track Info + Heart + Honest Quality Badge -->
-      <div class="dt-dock-track min-w-0 flex items-center gap-3">
+      <div class="dt-dock-track min-w-0 flex items-center gap-3" @contextmenu="openNeteaseMenu">
         <div class="relative shrink-0 flex">
           <div
             v-if="song"
@@ -554,7 +568,7 @@ onUnmounted(() => {
               class="shrink-0"
             />
             <button
-              v-if="song"
+              v-if="online && song"
               type="button"
               class="min-w-0 text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] truncate border-0 bg-transparent p-0 text-left cursor-pointer leading-snug"
               @click="openArtist"
@@ -562,7 +576,7 @@ onUnmounted(() => {
               {{ song.artist }}
             </button>
             <span v-else class="min-w-0 text-[11.5px] text-[var(--text-tertiary)] truncate leading-snug">
-              {{ t('app.slogan') }}
+              {{ song ? song.artist : t('app.slogan') }}
             </span>
             <button
               ref="qualityAnchorRef"
@@ -586,6 +600,9 @@ onUnmounted(() => {
 
         <button
           v-if="song"
+          data-dock-favorite
+          :aria-pressed="player.isCurrentFavorite"
+          :disabled="player.isFavoriteBusy(song)"
           type="button"
           class="w-8 h-8 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
           :title="player.isCurrentFavorite ? t('desktop.dock.unlike') : t('desktop.dock.like')"
@@ -767,7 +784,7 @@ onUnmounted(() => {
 
         <!-- Plugin-Gated MELUNE Connect Device Handoff Button -->
         <button
-          v-if="plugins.hasDeviceConnectCapability"
+          v-if="online && plugins.hasDeviceConnectCapability"
           ref="connectAnchorRef"
           type="button"
           class="dt-dock-util-btn relative w-8 h-8 rounded-full border-0 flex items-center justify-center cursor-pointer transition-colors"

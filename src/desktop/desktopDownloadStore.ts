@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { AudioQuality, ParsedLyrics, Song } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
 import { isDesktopRuntime } from '@/platform/runtime';
 import { tauriSystemBridge } from '@/platform/tauriBridges';
 import { fetchLyricsForSong } from '@/services/playback/krcParser';
+import { canUseKugou, getScopeRevision, scopedKey } from '@/services/providers/context';
+import { readScopedValue } from '@/services/providers/storage';
 import { resolvePlayableStream } from '@/services/playback/urlResolver';
 import { usePlayerStore } from '@/stores/player';
 import { useUiStore } from '@/stores/ui';
@@ -143,11 +145,24 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
   const useUnblockFallback = ref<boolean>(true);
   const playlistSubfolder = ref<boolean>(false);
   const skipExisting = ref<boolean>(true);
-  const hydrated = ref(false);
-
-  // Non-reactive external runtime tracking (avoids Vue 3 Proxy comparison issues)
+  let hydrated = false;
+  let loading: Promise<void> | undefined;
+  let pendingWrite = Promise.resolve();
+  let suspending = false;
   let listenerBound = false;
-  const runningTaskIds = new Set<string>();
+  // Persist logical task IDs, but give every native run a distinct event ID.
+  // Late progress from a cancelled run must not revive a restored task.
+  let attempt = 0;
+  const runningTaskIds = new Map<string, string>();
+
+  watch(getScopeRevision, () => {
+    tasks.value = [];
+    downloadDir.value = '';
+    runningTaskIds.clear();
+    hydrated = false;
+    loading = undefined;
+    suspending = false;
+  }, { flush: 'sync' });
 
   const activeTasks = computed(() =>
     tasks.value.filter(
@@ -189,59 +204,87 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     });
   }
 
-  async function persist() {
-    const history = tasks.value
-      .filter((t) => t.status === 'done' || t.status === 'error' || t.status === 'paused' || t.status === 'cancelled')
-      .slice(0, 200);
-    await echoSystem
-      .kvSetJson(STORAGE_KEY, {
-        downloadDir: downloadDir.value,
-        preferredQuality: preferredQuality.value,
-        fileNameFormat: fileNameFormat.value,
-        maxConcurrency: maxConcurrency.value,
-        embedTags: embedTags.value,
-        writeLrc: writeLrc.value,
-        preferBilingualLrc: preferBilingualLrc.value,
-        useUnblockFallback: useUnblockFallback.value,
-        playlistSubfolder: playlistSubfolder.value,
-        skipExisting: skipExisting.value,
-        history,
-      })
-      .catch(() => {});
+  function persist(requireWrite = false) {
+    if (!hydrated) return pendingWrite;
+    const key = scopedKey(STORAGE_KEY);
+    // Retain every paused task, even for a playlist larger than the history limit.
+    let finished = 0;
+    const history = tasks.value.filter(t => {
+      if (t.status === 'paused') return true;
+      return (t.status === 'done' || t.status === 'error' || t.status === 'cancelled') && ++finished <= 200;
+    }).map(t => ({ ...t }));
+    const state: PersistedDownloadState = {
+      downloadDir: downloadDir.value,
+      preferredQuality: preferredQuality.value,
+      fileNameFormat: fileNameFormat.value,
+      maxConcurrency: maxConcurrency.value,
+      embedTags: embedTags.value,
+      writeLrc: writeLrc.value,
+      preferBilingualLrc: preferBilingualLrc.value,
+      useUnblockFallback: useUnblockFallback.value,
+      playlistSubfolder: playlistSubfolder.value,
+      skipExisting: skipExisting.value,
+      history,
+    };
+    const write = pendingWrite.then(() => echoSystem.kvSetJson(key, state));
+    pendingWrite = write.catch(() => {});
+    return requireWrite ? write : pendingWrite;
+  }
+
+  async function suspendPlatformDownloads() {
+    if (loading) await loading;
+    if (!hydrated) return;
+    if (!tasks.value.length && !runningTaskIds.size) return pendingWrite;
+    suspending = true;
+    try {
+      for (const task of runningTasks.value) {
+        task.status = 'paused';
+        task.stageDetail = '已暂停';
+        task.speedBytesPerSec = 0;
+      }
+      const activeIds = Array.from(runningTaskIds.values());
+      runningTaskIds.clear();
+      if (isDesktopRuntime()) {
+        await Promise.all(activeIds.map(id => echoSystem.cancelAudioDownload(id).catch(() => {})));
+      }
+      await persist(true);
+    } finally {
+      suspending = false;
+    }
+  }
+
+  async function loadHistory() {
+    const revision = getScopeRevision();
+    const saved = await readScopedValue<PersistedDownloadState | null>(STORAGE_KEY, null);
+    if (revision !== getScopeRevision()) return;
+    downloadDir.value = String(saved?.downloadDir || '').trim();
+    preferredQuality.value = saved?.preferredQuality || 'flac';
+    fileNameFormat.value = saved?.fileNameFormat || 'artist-title';
+    maxConcurrency.value = Math.max(1, Math.min(4, Math.round(saved?.maxConcurrency || 3)));
+    embedTags.value = saved?.embedTags ?? true;
+    writeLrc.value = saved?.writeLrc ?? true;
+    preferBilingualLrc.value = saved?.preferBilingualLrc ?? true;
+    useUnblockFallback.value = saved?.useUnblockFallback ?? true;
+    playlistSubfolder.value = saved?.playlistSubfolder ?? false;
+    skipExisting.value = saved?.skipExisting ?? true;
+    tasks.value = Array.isArray(saved?.history)
+      ? saved.history.filter(h => h?.id).map(h => ({ ...h, stageDetail: h.stageDetail || '' }))
+      : [];
+    hydrated = true;
   }
 
   async function ensureInitialized() {
-    if (!hydrated.value) {
-      hydrated.value = true;
-      const saved = await echoSystem.kvGetJson<PersistedDownloadState | null>(STORAGE_KEY, null).catch(() => null);
-      if (saved) {
-        downloadDir.value = String(saved.downloadDir || '').trim();
-        if (saved.preferredQuality) preferredQuality.value = saved.preferredQuality;
-        if (saved.fileNameFormat) fileNameFormat.value = saved.fileNameFormat;
-        if (typeof saved.maxConcurrency === 'number') {
-          maxConcurrency.value = Math.max(1, Math.min(4, Math.round(saved.maxConcurrency)));
-        }
-        if (typeof saved.embedTags === 'boolean') embedTags.value = saved.embedTags;
-        if (typeof saved.writeLrc === 'boolean') writeLrc.value = saved.writeLrc;
-        if (typeof saved.preferBilingualLrc === 'boolean') preferBilingualLrc.value = saved.preferBilingualLrc;
-        if (typeof saved.useUnblockFallback === 'boolean') useUnblockFallback.value = saved.useUnblockFallback;
-        if (typeof saved.playlistSubfolder === 'boolean') playlistSubfolder.value = saved.playlistSubfolder;
-        if (typeof saved.skipExisting === 'boolean') skipExisting.value = saved.skipExisting;
-        if (Array.isArray(saved.history)) {
-          const existingIds = new Set(tasks.value.map((t) => t.id));
-          const restored = saved.history
-            .filter((h) => h?.id && !existingIds.has(h.id))
-            .map((h) => ({ ...h, stageDetail: h.stageDetail || '' }));
-          tasks.value = [...tasks.value, ...restored];
-        }
-      }
+    if (!hydrated) {
+      loading ??= loadHistory();
+      await loading;
+      if (!hydrated) return;
     }
 
     if (!listenerBound && isDesktopRuntime()) {
       listenerBound = true;
       void echoSystem.onAudioDownloadProgress((ev) => {
-        const target = tasks.value.find((t) => t.id === ev.taskId);
-        if (!target || target.status === 'paused' || target.status === 'cancelled') return;
+        const target = tasks.value.find((t) => runningTaskIds.get(t.id) === ev.taskId);
+        if (!target || (target.status !== 'downloading' && target.status !== 'tagging')) return;
         target.receivedBytes = Number(ev.receivedBytes || 0);
         target.totalBytes = Number(ev.totalBytes || 0);
         target.speedBytesPerSec = Number(ev.speedBytesPerSec || 0);
@@ -308,23 +351,24 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
   }
 
   function pumpQueue() {
+    if (suspending || !hydrated || !canUseKugou()) return;
     const cap = Math.max(1, Math.min(4, maxConcurrency.value || 3));
     while (runningTaskIds.size < cap) {
       const next = tasks.value.find((t) => t.status === 'queued' && !runningTaskIds.has(t.id));
       if (!next) break;
-      runningTaskIds.add(next.id);
-      void runTask(next).finally(() => {
+      const nativeId = `${next.id}_${++attempt}`;
+      runningTaskIds.set(next.id, nativeId);
+      void runTask(next, nativeId).finally(() => {
+        if (runningTaskIds.get(next.id) !== nativeId) return;
         runningTaskIds.delete(next.id);
         pumpQueue();
       });
     }
   }
 
-  function isTaskInterrupted(task: DesktopDownloadTask): boolean {
-    return task.status === 'paused' || task.status === 'cancelled';
-  }
-
-  async function runTask(task: DesktopDownloadTask) {
+  async function runTask(task: DesktopDownloadTask, nativeId: string) {
+    const interrupted = () => runningTaskIds.get(task.id) !== nativeId
+      || task.status === 'paused' || task.status === 'cancelled' || task.status === 'queued';
     if (!isDesktopRuntime()) {
       task.status = 'error';
       task.stageDetail = '';
@@ -346,7 +390,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
         forceUnblock: Boolean(task.forceUnblock),
       });
 
-      if (isTaskInterrupted(task)) return;
+      if (interrupted()) return;
       if (!stream?.url) {
         throw new Error('无法获取该曲目的可下载音频流，可点击「换源重下」尝试解灰');
       }
@@ -360,7 +404,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
         lrcContent = serializeParsedLyricsToLrc(parsed, task.song, preferBilingualLrc.value);
       }
 
-      if (isTaskInterrupted(task)) return;
+      if (interrupted()) return;
 
       const ext = inferExtensionFromUrl(stream.url, stream.quality || task.quality);
       const baseFileName = formatDownloadBaseFileName(task.song, fileNameFormat.value);
@@ -371,7 +415,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
       task.progress = 6;
 
       const res = await echoSystem.downloadAudioFile({
-        taskId: task.id,
+        taskId: nativeId,
         url: stream.url,
         headers: stream.headers,
         baseFileName,
@@ -389,7 +433,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
         lrcContent: writeLrc.value && lrcContent ? lrcContent : undefined,
       });
 
-      if (isTaskInterrupted(task)) return;
+      if (interrupted()) return;
       task.status = 'done';
       task.stageDetail = res.skipped ? '本地文件已存在（已跳过）' : '下载与标签写入完成';
       task.progress = 100;
@@ -403,7 +447,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
       task.completedAt = Date.now();
       void persist();
     } catch (err: any) {
-      if (isTaskInterrupted(task)) return;
+      if (interrupted()) return;
       task.status = 'error';
       task.stageDetail = '';
       task.speedBytesPerSec = 0;
@@ -416,7 +460,10 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     songs: Song[],
     qualityOrOptions?: AudioQuality | EnqueueSongsOptions,
   ): Promise<number> {
+    const revision = getScopeRevision();
+    if (!canUseKugou() || suspending) return 0;
     await ensureInitialized();
+    if (revision !== getScopeRevision() || suspending) return 0;
     const ui = useUiStore();
     const opts: EnqueueSongsOptions =
       typeof qualityOrOptions === 'string'
@@ -497,10 +544,11 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     target.status = 'paused';
     target.stageDetail = '已暂停';
     target.speedBytesPerSec = 0;
-    if (isDesktopRuntime()) {
-      await echoSystem.cancelAudioDownload(taskId).catch(() => {});
+    const nativeId = runningTaskIds.get(taskId);
+    if (nativeId && isDesktopRuntime()) {
+      await echoSystem.cancelAudioDownload(nativeId).catch(() => {});
     }
-    void persist();
+    if (tasks.value.includes(target)) void persist();
   }
 
   function resumeTask(taskId: string) {
@@ -519,10 +567,11 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     target.status = 'cancelled';
     target.stageDetail = '已取消';
     target.speedBytesPerSec = 0;
-    if (isDesktopRuntime()) {
-      await echoSystem.cancelAudioDownload(taskId).catch(() => {});
+    const nativeId = runningTaskIds.get(taskId);
+    if (nativeId && isDesktopRuntime()) {
+      await echoSystem.cancelAudioDownload(nativeId).catch(() => {});
     }
-    void persist();
+    if (tasks.value.includes(target)) void persist();
   }
 
   function retryTask(taskId: string) {
@@ -641,9 +690,11 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
   }
 
   async function pickDownloadDir(): Promise<string> {
+    const revision = getScopeRevision();
     await ensureInitialized();
+    if (revision !== getScopeRevision()) return downloadDir.value;
     const res = await echoSystem.pickLocalAudioFolder();
-    if (!res.cancelled && res.path) {
+    if (revision === getScopeRevision() && !res.cancelled && res.path) {
       downloadDir.value = res.path;
       await persist();
       return res.path;
@@ -657,7 +708,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
   }
 
   async function revealTaskFile(task: DesktopDownloadTask) {
-    if (!isDesktopRuntime()) return;
+    if (!isDesktopRuntime() || !tasks.value.includes(task)) return;
     const target = task.savedPath || task.contentUri || downloadDir.value;
     if (target) {
       await echoSystem.revealFileInFolder(target).catch(() => {});
@@ -682,6 +733,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
   }
 
   function playDownloadedTask(task: DesktopDownloadTask) {
+    if (!tasks.value.includes(task)) return;
     const player = usePlayerStore();
     if (task.contentUri) {
       void player.playSong({
@@ -720,6 +772,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     currentTotalSpeedBytesPerSec,
     isSongAlreadyDownloaded,
     ensureInitialized,
+    suspendPlatformDownloads,
     setPreferredQuality,
     setFileNameFormat,
     setMaxConcurrency,

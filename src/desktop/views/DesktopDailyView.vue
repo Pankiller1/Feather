@@ -3,7 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { Icon } from '@iconify/vue';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import type { PlaylistActionContext, Song } from '@/types/music';
-import { kugouApi } from '@/services/kugou/kugouEngine';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
+import { getCatalog } from '@/services/providers/registry';
 import {
   readDailyRecommendSnapshot,
   writeDailyRecommendSnapshot,
@@ -46,11 +47,15 @@ const heroCovers = computed(() =>
 );
 
 async function loadDaily(forceRefresh = false) {
+  const revision = getScopeRevision();
+  const current = () => canUseKugou() && revision === getScopeRevision();
   await dailyDislike.ensureDislikedLoaded();
+  if (!current()) return;
   const uid = accounts.activeAccount?.userid || '';
   loadError.value = false;
   if (!forceRefresh && uid && !songs.value.length) {
     const cached = await readDailyRecommendSnapshot(uid);
+    if (!current()) return;
     if (cached?.length) {
       songs.value = dailyDislike.filterDailySongs(cached);
       loading.value = false;
@@ -58,7 +63,8 @@ async function loadDaily(forceRefresh = false) {
   }
   if (!songs.value.length || forceRefresh) loading.value = true;
   try {
-    const fresh = await kugouApi.getEverydayRecommend();
+    const fresh = await getCatalog()?.getEverydayRecommend() ?? [];
+    if (!current()) return;
     if (fresh.length > 0) {
       songs.value = dailyDislike.filterDailySongs(fresh);
       if (uid) void writeDailyRecommendSnapshot(uid, fresh);
@@ -66,9 +72,9 @@ async function loadDaily(forceRefresh = false) {
       loadError.value = true;
     }
   } catch {
-    if (!songs.value.length) loadError.value = true;
+    if (current() && !songs.value.length) loadError.value = true;
   } finally {
-    loading.value = false;
+    if (current()) loading.value = false;
   }
 }
 

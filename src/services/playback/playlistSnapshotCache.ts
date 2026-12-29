@@ -1,6 +1,8 @@
 import type { PlaylistSortMode, Song } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
 import { cleanSongTitleAndArtist } from '@/services/kugou/kugouEngine';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
+import { dailySnapshotKey, legacyCollectionIds, playlistStorageKey } from './playlistCacheKeys';
 import { compareArtistNames } from '@/utils/artistSort';
 import { compareSongTitles } from '@/utils/songTitleSort';
 
@@ -13,10 +15,25 @@ export interface PlaylistSnapshot {
 }
 
 const SNAPSHOT_PREFIX = 'playlist.snap.v1:';
-const DAILY_PREFIX = 'daily.recommend.v1:';
+
+async function readCollectionValue<T>(prefix: string, key: string): Promise<T | null> {
+  const revision = getScopeRevision();
+  const storageKey = playlistStorageKey(prefix + key);
+  const saved = await echoSystem.kvGetJson<T | null>(storageKey, null);
+  if (revision !== getScopeRevision()) return null;
+  if (saved !== null || storageKey === prefix + key || !canUseKugou()) return saved;
+
+  const legacy = await echoSystem.kvGetJson<T | null>(prefix + key, null);
+  if (legacy === null || revision !== getScopeRevision()) return null;
+  const ids = await legacyCollectionIds();
+  if (revision !== getScopeRevision() || !ids.has(key)) return null;
+  void echoSystem.kvSetJson(storageKey, legacy).catch(() => {});
+  return legacy;
+}
 
 function compactSong(s: Song): Song {
   return {
+    ...(s.platform ? { platform: s.platform } : {}),
     id: s.id,
     hash: s.hash,
     ...(s.hash320 ? { hash320: s.hash320 } : {}),
@@ -141,7 +158,7 @@ export function resolveFavoriteQuickPlaySongs(songs: Song[]): Song[] {
 
 export async function readPlaylistSnapshot(key: string): Promise<PlaylistSnapshot | null> {
   if (!key) return null;
-  const snap = await echoSystem.kvGetJson<PlaylistSnapshot | null>(SNAPSHOT_PREFIX + key, null);
+  const snap = await readCollectionValue<PlaylistSnapshot>(SNAPSHOT_PREFIX, key);
   if (!snap || !Array.isArray(snap.songs)) return null;
   return {
     ...snap,
@@ -171,7 +188,7 @@ export async function writePlaylistSnapshot(
     ...(totalVer !== undefined && totalVer > 0 ? { totalVer } : {}),
     updatedAt: Date.now(),
   };
-  await echoSystem.kvSetJson(SNAPSHOT_PREFIX + key, payload);
+  await echoSystem.kvSetJson(playlistStorageKey(SNAPSHOT_PREFIX + key), payload);
 }
 
 /**
@@ -184,6 +201,7 @@ export async function prependSongsToPlaylistSnapshot(
   totalVer?: number,
 ): Promise<PlaylistSnapshot | null> {
   if (!key || !addedSongs.length) return null;
+  const storageKey = playlistStorageKey(SNAPSHOT_PREFIX + key);
   const existing = await readPlaylistSnapshot(key);
   if (!existing || !existing.songs.length) return null;
 
@@ -207,7 +225,7 @@ export async function prependSongsToPlaylistSnapshot(
     ...(nextVer && nextVer > 0 ? { totalVer: nextVer } : {}),
     updatedAt: Date.now(),
   };
-  await echoSystem.kvSetJson(SNAPSHOT_PREFIX + key, payload);
+  await echoSystem.kvSetJson(storageKey, payload);
   return payload;
 }
 
@@ -220,6 +238,7 @@ export async function removeSongsFromPlaylistSnapshot(
   totalVer?: number,
 ): Promise<PlaylistSnapshot | null> {
   if (!key || !removedSongs.length) return null;
+  const storageKey = playlistStorageKey(SNAPSHOT_PREFIX + key);
   const existing = await readPlaylistSnapshot(key);
   if (!existing || !existing.songs.length) return null;
 
@@ -242,7 +261,7 @@ export async function removeSongsFromPlaylistSnapshot(
     ...(nextVer && nextVer > 0 ? { totalVer: nextVer } : {}),
     updatedAt: Date.now(),
   };
-  await echoSystem.kvSetJson(SNAPSHOT_PREFIX + key, payload);
+  await echoSystem.kvSetJson(storageKey, payload);
   return payload;
 }
 
@@ -256,11 +275,12 @@ export async function stampPlaylistSnapshotVersion(
   expectedCount?: number,
 ): Promise<void> {
   if (!key || !totalVer || totalVer <= 0) return;
+  const storageKey = playlistStorageKey(SNAPSHOT_PREFIX + key);
   const existing = await readPlaylistSnapshot(key);
   if (!existing || !existing.songs.length) return;
   if (expectedCount && expectedCount > 0 && existing.songs.length !== expectedCount) return;
   if (existing.totalVer === totalVer) return;
-  await echoSystem.kvSetJson(SNAPSHOT_PREFIX + key, {
+  await echoSystem.kvSetJson(storageKey, {
     ...existing,
     totalVer,
     updatedAt: Date.now(),
@@ -269,7 +289,7 @@ export async function stampPlaylistSnapshotVersion(
 
 export async function deletePlaylistSnapshot(key: string): Promise<void> {
   if (!key) return;
-  await echoSystem.kvDelete(SNAPSHOT_PREFIX + key);
+  await echoSystem.kvDelete(playlistStorageKey(SNAPSHOT_PREFIX + key));
 }
 
 export function getLocalDateKey(now = new Date()): string {
@@ -280,12 +300,14 @@ export function getLocalDateKey(now = new Date()): string {
 }
 
 export async function readDailyRecommendSnapshot(userId: string, dateKey = getLocalDateKey()): Promise<Song[] | null> {
-  if (!userId) return null;
+  const key = dailySnapshotKey(userId);
+  if (!key) return null;
+  const revision = getScopeRevision();
   const saved = await echoSystem.kvGetJson<{ dateKey: string; songs: Song[] } | null>(
-    `${DAILY_PREFIX}${userId}`,
+    key,
     null,
   );
-  if (!saved || saved.dateKey !== dateKey || !Array.isArray(saved.songs) || !saved.songs.length) {
+  if (revision !== getScopeRevision() || !saved || saved.dateKey !== dateKey || !Array.isArray(saved.songs) || !saved.songs.length) {
     return null;
   }
   return saved.songs;
@@ -296,8 +318,9 @@ export async function writeDailyRecommendSnapshot(
   songs: Song[],
   dateKey = getLocalDateKey(),
 ): Promise<void> {
-  if (!userId || !songs.length) return;
-  await echoSystem.kvSetJson(`${DAILY_PREFIX}${userId}`, {
+  const key = dailySnapshotKey(userId);
+  if (!key || !songs.length) return;
+  await echoSystem.kvSetJson(key, {
     dateKey,
     songs: songs.map(compactSong),
     updatedAt: Date.now(),
@@ -328,7 +351,7 @@ export async function readPlaylistSortPref(
   const fallback = isFavorite ? 'newest' : VALID_SORT_MODES.has(defaultSort) ? defaultSort : 'default';
   if (!clean) return fallback;
   try {
-    const saved = await echoSystem.kvGetJson<string | null>(`${PLAYLIST_SORT_PREF_PREFIX}${clean}`, null);
+    const saved = await readCollectionValue<string>(PLAYLIST_SORT_PREF_PREFIX, clean);
     return normalizePlaylistSortMode(saved, isFavorite, defaultSort);
   } catch {
     return fallback;
@@ -339,7 +362,7 @@ export async function writePlaylistSortPref(key: string, mode: PlaylistSortMode)
   const clean = (key || '').trim();
   if (!clean) return;
   try {
-    await echoSystem.kvSetJson(`${PLAYLIST_SORT_PREF_PREFIX}${clean}`, mode);
+    await echoSystem.kvSetJson(playlistStorageKey(PLAYLIST_SORT_PREF_PREFIX + clean), mode);
   } catch {
     // ignore storage write failure
   }

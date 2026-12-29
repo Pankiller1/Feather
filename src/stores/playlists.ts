@@ -2,6 +2,9 @@ import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import type { PlaylistSummary, Song } from '@/types/music';
 import { kugouApi } from '@/services/kugou/kugouEngine';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
+import { getCatalog } from '@/services/providers/registry';
+import { playlistManifestKey } from '@/services/playback/playlistCacheKeys';
 import { echoSystem } from '@/native/echoSystem';
 import {
   backfillMissingPlaylistCovers,
@@ -19,7 +22,6 @@ import {
 import { useAccountsStore } from './accounts';
 import { usePlayerStore } from './player';
 
-const PLAYLISTS_LIST_PREFIX = 'playlists.list.v1:';
 const PENDING_GUARD_TTL_MS = 25_000;
 const CLOUD_RECONCILE_DELAY_MS = 1800;
 
@@ -188,9 +190,11 @@ export async function mirrorPlaylistSnapshotOnIdUpgrade(
   const fromKey = String(oldCacheKey || '').trim();
   const toKey = String(newCacheKey || '').trim();
   if (!fromKey || !toKey || fromKey === toKey) return false;
+  const revision = getScopeRevision();
   const oldSnap = await readPlaylistSnapshot(fromKey);
-  if (!oldSnap || !oldSnap.songs.length) return false;
+  if (revision !== getScopeRevision() || !oldSnap || !oldSnap.songs.length) return false;
   const existingNew = await readPlaylistSnapshot(toKey);
+  if (revision !== getScopeRevision()) return false;
   if (existingNew && existingNew.songs.length >= oldSnap.songs.length && existingNew.updatedAt >= oldSnap.updatedAt) {
     return false;
   }
@@ -220,10 +224,11 @@ export const usePlaylistsStore = defineStore('playlists', () => {
   const accounts = useAccountsStore();
   const player = usePlayerStore();
   let accountVersion = 0;
-  watch(() => accounts.activeAccount?.userid, () => {
-    accountVersion++;
-    reset();
-  }, { flush: 'sync' });
+  watch([getScopeRevision, () => accounts.activeAccount?.userid], reset, { flush: 'sync' });
+
+  function isActive(account: number): boolean {
+    return canUseKugou() && account === accountVersion && accounts.isLoggedIn;
+  }
 
   const favoritePlaylist = computed(() => playlists.value.find((p) => p.isFavorite) || null);
   const createdPlaylists = computed(() =>
@@ -259,8 +264,8 @@ export const usePlaylistsStore = defineStore('playlists', () => {
 
   function persistPlaylistsNow(uid?: string) {
     const activeUid = uid || loadedUserId.value || accounts.activeAccount?.userid || '';
-    if (!activeUid) return;
-    void echoSystem.kvSetJson(`${PLAYLISTS_LIST_PREFIX}${activeUid}`, playlists.value);
+    if (!canUseKugou() || !activeUid) return;
+    void echoSystem.kvSetJson(playlistManifestKey(activeUid), playlists.value);
   }
 
   function scheduleCloudReconcile(
@@ -268,12 +273,14 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     opts?: { cacheKey?: string; targetListId?: string; playlistId?: string },
     delayMs = CLOUD_RECONCILE_DELAY_MS,
   ) {
+    const account = accountVersion;
     const existing = reconcileTimers.get(key);
     if (existing) clearTimeout(existing);
     const timer = setTimeout(() => {
       reconcileTimers.delete(key);
+      if (!isActive(account)) return;
       void fetchPlaylists(true).then(async (freshList) => {
-        if (!opts?.cacheKey) return;
+        if (!isActive(account) || !opts?.cacheKey) return;
         const fresh = freshList.find(
           (p) =>
             (opts.targetListId && p.listId === opts.targetListId) ||
@@ -287,7 +294,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
             trackCount: fresh.trackCount,
           });
         }
-        if (fresh.totalVer) {
+        if (isActive(account) && fresh.totalVer) {
           await stampPlaylistSnapshotVersion(freshCacheKey || opts.cacheKey, fresh.totalVer, fresh.trackCount);
         }
       });
@@ -296,6 +303,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
   }
 
   function reset() {
+    accountVersion++;
     clearReconcileTimers();
     loading.value = false;
     guards.created = [];
@@ -328,18 +336,18 @@ export const usePlaylistsStore = defineStore('playlists', () => {
 
   async function fetchPlaylists(force = false): Promise<PlaylistSummary[]> {
     const uid = accounts.activeAccount?.userid || '';
-    if (!accounts.isLoggedIn || !uid) {
+    if (!canUseKugou() || !accounts.isLoggedIn || !uid) {
       reset();
       return [];
     }
 
     if (loadedUserId.value && loadedUserId.value !== uid) reset();
     const account = accountVersion;
-    const isCurrent = () => account === accountVersion && accounts.isLoggedIn && accounts.activeAccount?.userid === uid;
+    const isCurrent = () => isActive(account) && accounts.activeAccount?.userid === uid;
 
     // 1. Instant 0ms SQLite cache hydration on cold start / account switch (zero skeleton wait!)
     if (loadedUserId.value !== uid || playlists.value.length === 0) {
-      const cached = await echoSystem.kvGetJson<PlaylistSummary[]>(`${PLAYLISTS_LIST_PREFIX}${uid}`, []);
+      const cached = await echoSystem.kvGetJson<PlaylistSummary[]>(playlistManifestKey(uid), []);
       if (!isCurrent()) return [];
       if (Array.isArray(cached) && cached.length > 0) {
         playlists.value = mergeCloudPlaylistsWithPendingGuards(cached, guards);
@@ -355,7 +363,9 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     if (!hadLocal) loading.value = true;
     lastSyncError.value = '';
     try {
-      const list = await kugouApi.getUserPlaylists();
+      const catalog = getCatalog();
+      if (!catalog) return [];
+      const list = await catalog.getUserPlaylists();
       if (!isCurrent()) return [];
       if (list.length > 0 || !hadLocal) {
         const now = Date.now();
@@ -363,7 +373,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
         const merged = mergeCloudPlaylistsWithPendingGuards(list, guards, now);
         playlists.value = merged;
         loadedUserId.value = uid;
-        void echoSystem.kvSetJson(`${PLAYLISTS_LIST_PREFIX}${uid}`, merged);
+        void echoSystem.kvSetJson(playlistManifestKey(uid), merged);
         void backfillMissingPlaylistCovers(merged);
       }
       return playlists.value;
@@ -380,7 +390,10 @@ export const usePlaylistsStore = defineStore('playlists', () => {
   async function createPlaylist(options: { name: string; isPrivate?: boolean }): Promise<PlaylistSummary | null> {
     const cleanName = options.name.trim();
     if (!cleanName) return null;
+    const account = accountVersion;
+    if (!isActive(account)) return null;
     const res = await kugouApi.createPlaylist(cleanName, Boolean(options.isPrivate));
+    if (!isActive(account)) return null;
     if (!res.ok) {
       throw new Error(res.message || '创建歌单失败');
     }
@@ -422,6 +435,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
 
     // Rare fallback when /playlist/add omitted listId: fetch once to resolve real listId while guard preserves item
     const list = await fetchPlaylists(true);
+    if (!isActive(account)) return null;
     scheduleCloudReconcile(`create:${optimisticId}`);
     return (
       list.find((p) => !p.isFavorite && p.isOwner !== false && p.name === cleanName) || optimistic
@@ -437,12 +451,15 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     const cleanName = options.name.trim();
     if (!options.listId || !cleanName) return false;
     const target = playlists.value.find((p) => p.listId === options.listId || p.id === options.listId);
+    const account = accountVersion;
+    if (!isActive(account)) return false;
     const res = await kugouApi.updatePlaylist({
       listId: options.listId,
       name: cleanName,
       intro: options.intro ?? target?.description ?? '',
       totalVer: options.totalVer ?? target?.totalVer ?? 0,
     });
+    if (!isActive(account)) return false;
     if (!res.ok) {
       throw new Error(res.message || '更新歌单失败');
     }
@@ -465,7 +482,10 @@ export const usePlaylistsStore = defineStore('playlists', () => {
   async function deletePlaylist(pl: Pick<PlaylistSummary, 'id' | 'listId' | 'globalCollectionId'>): Promise<boolean> {
     const targetListId = pl.listId || pl.id;
     if (!targetListId) return false;
+    const account = accountVersion;
+    if (!isActive(account)) return false;
     const res = await kugouApi.deletePlaylist(targetListId);
+    if (!isActive(account)) return false;
     if (!res.ok) {
       throw new Error(res.message || '删除歌单失败');
     }
@@ -503,13 +523,16 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     createUserId?: string;
     createListId?: string;
   }): Promise<boolean> {
+    const account = accountVersion;
+    if (!isActive(account)) return false;
     const res = await kugouApi.collectPlaylist(options);
+    if (!isActive(account)) return false;
     if (!res.ok) {
       throw new Error(res.message || '收藏歌单失败');
     }
     playlistMutationSeq.value += 1;
     await fetchPlaylists(true);
-    return true;
+    return isActive(account);
   }
 
   async function matchLocalSongToKugouCloud(song: Song): Promise<Song | null> {
@@ -550,7 +573,9 @@ export const usePlaylistsStore = defineStore('playlists', () => {
   async function addSongsToPlaylist(playlist: PlaylistSummary, songs: Song[]): Promise<number> {
     const targetListId = playlist.listId || playlist.id;
     if (!targetListId || !songs.length) return 0;
+    if (songs.some(s => s?.platform && s.platform !== 'kugou')) return 0;
     const account = accountVersion;
+    if (!isActive(account)) return 0;
 
     const validSongs: Song[] = [];
     let skippedLocal = 0;
@@ -560,7 +585,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       } else if (s) {
         // Smart cloud catalog matching for local/NAS tracks lacking a KuGou cloud hash
         const matched = await matchLocalSongToKugouCloud(s);
-        if (account !== accountVersion) return 0;
+        if (!isActive(account)) return 0;
         if (matched?.hash) {
           validSongs.push(matched);
         } else {
@@ -580,7 +605,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     for (let i = 0; i < validSongs.length; i += 30) {
       const chunk = validSongs.slice(i, i + 30);
       await kugouApi.addTracksToPlaylist(targetListId, chunk);
-      if (account !== accountVersion) return 0;
+      if (!isActive(account)) return 0;
     }
 
     const now = Date.now();
@@ -632,7 +657,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       ? validSongs.map(s => ({ ...s, fileId: undefined, addedAt: Math.floor(now / 1000) }))
       : validSongs;
     await prependSongsToPlaylistSnapshot(cacheKey, entries);
-    if (account !== accountVersion) return 0;
+    if (!isActive(account)) return 0;
     if (playlist.isFavorite) {
       const nextFav = new Set(player.favoriteHashes);
       const added: Song[] = [];
@@ -665,12 +690,14 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     const targetListId = playlist.listId || playlist.id;
     const fileIds = songs.map((s) => Number(s.fileId || 0)).filter((fid) => Number.isFinite(fid) && fid > 0);
     if (!targetListId || !fileIds.length) return 0;
+    if (songs.some(s => s.platform && s.platform !== 'kugou')) return 0;
     const account = accountVersion;
+    if (!isActive(account)) return 0;
 
     for (let i = 0; i < fileIds.length; i += 50) {
       const chunk = fileIds.slice(i, i + 50);
       await kugouApi.removeTracksFromPlaylist(targetListId, chunk);
-      if (account !== accountVersion) return 0;
+      if (!isActive(account)) return 0;
     }
 
     const now = Date.now();
@@ -705,7 +732,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       globalCollectionId: playlist.globalCollectionId || found?.globalCollectionId || '',
     });
     await removeSongsFromPlaylistSnapshot(cacheKey, songs);
-    if (account !== accountVersion) return 0;
+    if (!isActive(account)) return 0;
     if (playlist.isFavorite) {
       const nextFav = new Set(player.favoriteHashes);
       for (const s of songs) {

@@ -11,6 +11,8 @@ import iconTrash from '@iconify/icons-tabler/trash';
 import { tauriSystemBridge } from '@/platform/tauriBridges';
 import { isDesktopRuntime } from '@/platform/runtime';
 import type { PlaylistActionContext, PlaylistSortMode, Song } from '@/types/music';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
+import { getCatalog } from '@/services/providers/registry';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import {
   getPlaylistCacheKey,
@@ -99,8 +101,11 @@ const deduping = ref(false);
 let abortSignal = { aborted: false };
 // The same playlist route can stay open while the user switches accounts.
 const openedBy = accounts.activeAccount?.userid;
+const openedAt = getScopeRevision();
+const isCurrent = () => canUseKugou() && openedAt === getScopeRevision();
+watch(getScopeRevision, () => { abortSignal.aborted = true; }, { flush: 'sync' });
 function syncCurrentFavorites(tracks: Song[]) {
-  if (!accounts.isLoggedIn || accounts.activeAccount?.userid !== openedBy) return;
+  if (!isCurrent() || !accounts.isLoggedIn || accounts.activeAccount?.userid !== openedBy) return;
   if (isFavorite.value && listId.value) {
     void player.syncFavoritesFromPlaylist(listId.value, tracks, id.value);
   }
@@ -109,7 +114,7 @@ function syncCurrentFavorites(tracks: Song[]) {
 const duplicateReport = computed(() => findPlaylistDuplicates(songs.value));
 
 function applyRemovedTracksLocally(removedSongs: Song[]) {
-  if (!removedSongs.length) return;
+  if (!isCurrent() || !removedSongs.length) return;
   const removedFileIds = new Set(removedSongs.map((s) => Number(s.fileId || 0)).filter((n) => n > 0));
   const removedRefs = new Set(removedSongs);
   songs.value = songs.value.filter((s) => {
@@ -152,6 +157,7 @@ async function handleRemoveAllDuplicates() {
       },
       dupes,
     );
+    if (!isCurrent()) return;
     if (removed > 0) {
       applyRemovedTracksLocally(dupes);
       ui.showToast(`已清理 ${removed} 首重复歌曲`);
@@ -317,7 +323,7 @@ async function enrichMissingAlbumsInBackground(targetSongs: Song[], key: string,
 }
 
 async function syncFromCloud(manual = false) {
-  if (syncing.value) return;
+  if (!isCurrent() || syncing.value) return;
   const key = cacheKey.value;
   const hadLocal = songs.value.length > 0;
   const sig = abortSignal;
@@ -327,8 +333,11 @@ async function syncFromCloud(manual = false) {
     if (manual && accounts.isLoggedIn) {
       await playlistsStore.fetchPlaylists(true).catch(() => {});
     }
+    if (sig.aborted) return;
     const cloudCount = Math.max(storePlaylist.value?.trackCount || 0, expectedCount.value, totalCount.value);
-    const result = await kugouApi.fetchAllPlaylistTracks({
+    const catalog = getCatalog();
+    if (!catalog || !isCurrent()) return;
+    const result = await catalog.fetchAllPlaylistTracks({
       globalCollectionId: storePlaylist.value?.globalCollectionId || id.value,
       createGid: storePlaylist.value?.createGid || undefined,
       listId: listId.value || undefined,
@@ -360,7 +369,7 @@ async function syncFromCloud(manual = false) {
       void enrichMissingAlbumsInBackground(result.songs, key, sig);
     }
   } catch {
-    if (manual) {
+    if (manual && !sig.aborted) {
       ui.showToast(t('playlist.actionFailed'));
     }
   } finally {
@@ -370,6 +379,7 @@ async function syncFromCloud(manual = false) {
 }
 
 async function bootstrapPlaylist() {
+  if (!isCurrent()) return;
   abortSignal.aborted = true;
   abortSignal = { aborted: false };
   const sig = abortSignal;
@@ -382,8 +392,10 @@ async function bootstrapPlaylist() {
   if (accounts.isLoggedIn && !playlistsStore.playlists.length) {
     await playlistsStore.fetchPlaylists(false);
   }
+  if (sig.aborted) return;
   const key = cacheKey.value;
   sortMode.value = await readPlaylistSortPref(key, isFavorite.value, settings.defaultPlaylistSort);
+  if (sig.aborted) return;
   const snap = await readPlaylistSnapshot(key);
   if (sig.aborted) return;
   if (snap && snap.songs.length > 0) {

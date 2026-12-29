@@ -58,9 +58,11 @@ describe('Desktop playback queue', () => {
     await player.playQueue([{ ...song(0), coverUrl: 'warm' }, { ...song(1), coverUrl: 'cool' }]);
     await player.playQueueIndex(1);
     expect(player.palette).toEqual(cool);
+    expect(player.paletteCoverUrl).toBe('cool');
     finishFirst(warm);
     await pending;
     expect(player.palette).toEqual(cool);
+    expect(player.paletteCoverUrl).toBe('cool');
   });
 
   it('follows the current song beyond the first 24 entries and counts the unplayed duration', async () => {

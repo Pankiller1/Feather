@@ -1,9 +1,11 @@
 import { reactive } from 'vue';
 import type { PlaylistSummary, Song } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
+import { legacyCollectionIds, playlistStorageKey } from './playlistCacheKeys';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 
-const COVER_CACHE_KEY = 'playlist.covers.v1';
+const LEGACY_COVER_KEY = 'playlist.covers.v1';
 
 const PLACEHOLDER_COVER_RE =
   /(default\.jpg|default_playlist|default_album|default_cover|20130807185439172736|nopic|no_pic|blank\.png|placeholder)/i;
@@ -74,38 +76,48 @@ export function extractDistinctCoversFromSongs(songs: Song[], limit = 4): string
   return out;
 }
 
-const reactiveCoverMap = reactive<Record<string, string[]>>({});
-let loaded = false;
-let loadPromise: Promise<void> | null = null;
-const inFlight = new Set<string>();
-
-export async function hydratePlaylistCoverCache(): Promise<void> {
-  if (loaded) return;
-  if (loadPromise) return loadPromise;
-  loadPromise = (async () => {
-    const saved = await echoSystem.kvGetJson<Record<string, string[]>>(COVER_CACHE_KEY, {});
-    if (saved && typeof saved === 'object') {
-      for (const [k, v] of Object.entries(saved)) {
-        if (Array.isArray(v)) {
-          const valid = v
-            .map((item) => normalizeCoverUrl(item))
-            .filter(isValidCoverUrl)
-            .slice(0, 4);
-          if (valid.length) reactiveCoverMap[k] = valid;
-        }
-      }
-    }
-    loaded = true;
-  })();
-  return loadPromise;
+interface CoverCache {
+  storageKey: string;
+  covers: Record<string, string[]>;
+  pending: Set<string>;
+  load?: Promise<void>;
 }
 
-async function persistCoverCache(): Promise<void> {
-  const plain: Record<string, string[]> = {};
-  for (const [k, v] of Object.entries(reactiveCoverMap)) {
-    if (Array.isArray(v) && v.length) plain[k] = v.slice(0, 4);
+let activeCache: CoverCache | undefined;
+
+function currentCache(): CoverCache {
+  const storageKey = playlistStorageKey(LEGACY_COVER_KEY);
+  if (activeCache?.storageKey !== storageKey) {
+    activeCache = { storageKey, covers: reactive({}), pending: new Set() };
   }
-  await echoSystem.kvSetJson(COVER_CACHE_KEY, plain);
+  return activeCache;
+}
+
+export async function hydratePlaylistCoverCache(): Promise<void> {
+  const cache = currentCache();
+  if (cache.load) return cache.load;
+  cache.load = (async () => {
+    let saved = await echoSystem.kvGetJson<Record<string, string[]> | null>(cache.storageKey, null);
+    if (!saved && cache.storageKey !== LEGACY_COVER_KEY && canUseKugou()) {
+      const ids = await legacyCollectionIds();
+      if (ids.size && currentCache() === cache) {
+        const legacy = await echoSystem.kvGetJson<Record<string, string[]>>(LEGACY_COVER_KEY, {});
+        saved = Object.fromEntries(Object.entries(legacy).filter(([key]) => ids.has(key)));
+      }
+    }
+    if (currentCache() !== cache || !saved || typeof saved !== 'object') return;
+    for (const [k, v] of Object.entries(saved)) {
+      if (Array.isArray(v) && !cache.covers[k]) {
+        const valid = v.map(item => normalizeCoverUrl(item)).filter(isValidCoverUrl).slice(0, 4);
+        if (valid.length) cache.covers[k] = valid;
+      }
+    }
+  })();
+  return cache.load;
+}
+
+async function persistCoverCache(cache: CoverCache): Promise<void> {
+  await echoSystem.kvSetJson(cache.storageKey, { ...cache.covers });
 }
 
 export function evictBrokenPlaylistCover(playlistKey: string, brokenUrl: string): void {
@@ -114,16 +126,17 @@ export function evictBrokenPlaylistCover(playlistKey: string, brokenUrl: string)
     runtimeBrokenUrls.add(norm);
   }
   if (!playlistKey) return;
-  const cached = reactiveCoverMap[playlistKey];
+  const cache = currentCache();
+  const cached = cache.covers[playlistKey];
   if (!Array.isArray(cached) || !cached.length) return;
   const filtered = cached.filter((u) => normalizeCoverUrl(u) !== norm && isValidCoverUrl(u));
   if (filtered.length !== cached.length) {
     if (filtered.length > 0) {
-      reactiveCoverMap[playlistKey] = filtered;
+      cache.covers[playlistKey] = filtered;
     } else {
-      delete reactiveCoverMap[playlistKey];
+      delete cache.covers[playlistKey];
     }
-    void persistCoverCache();
+    void persistCoverCache(cache);
   }
 }
 
@@ -132,7 +145,8 @@ export function getResolvedPlaylistCovers(playlistKey: string, explicitCoverUrl?
   if (isValidCoverUrl(normExplicit)) {
     return [normExplicit];
   }
-  const cached = reactiveCoverMap[playlistKey];
+  const cache = currentCache();
+  const cached = cache.covers[playlistKey];
   if (Array.isArray(cached) && cached.length > 0) {
     return cached.filter(isValidCoverUrl);
   }
@@ -143,22 +157,28 @@ export function recordPlaylistCoversFromSongs(playlistKey: string, songs: Song[]
   if (!playlistKey || !songs.length) return;
   const covers = extractDistinctCoversFromSongs(songs, 4);
   if (!covers.length) return;
-  const prev = reactiveCoverMap[playlistKey];
+  const cache = currentCache();
+  const prev = cache.covers[playlistKey];
   if (prev && prev.length === covers.length && prev.every((u, i) => u === covers[i])) {
     return;
   }
-  reactiveCoverMap[playlistKey] = covers;
-  void persistCoverCache();
+  cache.covers[playlistKey] = covers;
+  void persistCoverCache(cache);
 }
 
 export async function backfillMissingPlaylistCovers(playlists: PlaylistSummary[], concurrency = 3): Promise<void> {
+  if (!canUseKugou()) return;
+  const revision = getScopeRevision();
+  const cache = currentCache();
+  const isCurrent = () => revision === getScopeRevision() && canUseKugou();
   await hydratePlaylistCoverCache();
+  if (!isCurrent()) return;
 
   const targets = playlists.filter((pl) => {
     if (isValidCoverUrl(pl.coverUrl)) return false;
     const key = getPlaylistCacheKey(pl);
-    if (!key || inFlight.has(key)) return false;
-    const existing = reactiveCoverMap[key]?.filter(isValidCoverUrl) || [];
+    if (!key || cache.pending.has(key)) return false;
+    const existing = cache.covers[key]?.filter(isValidCoverUrl) || [];
     return existing.length < 1;
   });
 
@@ -168,11 +188,11 @@ export async function backfillMissingPlaylistCovers(playlists: PlaylistSummary[]
   let dirty = false;
 
   async function worker() {
-    while (cursor < targets.length) {
+    while (cursor < targets.length && isCurrent()) {
       const pl = targets[cursor++];
       const key = getPlaylistCacheKey(pl);
-      if (!key || inFlight.has(key)) continue;
-      inFlight.add(key);
+      if (!key || cache.pending.has(key)) continue;
+      cache.pending.add(key);
       try {
         const page = await kugouApi.getPlaylistTracksPaged({
           globalCollectionId: pl.globalCollectionId || pl.id,
@@ -180,21 +200,22 @@ export async function backfillMissingPlaylistCovers(playlists: PlaylistSummary[]
           page: 1,
           pagesize: 12,
         });
+        if (!isCurrent()) return;
         const covers = extractDistinctCoversFromSongs(page.songs, 4);
         if (covers.length > 0) {
-          reactiveCoverMap[key] = covers;
+          cache.covers[key] = covers;
           dirty = true;
         }
       } catch {
         // non-fatal
       } finally {
-        inFlight.delete(key);
+        cache.pending.delete(key);
       }
     }
   }
 
   await Promise.all(Array.from({ length: Math.min(concurrency, targets.length) }, () => worker()));
-  if (dirty) {
-    await persistCoverCache();
+  if (dirty && isCurrent()) {
+    await persistCoverCache(cache);
   }
 }

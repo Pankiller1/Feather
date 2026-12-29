@@ -1,3 +1,4 @@
+import { canUseKugou, getScopeRevision, scopedKey } from '@/services/providers/context';
 import type { Song } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
 import { isDesktopRuntime, isMacDesktopRuntime } from '@/platform/runtime';
@@ -156,7 +157,10 @@ export async function applyMergedSyncEnvelope(merged: MeluneSyncEnvelope): Promi
   const player = usePlayerStore();
   const settings = useSettingsStore();
 
+  if (!canUseKugou()) return;
+  const revision = getScopeRevision();
   const selfId = await connect.ensureLocalDeviceId();
+  if (revision !== getScopeRevision()) return;
 
   // 1. Merge remote device shards losslessly into `stats.peerShards` (NEVER overwrites `own`, NEVER double-counts!)
   const incomingPeers: Record<string, PeerListeningShard> = {};
@@ -168,6 +172,7 @@ export async function applyMergedSyncEnvelope(merged: MeluneSyncEnvelope): Promi
   await stats.mergePeerShards(incomingPeers, selfId);
 
   // 2. Merge recent plays (top 120 deduplicated)
+  if (revision !== getScopeRevision()) return;
   if (Array.isArray(merged.recentPlays) && merged.recentPlays.length > 0) {
     const seen = new Set<string>();
     const combined: Song[] = [];
@@ -186,7 +191,7 @@ export async function applyMergedSyncEnvelope(merged: MeluneSyncEnvelope): Promi
     }
     const capped = combined.slice(0, 120);
     player.recentPlays = capped;
-    await echoSystem.kvSetJson(RECENT_KEY, capped);
+    await echoSystem.kvSetJson(isDesktopRuntime() ? scopedKey(RECENT_KEY) : RECENT_KEY, capped);
   }
 
   // 3. Merge per-song lyric offsets
@@ -284,7 +289,10 @@ export async function mergeIncomingLanStatsPayload(payload: Record<string, any>)
   const connect = useConnectStore();
   const stats = useStatsStore();
   const player = usePlayerStore();
+  if (!canUseKugou()) return;
+  const revision = getScopeRevision();
   const selfId = await connect.ensureLocalDeviceId();
+  if (revision !== getScopeRevision()) return;
   const remoteDevId = String(payload.deviceId || 'remote-peer').trim();
   if (remoteDevId && remoteDevId !== selfId) {
     const remoteDaily: Record<string, StatBucket> = {};
@@ -316,6 +324,7 @@ export async function mergeIncomingLanStatsPayload(payload: Record<string, any>)
     );
   }
 
+  if (revision !== getScopeRevision()) return;
   if (Array.isArray(payload.recentPlays) && payload.recentPlays.length > 0) {
     const seen = new Set<string>();
     const mergedList: Song[] = [];
@@ -328,6 +337,6 @@ export async function mergeIncomingLanStatsPayload(payload: Record<string, any>)
     }
     const capped = mergedList.slice(0, 120);
     player.recentPlays = capped;
-    await echoSystem.kvSetJson(RECENT_KEY, capped);
+    await echoSystem.kvSetJson(isDesktopRuntime() ? scopedKey(RECENT_KEY) : RECENT_KEY, capped);
   }
 }

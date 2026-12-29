@@ -40,16 +40,20 @@ const bars = computed(() => {
 <style scoped>
 .spectrum {
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 4px;
-  padding: 0 13px 13px;
+  /* Leave room for six full-width title glyphs at 2× the 12px pixel grid. */
+  padding: 0 12px 13px;
   background: #000;
   color: #fff;
   text-align: center;
 }
 .metadata {
   min-width: 0;
-  align-self: center;
+  display: grid;
+  /* Let the gaps collapse when two title lines and the artist fill all 70px. */
+  grid-template-rows: max-content minmax(0, 6px) max-content minmax(0, 4px);
+  align-content: center;
 }
 .metadata strong {
   display: -webkit-box;
@@ -57,19 +61,18 @@ const bars = computed(() => {
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
   overflow: hidden;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 19px;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 28px;
 }
 .metadata > span {
-  display: block;
-  margin-top: 4px;
+  grid-row: 3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   color: #b3b3bc;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 14px;
 }
 .bands {
   --pixel: 9px;

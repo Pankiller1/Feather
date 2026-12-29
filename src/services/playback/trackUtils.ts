@@ -10,7 +10,8 @@ export function normalizeTrackText(value: string): string {
     .trim();
 }
 
-export function getTrackKey(song: Pick<Song, 'hash' | 'id' | 'title' | 'artist'>): string {
+export function getTrackKey(song: Pick<Song, 'platform' | 'hash' | 'id' | 'title' | 'artist'>): string {
+  if (song.platform && song.platform !== 'kugou') return song.platform + ':id:' + song.id;
   if (song.hash) return `hash:${song.hash.toLowerCase()}`;
   if (song.id) return `id:${song.id}`;
   return `meta:${normalizeTrackText(song.artist)}:${normalizeTrackText(song.title)}`;

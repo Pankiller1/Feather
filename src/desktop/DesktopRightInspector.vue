@@ -4,6 +4,7 @@ import iconPlaylistAdd from '@iconify/icons-tabler/playlist-add';
 import iconUndo from '@iconify/icons-tabler/arrow-back-up';
 import { useDesktopMixesStore } from '@/desktop/desktopMixesStore';
 import { useDesktopQueue } from './useDesktopQueue';
+import { useDesktopQuality } from './useDesktopQuality';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconX from '@iconify/icons-tabler/x';
@@ -26,6 +27,7 @@ import iconHeartFilled from '@iconify/icons-tabler/heart-filled';
 import iconPhoto from '@iconify/icons-tabler/photo';
 import type { Song, SongComment } from '@/types/music';
 import { kugouApi } from '@/services/kugou/kugouEngine';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
 import { formatCommentTime, parseFloorReplyContent, replaceKugouEmoticons } from '@/utils/commentFormat';
 import { openAlbumFromSong, openArtistProfileFromSong } from '@/services/playback/artistNavigation';
 import { useAccountsStore } from '@/stores/accounts';
@@ -48,17 +50,20 @@ const settings = useSettingsStore();
 const ui = useUiStore();
 const desktop = useDesktopStore();
 const { t } = useI18n();
+const online = computed(canUseKugou);
+const { neteaseTrack, neteaseBadge } = useDesktopQuality();
 
-const tabs = computed<Array<{ id: DesktopInspectorTab; label: string }>>(() => [
+const tabs = computed(() => ([
   { id: 'lyrics', label: t('desktop.inspector.tabLyrics') },
   { id: 'queue', label: t('desktop.inspector.tabQueue') },
   { id: 'comments', label: t('desktop.inspector.tabComments') },
   { id: 'similar', label: t('desktop.inspector.tabSimilar') },
-]);
+] as const).filter(tab => online.value || tab.id === 'lyrics' || tab.id === 'queue'));
 
 const currentTrackQualityBadge = computed(() => {
   const s = player.currentSong;
   if (!s) return '';
+  if (neteaseTrack.value) return neteaseBadge.value;
   const spec = player.activeAudioSpec;
   if (spec?.codec) {
     const codec = spec.codec.toUpperCase();
@@ -68,6 +73,7 @@ const currentTrackQualityBadge = computed(() => {
     if ((spec.bitrateKbps || 0) >= 280) return '320k';
     return codec;
   }
+  if (!online.value) return '';
   const q = s.resolvedQuality || settings.quality;
   if (q === 'high') return 'Hi-Res';
   if (q === 'flac') return 'FLAC';
@@ -98,6 +104,12 @@ const saving = ref(false);
 const naming = ref(false);
 const mixes = useDesktopMixesStore();
 
+function openNeteaseQueueMenu(event: MouseEvent, song: Song) {
+  if (online.value || song.platform !== 'netease') return;
+  event.preventDefault();
+  desktop.openContextMenu({ x: event.clientX, y: event.clientY, song });
+}
+
 async function beginSaveQueue() {
   playlistName.value = player.currentSong?.title || t('desktop.inspector.tabQueue');
   naming.value = true;
@@ -106,17 +118,19 @@ async function beginSaveQueue() {
 }
 
 async function saveQueue() {
-  if (!playlistName.value.trim() || saving.value || !player.queue.length) return;
+  if (!online.value || !playlistName.value.trim() || saving.value || !player.queue.length) return;
+  const revision = getScopeRevision();
   saving.value = true;
   try {
     const id = await mixes.savePlaylist(playlistName.value, player.queueOrder.map(i => player.queue[i]));
+    if (revision !== getScopeRevision()) return;
     naming.value = false;
     ui.showToast(queueText.value.saved, 4500, {
       actionLabel: queueText.value.view,
-      onAction: () => void router.push({ path: '/desktop/mixes', query: { id } }),
+      onAction: () => { if (revision === getScopeRevision()) void router.push({ path: '/desktop/mixes', query: { id } }); },
     });
   } catch {
-    ui.showToast(queueText.value.failed);
+    if (revision === getScopeRevision()) ui.showToast(queueText.value.failed);
   } finally {
     saving.value = false;
   }
@@ -399,6 +413,7 @@ async function resolveMixSongIdForSong(song: Song): Promise<number | null> {
 }
 
 async function loadCurrentSongComments(reset = true) {
+  if (!online.value) return;
   const song = activeCommentsSong.value;
   if (!song) {
     commentsList.value = [];
@@ -436,6 +451,7 @@ async function loadCurrentSongComments(reset = true) {
     let pageRes = await kugouApi
       .getSongCommentsRanked(activeMixSongId, commentsMode.value, commentsPage.value, 25)
       .catch(() => null);
+    if (seq !== commentsReqSeq) return;
 
     // Graceful fallback if ranked endpoint returned null/empty on page 1
     if (reset && (!pageRes || (!pageRes.comments.length && commentsMode.value === 'hot'))) {
@@ -482,6 +498,8 @@ async function loadCurrentSongComments(reset = true) {
 }
 
 async function toggleFloorReplies(cmt: SongComment) {
+  if (!online.value) return;
+  const revision = getScopeRevision();
   const cur = floorReplies.value[cmt.id];
   if (cur?.open) {
     floorReplies.value = { ...floorReplies.value, [cmt.id]: { ...cur, open: false } };
@@ -506,11 +524,13 @@ async function toggleFloorReplies(cmt: SongComment) {
       page: 1,
       pagesize: 15,
     });
+    if (revision !== getScopeRevision()) return;
     floorReplies.value = {
       ...floorReplies.value,
       [cmt.id]: { open: true, loading: false, replies: res.replies },
     };
   } catch {
+    if (revision !== getScopeRevision()) return;
     floorReplies.value = {
       ...floorReplies.value,
       [cmt.id]: { open: true, loading: false, replies: [] },
@@ -525,6 +545,8 @@ function switchCommentsMode(next: 'hot' | 'newest') {
 }
 
 async function submitNewComment() {
+  if (!online.value) return;
+  const revision = getScopeRevision();
   const song = activeCommentsSong.value;
   if (!song || commentSending.value) return;
   if (!accounts.isLoggedIn) {
@@ -536,12 +558,14 @@ async function submitNewComment() {
   commentSending.value = true;
   try {
     const mixId = activeMixSongId || (await resolveMixSongIdForSong(song)) || 0;
+    if (revision !== getScopeRevision()) return;
     const res = await kugouApi.sendSongComment({
       mixSongId: mixId || undefined,
       specialId: commentsSpecialId.value || undefined,
       songName: song.title,
       content: text,
     });
+    if (revision !== getScopeRevision()) return;
     if (res.ok) {
       commentDraft.value = '';
       commentsMode.value = 'newest';
@@ -551,13 +575,15 @@ async function submitNewComment() {
       ui.showToast(res.message || t('playlist.actionFailed'));
     }
   } catch {
-    ui.showToast(t('playlist.actionFailed'));
+    if (revision === getScopeRevision()) ui.showToast(t('playlist.actionFailed'));
   } finally {
     commentSending.value = false;
   }
 }
 
 async function submitFloorReply(cmt: SongComment) {
+  if (!online.value) return;
+  const revision = getScopeRevision();
   if (replySending.value[cmt.id]) return;
   if (!accounts.isLoggedIn) {
     ui.loginModalOpen = true;
@@ -576,6 +602,7 @@ async function submitFloorReply(cmt: SongComment) {
       replyUserName: cmt.userName,
       replyContent: cmt.content,
     });
+    if (revision !== getScopeRevision()) return;
     if (res.ok) {
       replyDrafts.value = { ...replyDrafts.value, [cmt.id]: '' };
       replyInputOpen.value = { ...replyInputOpen.value, [cmt.id]: false };
@@ -585,13 +612,14 @@ async function submitFloorReply(cmt: SongComment) {
       ui.showToast(res.message || t('playlist.actionFailed'));
     }
   } catch {
-    ui.showToast(t('playlist.actionFailed'));
+    if (revision === getScopeRevision()) ui.showToast(t('playlist.actionFailed'));
   } finally {
     replySending.value = { ...replySending.value, [cmt.id]: false };
   }
 }
 
 async function loadSimilarSongs(force = false) {
+  if (!online.value) return;
   const seed = similarSeed.value;
   if (!seed) {
     relatedSongs.value = [];
@@ -605,7 +633,8 @@ async function loadSimilarSongs(force = false) {
   try {
     const mixId = seed.mixSongId || (await resolveMixSongIdForSong(seed)) || 0;
     if (seq !== relatedReqSeq) return;
-    relatedSongs.value = mixId ? await kugouApi.getRelatedSongs(mixId, 1, 25) : [];
+    const songs = mixId ? await kugouApi.getRelatedSongs(mixId, 1, 25) : [];
+    if (seq === relatedReqSeq) relatedSongs.value = songs;
   } catch {
     if (seq === relatedReqSeq) {
       relatedSongs.value = [];
@@ -645,8 +674,13 @@ watch(
     desktop.inspectorTab,
     activeCommentsSong.value?.hash || activeCommentsSong.value?.id || '',
     similarSeed.value?.hash || similarSeed.value?.id || '',
+    online.value,
   ] as const,
   ([open, tab, songId, seedId], prev) => {
+    if (!online.value) {
+      if (tab === 'comments' || tab === 'similar') desktop.inspectorTab = 'lyrics';
+      return;
+    }
     const prevSongId = prev?.[2];
     const prevSeedId = prev?.[3];
     if (songId !== prevSongId) {
@@ -684,6 +718,8 @@ function getParsedFloorReply(parent: SongComment, reply: SongComment) {
 }
 
 onUnmounted(() => {
+  commentsReqSeq++;
+  relatedReqSeq++;
   window.removeEventListener('pointermove', onWindowPointerMove);
   window.removeEventListener('pointerup', onWindowPointerUp);
   window.removeEventListener('pointercancel', onWindowPointerUp);
@@ -753,7 +789,7 @@ onUnmounted(() => {
                 {{ currentTrackQualityBadge }}
               </span>
             </div>
-            <div class="flex items-center gap-1 text-[11.5px] text-[var(--text-secondary)] truncate mt-1">
+            <div v-if="online" class="flex items-center gap-1 text-[11.5px] text-[var(--text-secondary)] truncate mt-1">
               <button
                 type="button"
                 class="border-0 bg-transparent p-0 text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline truncate cursor-pointer"
@@ -777,9 +813,15 @@ onUnmounted(() => {
                 </button>
               </template>
             </div>
+            <div v-else class="text-[11.5px] text-[var(--text-secondary)] truncate mt-1">
+              {{ [player.currentSong.artist, player.currentSong.album].filter(Boolean).join(' · ') }}
+            </div>
           </div>
 
           <button
+            data-inspector-favorite
+            :aria-pressed="player.isCurrentFavorite"
+            :disabled="player.isFavoriteBusy(player.currentSong)"
             type="button"
             class="w-8 h-8 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             :title="player.isCurrentFavorite ? t('desktop.dock.unlike') : t('desktop.dock.like')"
@@ -869,6 +911,7 @@ onUnmounted(() => {
               <Icon :icon="iconMessageQuote" class="w-3.5 h-3.5" />
             </button>
             <button
+              v-if="online"
               type="button"
               class="h-6 w-6 rounded-md border border-[var(--hairline)] bg-transparent text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)]/40 flex items-center justify-center cursor-pointer transition-colors"
               :title="t('desktop.stage.lyricPoster')"
@@ -892,6 +935,7 @@ onUnmounted(() => {
             <p class="text-[12px] m-0 leading-relaxed">{{ t('desktop.inspector.emptyLyrics') }}</p>
           </div>
           <button
+            v-if="online"
             type="button"
             class="mt-1 h-8 px-4 rounded-full border-0 bg-[var(--accent)] text-[var(--accent-fg)] text-[12px] font-semibold cursor-pointer hover:brightness-108 transition-all"
             @click="player.playPersonalFm()"
@@ -922,6 +966,7 @@ onUnmounted(() => {
                 <Icon :icon="iconCurrentLocation" class="w-4 h-4" />
               </button>
               <button
+                v-if="online"
                 type="button" class="dt-queue-tool dt-queue-save" :title="queueText.save" :aria-label="queueText.save"
                 @click="beginSaveQueue"
               >
@@ -1023,6 +1068,7 @@ onUnmounted(() => {
                   draggingState.active && draggingState.fromIndex === entry.position ? 'opacity-30' : '',
                 ]"
                 @dblclick="player.playQueueIndex(entry.queueIndex)"
+                @contextmenu="openNeteaseQueueMenu($event, entry.song)"
               >
                 <button
                   v-if="!isFilteringQueue && (player.playMode !== 'shuffle' || entry.position > queuePosition)"
@@ -1118,7 +1164,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Tab 3: Live Song Comments (Auto-Resolve mixSongId + Hot/Newest + Inline Replies) -->
-      <div v-else-if="desktop.inspectorTab === 'comments'" class="flex-1 min-h-0 flex flex-col">
+      <div v-else-if="online && desktop.inspectorTab === 'comments'" class="flex-1 min-h-0 flex flex-col">
         <div class="px-3.5 py-2.5 flex items-center justify-between border-b border-[var(--hairline)] shrink-0">
           <div class="dt-seg-group inline-flex p-0.5 rounded-full">
             <button
@@ -1391,7 +1437,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Tab 4: Full-Height Spacious Similar Songs Discovery -->
-      <div v-else class="flex-1 min-h-0 flex flex-col" data-inspector-similar-tab>
+      <div v-else-if="online" class="flex-1 min-h-0 flex flex-col" data-inspector-similar-tab>
         <div
           v-if="similarSeed"
           class="px-3.5 py-3 border-b border-[var(--hairline)] space-y-2.5 shrink-0"

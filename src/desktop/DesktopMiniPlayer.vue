@@ -351,6 +351,9 @@ function onWheelVolume(e: WheelEvent) {
 
           <button
             v-if="song"
+            data-mini-favorite
+            :aria-pressed="player.isCurrentFavorite"
+            :disabled="player.isFavoriteBusy(song)"
             type="button"
             class="w-7 h-7 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center justify-center cursor-pointer"
             :title="player.isCurrentFavorite ? t('desktop.dock.unlike') : t('desktop.dock.like')"

@@ -1,3 +1,5 @@
+import type { MusicPlatform } from '@/services/providers/context';
+
 export type AudioQuality = '128' | '320' | 'flac' | 'high';
 
 export type PlayMode = 'sequence' | 'shuffle' | 'repeat-one' | 'fm';
@@ -12,6 +14,9 @@ export interface SongArtistRef {
 }
 
 export interface Song {
+  /** Owning catalog, independent of any runtime audio source or plugin tag.
+   * Legacy KuGou records and local files may omit this field. */
+  platform?: MusicPlatform;
   id: string;
   hash: string;
   hash320?: string;
@@ -61,6 +66,8 @@ export interface PlaylistSummary {
   /** True when created/owned by the active account (editable, accepts track additions/removals). */
   isOwner?: boolean;
   isPrivate?: boolean;
+  /** Managed by the platform, e.g. the NetEase liked songs collection. */
+  isSystem?: boolean;
   totalVer?: number;
   createUserId?: string;
   createListId?: string;

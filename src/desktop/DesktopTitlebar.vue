@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconChevronLeft from '@iconify/icons-tabler/chevron-left';
@@ -22,6 +22,7 @@ import iconUser from '@iconify/icons-tabler/user';
 import iconUserPlus from '@iconify/icons-tabler/user-plus';
 import iconChevronDown from '@iconify/icons-tabler/chevron-down';
 import iconChartBar from '@iconify/icons-tabler/chart-bar';
+import { canUseKugou } from '@/services/providers/context';
 import DesktopSearchPopover from './DesktopSearchPopover.vue';
 import { useSettingsStore } from '@/stores/settings';
 import { useAccountsStore } from '@/stores/accounts';
@@ -30,6 +31,7 @@ import { useI18n } from '@/i18n';
 import PureToneMark from '@/components/PureToneMark.vue';
 import { useDesktopStore } from './desktopState';
 
+const DesktopNeteaseAccount = defineAsyncComponent(() => import('./components/DesktopNeteaseAccount.vue'));
 const router = useRouter();
 const settings = useSettingsStore();
 const accounts = useAccountsStore();
@@ -200,7 +202,7 @@ onUnmounted(() => {
       </button>
 
       <!-- Liquid Glass Account Pill & Quick-Glance Popover -->
-      <div ref="accountMenuRef" class="relative" data-account-popover>
+      <div v-if="canUseKugou()" ref="accountMenuRef" class="relative" data-account-popover>
         <button
           type="button"
           :aria-label="activeAcc?.nickname || t('desktop.titlebar.login')"
@@ -341,6 +343,8 @@ onUnmounted(() => {
           </div>
         </Transition>
       </div>
+
+      <DesktopNeteaseAccount v-else />
 
       <!-- Windows / Linux frameless window controls -->
       <div v-if="!desktop.isMac" class="flex items-center gap-0.5 pl-1.5 ml-0.5 border-l border-[var(--hairline)]">

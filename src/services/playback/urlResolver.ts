@@ -3,6 +3,10 @@ import { echoPlayer } from '@/native/echoPlayer';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import { extractUrlsFromPayload, getTrackKey } from './trackUtils';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
+import { isDesktopUiMode } from '@/platform/runtime';
+import { canUseKugou, getScopeRevision, scopedKey } from '@/services/providers/context';
+import { ownsLegacyMusicData } from '@/services/providers/storage';
+import { resolveNeteaseStream } from '@/services/netease/playback';
 
 export interface ResolvedStream {
   url: string;
@@ -15,6 +19,7 @@ export interface ResolvedStream {
   qualityCapReason?: string;
   sourcePlatform?: string;
   externalId?: string;
+  expiresAtMs?: number;
 }
 
 const ORDERED_QUALITIES: readonly AudioQuality[] = ['128', '320', 'flac', 'high'];
@@ -45,6 +50,7 @@ interface CachedStreamEntry {
   stream: ResolvedStream;
   quality: AudioQuality;
   cachedAt: number;
+  revision: number;
 }
 
 export const PREFETCH_TTL_MS = 5 * 60 * 1000;
@@ -87,29 +93,38 @@ export function classifyAudioSourceBucket(sourceTag?: string, isUnblocked?: bool
   return 'official';
 }
 
+function audioCacheKey(baseKey: string, quality: AudioQuality, bucket: string): string {
+  const key = `v2:${baseKey}:${quality}:${bucket}`;
+  // The first KuGou account retains offline access to its existing cache.
+  return !isDesktopUiMode() || ownsLegacyMusicData() ? key : scopedKey(key);
+}
+
 /**
  * Generates a quality- and source-isolated SimpleCache key so switching quality (128/320/FLAC/Hi-Res)
  * or unblocked sources NEVER collides with previously cached byte spans or lengths.
  * Trial snippets intentionally return `undefined` so they are never persisted into audio cache.
  */
 export function buildAudioCacheKey(
-  song: Pick<Song, 'hash' | 'id' | 'title' | 'artist'>,
+  song: Pick<Song, 'platform' | 'hash' | 'id' | 'title' | 'artist'>,
   quality: AudioQuality,
   sourceTag?: string,
   isUnblocked?: boolean,
 ): string | undefined {
+  if (song.platform === 'netease') return undefined;
   const bucket = classifyAudioSourceBucket(sourceTag, isUnblocked);
   if (bucket === 'trial' || bucket === 'local') return undefined;
   const baseKey = getTrackKey(song);
   if (!baseKey) return undefined;
-  return `v2:${baseKey}:${quality}:${bucket}`;
+  return audioCacheKey(baseKey, quality, bucket);
 }
 
 export function getCachedResolvedStream(song: Song, quality: AudioQuality): ResolvedStream | null {
   const key = getTrackKey(song);
   const entry = resolvedCache.get(key);
   if (!entry) return null;
-  if (entry.quality !== quality || Date.now() - entry.cachedAt > PREFETCH_TTL_MS) {
+  if (entry.revision !== getScopeRevision() || entry.quality !== quality ||
+      (entry.stream.expiresAtMs !== undefined && Date.now() >= entry.stream.expiresAtMs) ||
+      Date.now() - entry.cachedAt > PREFETCH_TTL_MS) {
     resolvedCache.delete(key);
     return null;
   }
@@ -118,7 +133,7 @@ export function getCachedResolvedStream(song: Song, quality: AudioQuality): Reso
 
 export function setCachedResolvedStream(song: Song, quality: AudioQuality, stream: ResolvedStream): void {
   const key = getTrackKey(song);
-  resolvedCache.set(key, { stream, quality, cachedAt: Date.now() });
+  resolvedCache.set(key, { stream, quality, cachedAt: Date.now(), revision: getScopeRevision() });
   if (resolvedCache.size > 40) {
     const firstKey = resolvedCache.keys().next().value;
     if (firstKey) resolvedCache.delete(firstKey);
@@ -512,6 +527,7 @@ async function tryResolveLocalCachedStream(
   song: Song,
   preferredQuality: AudioQuality,
 ): Promise<ResolvedStream | null> {
+  const revision = getScopeRevision();
   const baseKey = getTrackKey(song);
   if (!baseKey) return null;
 
@@ -522,8 +538,9 @@ async function tryResolveLocalCachedStream(
 
   for (const q of qualityOrder) {
     for (const bucket of bucketOrder) {
-      const candidateKey = `v2:${baseKey}:${q}:${bucket}`;
+      const candidateKey = audioCacheKey(baseKey, q, bucket);
       const cached = await echoPlayer.isTrackCached(candidateKey).catch(() => false);
+      assertActiveSession(revision);
       if (cached) {
         return {
           url: `https://melune.local.cache/${encodeURIComponent(candidateKey)}`,
@@ -536,6 +553,12 @@ async function tryResolveLocalCachedStream(
     }
   }
   return null;
+}
+
+function assertActiveSession(revision: number) {
+  if (!canUseKugou() || revision !== getScopeRevision()) {
+    throw new Error('音乐平台或账号已切换');
+  }
 }
 
 export async function resolvePlayableStream(
@@ -569,6 +592,23 @@ export async function resolvePlayableStream(
     };
   }
 
+  if (song.platform === 'netease') {
+    if (canUseKugou()) throw new Error('当前曲库不支持这首歌');
+    const revision = getScopeRevision();
+    const cached = !options.bypassCache && getCachedResolvedStream(song, preferredQuality);
+    if (cached) return cached;
+    const stream = await resolveNeteaseStream(song, preferredQuality);
+    if (revision !== getScopeRevision()) throw new Error('音乐平台或账号已切换');
+    setCachedResolvedStream(song, preferredQuality, stream);
+    return stream;
+  }
+  const revision = getScopeRevision();
+  assertActiveSession(revision);
+  const remember = (stream: ResolvedStream) => {
+    assertActiveSession(revision);
+    setCachedResolvedStream(song, preferredQuality, stream);
+    return stream;
+  };
   const hasPluginResolver = pluginRuntime.hasAudioResolvers();
   const enablePluginFallback = options.enableUnblock !== false && hasPluginResolver;
   const forcePluginFallback = Boolean(options.forceUnblock) && hasPluginResolver;
@@ -583,6 +623,7 @@ export async function resolvePlayableStream(
   // 0a-offline. When device is strictly offline, immediately serve local Media3 SimpleCache audio!
   if (!forcePluginFallback && typeof navigator !== 'undefined' && navigator.onLine === false) {
     const offlineLocal = await tryResolveLocalCachedStream(song, preferredQuality);
+    assertActiveSession(revision);
     if (offlineLocal) return offlineLocal;
   }
 
@@ -607,8 +648,7 @@ export async function resolvePlayableStream(
           availableQualities: [verified.quality],
           qualityCapReason: `音乐云盘原始文件（${formatQualityShortName(verified.quality)}）`,
         };
-        setCachedResolvedStream(song, preferredQuality, cloudRes);
-        return cloudRes;
+        return remember(cloudRes);
       }
     } catch {
       // fall through gracefully to standard catalog / unblock fallback
@@ -616,10 +656,13 @@ export async function resolvePlayableStream(
   }
 
   // 0b. User-pinned extension audio source takes priority when an audio.resolver plugin is installed
+  assertActiveSession(revision);
   if (enablePluginFallback && !forcePluginFallback) {
     const pinned = await pluginRuntime.getPinnedAudio(song);
+    assertActiveSession(revision);
     if (pinned) {
       const resolvedExt = await pluginRuntime.resolveFallbackAudio(song, preferredQuality);
+      assertActiveSession(revision);
       if (resolvedExt) {
         const res: ResolvedStream = {
           ...resolvedExt,
@@ -628,8 +671,7 @@ export async function resolvePlayableStream(
           availableQualities: qualitiesUpTo(resolvedExt.quality),
           qualityCapReason: `当前为锁定音源「${resolvedExt.sourceTag || '扩展音源'}」 · 最高支持 ${formatQualityShortName(resolvedExt.quality)}`,
         };
-        setCachedResolvedStream(song, preferredQuality, res);
-        return res;
+        return remember(res);
       }
     }
   }
@@ -650,6 +692,7 @@ export async function resolvePlayableStream(
     const originResolved = await pluginRuntime.resolveFallbackAudio(song, preferredQuality, {
       onlyPluginId: originPluginId,
     });
+    assertActiveSession(revision);
     if (originResolved) {
       const res: ResolvedStream = {
         ...originResolved,
@@ -658,8 +701,7 @@ export async function resolvePlayableStream(
         availableQualities: qualitiesUpTo(originResolved.quality),
         qualityCapReason: `当前为「${originResolved.sourceTag || '扩展音源'}」 · 最高支持 ${formatQualityShortName(originResolved.quality)}`,
       };
-      setCachedResolvedStream(song, preferredQuality, res);
-      return res;
+      return remember(res);
     }
   }
 
@@ -671,6 +713,7 @@ export async function resolvePlayableStream(
       const preResolved = await pluginRuntime.resolveFallbackAudio(song, preferredQuality, {
         onlyPluginId: pid,
       });
+      assertActiveSession(revision);
       if (preResolved) {
         const res: ResolvedStream = {
           ...preResolved,
@@ -679,8 +722,7 @@ export async function resolvePlayableStream(
           availableQualities: qualitiesUpTo(preResolved.quality),
           qualityCapReason: `当前为「${preResolved.sourceTag || '扩展音源'}」 · 最高支持 ${formatQualityShortName(preResolved.quality)}`,
         };
-        setCachedResolvedStream(song, preferredQuality, res);
-        return res;
+        return remember(res);
       }
     }
   }
@@ -703,6 +745,7 @@ export async function resolvePlayableStream(
     let catalogHash = song.hash;
     try {
       const priv = await kugouApi.getSongPrivilegeLite(catalogHash, song.albumId);
+      assertActiveSession(revision);
       if (priv?.body) {
         const firstRec = Array.isArray(priv.body?.data) ? priv.body.data[0] : priv.body?.data;
         const goods = Array.isArray(firstRec?.relate_goods) ? firstRec.relate_goods : [];
@@ -713,6 +756,7 @@ export async function resolvePlayableStream(
               albumId: song.albumId,
               albumAudioId: song.mixSongId,
             });
+            assertActiveSession(revision);
             const probeUrls = extractUrlsFromPayload(probeRes?.body);
             const recoveredHash = cleanHash(probeRes?.body?.hash ?? probeRes?.body?.data?.hash);
             if (recoveredHash && recoveredHash.toLowerCase() !== catalogHash.toLowerCase()) {
@@ -736,8 +780,7 @@ export async function resolvePlayableStream(
                 cacheKey: buildAudioCacheKey(song, verified.quality, verified.sourceTag, false),
                 availableQualities: [verified.quality],
               };
-              setCachedResolvedStream(song, preferredQuality, recoveredStream);
-              return recoveredStream;
+              return remember(recoveredStream);
             }
           } catch {
             // fall through to normal resolution
@@ -822,6 +865,7 @@ export async function resolvePlayableStream(
     };
 
     for (const attempt of attempts) {
+      assertActiveSession(revision);
       probedTiers.add(attempt.label);
       try {
         const res = attempt.useNew
@@ -870,8 +914,7 @@ export async function resolvePlayableStream(
               .some((rem) => (QUALITY_TIER_RANK[rem.label] || 1) > candRank);
           if (!remainingBetter) {
             const finalized = finalizeOfficialQualities(bestOfficial);
-            setCachedResolvedStream(song, preferredQuality, finalized);
-            return finalized;
+            return remember(finalized);
           }
         }
       } catch {
@@ -879,10 +922,10 @@ export async function resolvePlayableStream(
       }
     }
 
+    assertActiveSession(revision);
     if (bestOfficial) {
       const finalized = finalizeOfficialQualities(bestOfficial);
-      setCachedResolvedStream(song, preferredQuality, finalized);
-      return finalized;
+      return remember(finalized);
     }
 
     // 1b. KuGou Concept Edition Official Favorite-Page Unlock (`ppage_id=356753938`, md3Music / EchoMusic parity):
@@ -909,8 +952,7 @@ export async function resolvePlayableStream(
             ? `官方收藏解锁通道 · 当前最高 ${formatQualityShortName(verified.quality)}`
             : undefined,
         };
-        setCachedResolvedStream(song, preferredQuality, unlocked);
-        return unlocked;
+        return remember(unlocked);
       }
     } catch {
       // fall through cleanly to external audio.resolver plugins
@@ -918,12 +960,14 @@ export async function resolvePlayableStream(
   }
 
   // 2. Pluggable external audio.resolver extension hook (follows user's priority order!)
+  assertActiveSession(revision);
   const isExternalPluginTrack =
     !song.hash && (Boolean(originPluginId) || /^(?:ncm|qqm|qishui)_/i.test(String(song.id || '')));
   if (enablePluginFallback || forcePluginFallback || (isExternalPluginTrack && hasPluginResolver)) {
     const resolvedExt = await pluginRuntime.resolveFallbackAudio(song, preferredQuality, {
       priorityOrder: postKugouPlugins.length ? postKugouPlugins : undefined,
     });
+    assertActiveSession(revision);
     if (resolvedExt) {
       const res: ResolvedStream = {
         ...resolvedExt,
@@ -932,14 +976,14 @@ export async function resolvePlayableStream(
         availableQualities: qualitiesUpTo(resolvedExt.quality),
         qualityCapReason: `当前为解灰/外部音源「${resolvedExt.sourceTag || '扩展音源'}」 · 最高支持 ${formatQualityShortName(resolvedExt.quality)}`,
       };
-      setCachedResolvedStream(song, preferredQuality, res);
-      return res;
+      return remember(res);
     }
   }
 
   // 3. Offline / weak-network local cache fallback (Media3 SimpleCache up to 2GB+!)
   if (!forcePluginFallback) {
     const offlineFallback = await tryResolveLocalCachedStream(song, preferredQuality);
+    assertActiveSession(revision);
     if (offlineFallback) {
       return {
         ...offlineFallback,

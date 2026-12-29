@@ -51,7 +51,9 @@ This project incorporates and builds upon the following open-source libraries, f
 
 | Project | License | Role / Reference | Repository |
 | --- | :---: | --- | --- |
+| Fusion Pixel Font (2026.11.10) | [SIL OFL 1.1](public/fonts/fusion-pixel/OFL.txt) | iPod track titles and artists, with [upstream notices](public/fonts/fusion-pixel/LICENSES) | https://github.com/TakWolf/fusion-pixel-font |
 | MakcRe/KuGouMusicApi | MIT | Client-side KuGou Concept API protocol & signing reference (`server` submodule) | https://github.com/MakcRe/KuGouMusicApi |
+| linyisu/ncm-api-rs | WTFPL v2 | NetEase Cloud Music sign-in and catalog access in the desktop Rust client | https://github.com/linyisu/ncm-api-rs/tree/582f7b76b83ac8ce50e3ad760a074c16bf7a0af3 |
 | LRCLIB | MIT | Community open synced-lyrics fallback database | https://github.com/tranxuanthang/lrclib |
 | EchoMusic | GPL-3.0 | Design, ergonomics & engineering documentation inspiration | https://github.com/hoowhoami/EchoMusic |
 | UnblockNeteaseMusic | LGPL-3.0 | Multi-source candidate scoring & fallback matching inspiration | https://github.com/UnblockNeteaseMusic/server |

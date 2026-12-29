@@ -1,4 +1,5 @@
 import '@/polyfills/setupGlobals';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
 import { Buffer } from 'buffer';
 import CryptoJS from 'crypto-js';
 import { nativeHttpRequest } from '@/native/echoHttp';
@@ -1007,19 +1008,29 @@ export async function forceRefreshDeviceIdentity(): Promise<DeviceIdentity> {
   return deviceIdentity;
 }
 
+// Do not retry a previous user's cloud operation with the new user's token.
+function assertKugouSession(revision: number) {
+  if (!canUseKugou() || getScopeRevision() !== revision) throw new Error('KuGou session changed');
+}
+
 async function callCloudlistWithSelfHeal(
   route: string,
   params: Record<string, unknown>,
 ): Promise<KugouApiResponse> {
+  const revision = getScopeRevision();
+  assertKugouSession(revision);
   await initKugouEngine();
+  assertKugouSession(revision);
   if (!deviceIdentity?.dfid || deviceIdentity.dfid === '-') {
     await forceRefreshDeviceIdentity();
   }
+  assertKugouSession(revision);
   try {
     const res = await callKugouRoute(route, params);
     notifyIfAuthExpired(res);
     return res;
   } catch (firstErr: any) {
+    assertKugouSession(revision);
     const info = extractKugouErrorInfo(firstErr);
     // Attempt 1-shot device dfid self-heal (plus /login/token renewal if 20017/auth mismatch) before failing
     const authExpired = isKugouAuthExpiredResponse(firstErr);
@@ -1027,12 +1038,14 @@ async function callCloudlistWithSelfHeal(
     try {
       if (!deviceIdentity?.dfid || deviceIdentity.dfid === '-' || info.code === 20028 || info.code === 20017 || info.code === 20018) {
         await forceRefreshDeviceIdentity();
+        assertKugouSession(revision);
         if (authExpired && activeAuth?.token && activeAuth?.userid) {
           const refreshRes = await callKugouRoute(
             '/login/token',
             { token: activeAuth.token, userid: activeAuth.userid },
             { authOverride: activeAuth, skipVerification: true },
           ).catch(() => null);
+          assertKugouSession(revision);
           const refreshedToken = String(refreshRes?.body?.data?.token || '').trim();
           if (refreshedToken) {
             activeAuth = { ...activeAuth, token: refreshedToken };
@@ -1044,6 +1057,7 @@ async function callCloudlistWithSelfHeal(
         return retryRes;
       }
     } catch (retryErr: any) {
+      assertKugouSession(revision);
       notifyIfAuthExpired(retryErr);
       throw retryErr;
     }
@@ -1140,6 +1154,8 @@ export async function callKugouRoute(
   params: Record<string, unknown> = {},
   options: KugouCallOptions = {},
 ): Promise<KugouApiResponse> {
+  const revision = getScopeRevision();
+  assertKugouSession(revision);
   if (!options.skipInit) {
     await initKugouEngine();
   }
@@ -1159,6 +1175,7 @@ export async function callKugouRoute(
   }
 
   const useAxios = await getCreateRequest();
+  assertKugouSession(revision);
   const auth = options.skipAuth ? null : options.authOverride !== undefined ? options.authOverride : activeAuth;
   const dev = deviceIdentity || {
     guid: randomHex(32),
@@ -1193,7 +1210,9 @@ export async function callKugouRoute(
   if (auth?.userid && queryParams.userid === undefined) queryParams.userid = auth.userid;
 
   const execute = async (): Promise<KugouApiResponse> => {
+    assertKugouSession(revision);
     const res = await modFn!(queryParams, useAxios);
+    assertKugouSession(revision);
     // Capture updated dfid if returned in cookie
     if (Array.isArray(res?.cookie)) {
       for (const c of res.cookie) {
@@ -1219,6 +1238,7 @@ export async function callKugouRoute(
     }
     return res;
   } catch (err: any) {
+    assertKugouSession(revision);
     if (!options.skipVerification && verificationHandler) {
       const challenge = extractChallenge(err, normalizedRoute);
       if (challenge) {
@@ -1531,6 +1551,7 @@ export function normalizeSong(raw: Record<string, any>): Song {
   const albumId = albumIdRaw && String(albumIdRaw) !== '0' ? String(albumIdRaw) : undefined;
 
   return {
+    platform: 'kugou',
     id: String(mixSongId || hash || `${artist}-${title}`),
     hash,
     hash320: hash320 || undefined,

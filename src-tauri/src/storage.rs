@@ -23,7 +23,8 @@ const SNAPSHOT_PREFIXES: [&str; 4] = [
     "playlist.covers.",
 ];
 
-const SENSITIVE_KEYS: [&str; 5] = [
+const SENSITIVE_KEYS: [&str; 6] = [
+    crate::netease::SESSION_KEY,
     "desktop.ai.service.v1",
     "accounts.v1",
     "link.peers.v1",
@@ -303,11 +304,20 @@ impl StorageState {
     }
 }
 
+// Only the native NetEase adapter can read or modify its session cookies.
+fn allow_renderer_key(key: &str) -> Result<(), String> {
+    if key == crate::netease::SESSION_KEY {
+        return Err("Reserved storage key".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn echo_sys_kv_get(
     state: State<'_, Arc<StorageState>>,
     key: String,
 ) -> Result<KvGetResult, String> {
+    allow_renderer_key(&key)?;
     let store = Arc::clone(&state);
     let value = tauri::async_runtime::spawn_blocking(move || store.kv_get(&key))
         .await
@@ -321,6 +331,7 @@ pub async fn echo_sys_kv_set(
     key: String,
     value: String,
 ) -> Result<(), String> {
+    allow_renderer_key(&key)?;
     let store = Arc::clone(&state);
     tauri::async_runtime::spawn_blocking(move || store.kv_set(&key, &value))
         .await
@@ -332,6 +343,7 @@ pub async fn echo_sys_kv_delete(
     state: State<'_, Arc<StorageState>>,
     key: String,
 ) -> Result<(), String> {
+    allow_renderer_key(&key)?;
     let store = Arc::clone(&state);
     tauri::async_runtime::spawn_blocking(move || store.kv_delete(&key))
         .await
@@ -373,13 +385,27 @@ pub async fn echo_sys_snapshot_clear(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn test_storage() -> StorageState {
+    pub(crate) fn test_storage() -> StorageState {
         let conn = Connection::open_in_memory().expect("in-memory sqlite");
         let cipher = SensitiveKvCipher::from_bytes([7u8; 32]);
         StorageState::init_with_conn(conn, cipher, PathBuf::from(":memory:")).expect("init")
+    }
+
+    #[test]
+    fn netease_session_stays_encrypted_and_native_only() {
+        let store = test_storage();
+        let key = crate::netease::SESSION_KEY;
+        store.kv_set(key, "private-value").unwrap();
+        let raw: String = store.conn.lock().unwrap()
+            .query_row("SELECT v FROM kv_store WHERE k = ?1", [key], |row| row.get(0))
+            .unwrap();
+        assert!(raw.starts_with(ENC_PREFIX));
+        assert!(!raw.contains("private-value"));
+        assert!(allow_renderer_key(key).is_err());
+        assert!(allow_renderer_key("accounts.v1").is_ok());
     }
 
     #[test]

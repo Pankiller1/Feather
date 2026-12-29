@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canUseKugou } from '@/services/providers/context';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
@@ -60,6 +61,7 @@ import {
 } from '@/services/backup/backupService';
 import DesktopSidebarLayout from '../components/DesktopSidebarLayout.vue';
 import { useDesktopText } from '../desktopText';
+import { useDesktopQuality } from '../useDesktopQuality';
 import DesktopSegmentedGlider from '../components/DesktopSegmentedGlider.vue';
 import AudioSourcePriorityCard from '@/components/AudioSourcePriorityCard.vue';
 import { getDesktopVisibleInstalledPlugins } from '../desktopPlugins';
@@ -133,7 +135,7 @@ watch(
   (rawCat) => {
     const val = String(rawCat || '').trim();
     if (!val) return;
-    if (val === 'plugins') {
+    if (val === 'plugins' && canUseKugou()) {
       void router.replace('/desktop/plugins');
       return;
     }
@@ -287,12 +289,13 @@ const fontOptions = computed<Array<{ id: DesktopFontPreset; label: string; previ
   { id: 'lxgw', label: t('desktop.settings.fontLxgw'), previewFont: '"LXGW WenKai", serif' },
 ]);
 
-const qualityOptions = computed(() => [
-  { id: '128' as AudioQuality, label: t('settings.quality128') },
-  { id: '320' as AudioQuality, label: t('settings.quality320') },
-  { id: 'flac' as AudioQuality, label: t('settings.qualityFlac') },
-  { id: 'high' as AudioQuality, label: t('settings.qualityHigh') },
-]);
+const { preferenceLabel, qualityOptions: streamingQualities } = useDesktopQuality();
+const qualityOptions = computed(() => [...streamingQualities.value].reverse());
+
+function setPreferredQuality(quality: AudioQuality) {
+  if (canUseKugou()) settings.quality = quality;
+  else player.selectQualityForCurrentTrack(quality);
+}
 
 const eqPresetList = computed<Array<{ id: Exclude<EqPresetId, 'custom'>; label: string }>>(() =>
   (Object.keys(EQ_PRESET_BANDS) as Array<Exclude<EqPresetId, 'custom'>>).map((id) => ({
@@ -427,7 +430,10 @@ const settingIndex = computed(() => buildSettingIndex({
     glass: liquidGlassOptions.value.map((option) => option.label),
     sidebar: sidebarCustomizableItems.value.map((item) => item.label),
     fontFamily: fontOptions.value.map((option) => option.label),
-    qualityTitle: qualityOptions.value.map((option) => option.label),
+    qualityTitle: [
+      canUseKugou() ? t('desktop.settings.qualityTitle') : preferenceLabel.value,
+      ...qualityOptions.value.map((option) => option.label),
+    ],
     doubleClickAction: [t('desktop.settings.dblPlayAll'), t('desktop.settings.dblInsertSingle')],
     transitionMode: [t('desktop.settings.transOff'), t('desktop.settings.transGapless')],
     catEngine: [t('desktop.settings.engineCardTitle')],
@@ -446,7 +452,9 @@ const settingIndex = computed(() => buildSettingIndex({
 const searchResults = computed<SettingTarget[]>(() => {
   const q = normalizedSearch.value;
   if (!q) return [];
-  const results = findSettingTargets(settingIndex.value, q);
+  const results = findSettingTargets(settingIndex.value, q)
+    .filter(item => canUseKugou() || !['sources', 'songEffectsQuick'].includes(item.id))
+    .map(item => !canUseKugou() && item.id === 'qualityTitle' ? { ...item, label: preferenceLabel.value } : item);
   if (results.length) return results;
   return categories.value.filter((c) => c.label.toLowerCase().includes(q) || c.keywords.includes(q))
     .map((c) => ({ category: c.id, id: '', label: c.label, keywords: '' }));
@@ -807,6 +815,7 @@ function bandHeightPct(db: number): number {
           </div>
 
           <button
+            v-if="canUseKugou()"
             type="button"
             class="dt-ghost-btn !rounded-full"
             @click="router.push('/desktop/plugins')"
@@ -1122,7 +1131,7 @@ function bandHeightPct(db: number): number {
               <div class="dt-settings-group p-4 space-y-4">
                 <DesktopSidebarLayout :items="sidebarCustomizableItems" />
 
-                <div v-if="desktopInstalledPlugins.length" class="pt-3 border-t border-[var(--dt-hairline)] space-y-2">
+                <div v-if="canUseKugou() && desktopInstalledPlugins.length" class="pt-3 border-t border-[var(--dt-hairline)] space-y-2">
                   <div class="text-[11.5px] font-semibold text-[var(--text-secondary)]">
                     已安装桌面扩展（勾选后显示于侧边栏「扩展工具」区）
                   </div>
@@ -1352,15 +1361,15 @@ function bandHeightPct(db: number): number {
               <div class="dt-settings-outer-label">{{ t('desktop.settings.catPlayback') }}</div>
               <div class="dt-settings-group">
                 <div class="dt-settings-row" data-setting="qualityTitle">
-                  <span class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.qualityTitle') }}</span>
+                  <span class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ canUseKugou() ? t('desktop.settings.qualityTitle') : preferenceLabel }}</span>
                   <DesktopSegmentedGlider
-                    :model-value="settings.quality"
+                    :model-value="player.preferredQuality"
                     :options="qualityOptions"
-                    @update:model-value="(val) => (settings.quality = val as AudioQuality)"
+                    @update:model-value="(val) => setPreferredQuality(val as AudioQuality)"
                   />
                 </div>
 
-                <div data-setting="sources">
+                <div v-if="canUseKugou()" data-setting="sources">
                   <AudioSourcePriorityCard variant="desktop" @open-plugins="router.push('/desktop/plugins')" />
                 </div>
 
@@ -1672,7 +1681,7 @@ function bandHeightPct(db: number): number {
               </div>
 
               <!-- Kugou Multi-Track Song Effects -->
-              <div data-setting="songEffectsQuick" class="pt-3 border-t border-[var(--dt-hairline)]">
+              <div v-if="canUseKugou()" data-setting="songEffectsQuick" class="pt-3 border-t border-[var(--dt-hairline)]">
                 <div class="text-[13px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.songEffectsQuick') }}</div>
                 <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5 mb-2.5">{{ t('desktop.settings.songEffectsSub') }}</div>
                 <div class="flex flex-wrap gap-1.5">

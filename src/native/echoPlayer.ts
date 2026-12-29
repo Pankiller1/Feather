@@ -16,6 +16,7 @@ export interface PlayerTrackMetadata {
   album: string;
   coverUrl?: string;
   durationMs?: number;
+  requireFullTrack?: boolean;
 }
 
 export interface VocalRemovalConfigPayload {

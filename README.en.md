@@ -8,30 +8,36 @@
 
 Feather is an open-source music player for macOS and Windows. Start with a folder of music, then click the album cover in the player bar to fill the window with lyrics, a spinning record, or a gallery of covers.
 
-## Download Feather 1.0.2
+## Download Feather 1.1.0
 
 | Platform | Installer | How to install |
 | --- | --- | --- |
-| macOS 12 or later · Apple silicon | [Download DMG](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.2/Feather_1.0.2_aarch64.dmg) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
-| Windows x64 | [Download EXE](https://github.com/Pankiller1/Feather/releases/download/feather-v1.0.2/Feather_1.0.2_x64-setup.exe) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+| macOS 12 or later · Apple silicon | [Download DMG](https://github.com/Pankiller1/Feather/releases/download/feather-v1.1.0/Feather_1.1.0_aarch64.dmg) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows x64 | [Download EXE](https://github.com/Pankiller1/Feather/releases/download/feather-v1.1.0/Feather_1.1.0_x64-setup.exe) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
 
-[Release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.0.2) · [Latest release](https://github.com/Pankiller1/Feather/releases/latest)
+[Release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.1.0) · [SHA-256 checksums](https://github.com/Pankiller1/Feather/releases/download/feather-v1.1.0/SHA256SUMS.txt) · [Latest release](https://github.com/Pankiller1/Feather/releases/latest)
 
-## New in the 1.0.3 source build
+## What’s new in 1.1.0
+
+- Stay signed in to **KuGou and NetEase Cloud Music** at the same time. Switch services at the top of the sidebar. When you switch back, press Play to pick up where you left off. Each service keeps its own queue and history. Both share your local library.
+- Search **NetEase** for songs and playlists. Select **Sign in to NetEase** in the top right and scan the QR code to get daily picks, manage Liked Songs and edit your playlists.
+- Open the **iPod Mini Player** from the title bar. Drag around the wheel to adjust volume and double-click the screen to switch between artwork and the spectrum. In light mode, the case takes its color from the cover. Click the feather in the bottom left to minimize the window.
+- In **Endless Rain**, handwritten lyrics appear on misted glass as each word is sung. Select **Aa** to adjust the rain and text size.
+
+### Optional AI features
 
 Open **Preferences → AI services**, enable AI, enter your [OpenCode](https://opencode.ai/docs/console/models/) API key, test the connection and save. You can also configure a Chat Completions compatible endpoint. AI is off by default. Connection tests and generation may incur charges. The desktop app encrypts your key locally.
 
 - Click the sparkle button on the immersive stage to open **AI stage director**. Lighting follows playback and is saved per track and stage. Changing tracks keeps the selected mode. The director shares track details, your brief and lyric timing. Sharing lyric text requires a separate opt-in.
-- Open **Echoes** from Home or Replay to ask about your listening history. Create weekly, monthly or yearly issues in Replay’s **Music magazine** and export the cover. Generation shares your question and listening summaries for up to 24 tracks.
-- Open the **iPod Mini Player** from the title bar. Drag around the wheel to adjust volume and double-click the screen to switch between artwork and the spectrum. The Musicman stage now limits bright colors in its Flow background.
+- With KuGou selected, open **Echoes** from Home or Replay to ask about your listening history. Create weekly, monthly or yearly issues in Replay’s **Music magazine** and export the cover. Generation shares your question and listening summaries for up to 24 tracks.
 
 ## Features
 
 | Feature | What you can do |
 | --- | --- |
 | **Local library** | Drop FLAC, MP3, or WAV files into the window to play them. Scan a folder to read embedded artwork and tags, then browse by album, artist, or folder. |
-| **Discovery** | Explore daily picks, personal FM, charts, and new releases, or search for songs, artists, albums, and playlists. |
-| **Home recommendations** | Sign in to see **Because you like** picks based on songs you played on repeat in the past seven days or added to your favorites. **Long time no see** brings back a favorite you haven’t played in at least 90 days. |
+| **KuGou discovery** | Explore daily picks, personal FM, charts, and new releases, or search for songs, artists, albums, and playlists. |
+| **KuGou recommendations** | Sign in to see **Because you like** picks based on songs you played on repeat in the past seven days or added to your favorites. **Long time no see** brings back a favorite you haven’t played in at least 90 days. |
 | **Play queue** | See the play order and remaining time in the main window and mini player. Play a song next, drag to reorder, undo removals, or clear upcoming songs to stop after the current track. Previous retraces your listening history on shuffle. |
 | **Smart Playlists** | Listen to your most played tracks from the last seven days or combine rules for artists, likes and play counts. Playlists saved from the queue and Replay keep their order. Feather stores them and your custom rules locally for each account. |
 | **Interface** | Change song list density, pin or hide sidebar items, and rearrange them in appearance settings. Search settings to jump directly to a control. |
@@ -55,7 +61,17 @@ Press `⌘ D` (`Ctrl+D` on Windows) to toggle desktop lyrics, `⌘ K` (`Ctrl+K` 
 
 ## Extensions and online services
 
-Sign in with a KuGou account to access cloud playlists and your private music library. Feather is an independent third-party client with no affiliation to KuGou.
+Feather starts with KuGou and remembers your last selection. Switching services or KuGou accounts pauses playback and downloads. Switching back restores your queue and position. Restart downloads manually. Each account on each service keeps its own search history, recent tracks and listening statistics.
+
+Sign in to KuGou to access cloud playlists and your private music library. On the first upgrade, your existing queue, recent tracks and search history go to the selected KuGou account, or to the KuGou guest profile if no account is selected. Feather keeps the original records.
+
+Scan the QR code with the NetEase Cloud Music app to see your own and saved playlists in the library. Play or queue tracks from NetEase search results, daily picks and playlists. Feather plays only tracks that NetEase makes available in full and never switches services automatically.
+
+Once signed in, click the heart to add or remove a track from the built-in Liked Songs playlist. You can also save other people's playlists to your library or remove them. New playlists are private by default, with a public option when you create them. You can rename or delete playlists you create and add or remove tracks. Changes apply only to the current NetEase account.
+
+The player shows line-by-line lyrics (LRC), word-by-word lyrics (YRC), translations and romanization when NetEase provides them. Each NetEase account remembers its preferred quality. Choose Standard (128 kbps), Extra high (320 kbps), Lossless or Hi-Res. The player displays the actual streaming quality.
+
+The desktop client includes [ncm-api-rs](https://github.com/linyisu/ncm-api-rs) and requires no separate server. Feather is an independent third-party client with no affiliation to either service.
 
 **Extensions → Desktop Store** uses [MELUNE’s desktop catalog](https://github.com/HaydenXue/melune-plugins). Availability changes as the upstream catalog evolves. Feather checks plugin compatibility against the MELUNE 2.8.5 host API. Review the source and permissions before importing local extensions. See the [plugin specification](docs/PLUGIN_SPEC.md) for development details.
 

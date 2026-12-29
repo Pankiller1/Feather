@@ -876,6 +876,12 @@ export const zhCN = {
   'plugins.safeVerifiedPill': '已通过官方安全与完整性校验',
 
   // Desktop Shell, Navigation, Player, Inspector, Stage, Settings & Plugins
+  'platforms.kugou': '酷狗音乐',
+  'platforms.netease': '网易云音乐',
+  'platforms.switch': '切换音乐平台',
+  'platforms.switchFailed': '切换平台失败，请重试',
+  'platforms.signedOut': '未登录',
+  'platforms.signedIn': '已登录',
   'desktop.nav.discover': '发现',
   'desktop.nav.librarySection': '资料库与工作台',
   'desktop.nav.pinnedPlugins': '已固定扩展',
@@ -2386,6 +2392,12 @@ export const zhTW: Record<I18nKey, string> = {
   'plugins.safeVerifiedPill': '已通過官方安全與完整性校驗',
 
   // Desktop Shell, Navigation, Player, Inspector, Stage, Settings & Plugins
+  'platforms.kugou': '酷狗音樂',
+  'platforms.netease': '網易雲音樂',
+  'platforms.switch': '切換音樂平台',
+  'platforms.switchFailed': '切換平台失敗，請重試',
+  'platforms.signedOut': '未登入',
+  'platforms.signedIn': '已登入',
   'desktop.nav.discover': '探索',
   'desktop.nav.librarySection': '資料庫與工作台',
   'desktop.nav.pinnedPlugins': '已釘選外掛',
@@ -3893,6 +3905,12 @@ export const enUS: Record<I18nKey, string> = {
   'plugins.safeVerifiedPill': 'Verified Safe & Integrity Checked',
 
   // Desktop Shell, Navigation, Player, Inspector, Stage, Settings & Plugins
+  'platforms.kugou': 'KuGou Music',
+  'platforms.netease': 'NetEase Cloud Music',
+  'platforms.switch': 'Switch music platform',
+  'platforms.switchFailed': 'Couldn’t switch platforms. Try again.',
+  'platforms.signedOut': 'Signed out',
+  'platforms.signedIn': 'Signed in',
   'desktop.nav.discover': 'Discover',
   'desktop.nav.librarySection': 'Library & Workbenches',
   'desktop.nav.pinnedPlugins': 'Pinned Extensions',

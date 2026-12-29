@@ -8,7 +8,8 @@ import iconChevronRight from '@iconify/icons-tabler/chevron-right';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import iconUser from '@iconify/icons-tabler/user';
 import type { PlaylistSummary, Song } from '@/types/music';
-import { kugouApi } from '@/services/kugou/kugouEngine';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
+import { getCatalog } from '@/services/providers/registry';
 import {
   backfillMissingPlaylistCovers,
   getPlaylistCacheKey,
@@ -52,7 +53,7 @@ const desktop = useDesktopStore();
 const { t, effectiveLocale } = useI18n();
 const tr = useDesktopText();
 const { today, memory, seed, recommendations, loading: findingSongs, canRotate, loadGroup } = useHomeRecommendations();
-const homeUid = computed(() => accounts.isLoggedIn ? accounts.activeAccount?.userid || '' : '');
+const homeUid = computed(() => canUseKugou() && accounts.isLoggedIn ? accounts.activeAccount?.userid || '' : '');
 const nextGroupLabel = computed(() => tr('换一组', '換一組', 'New picks'));
 const seedTitle = computed(() => {
   const title = seed.value?.song.title;
@@ -196,8 +197,11 @@ function openPlaylist(pl: PlaylistSummary) {
 }
 
 async function quickPlayPlaylist(pl: PlaylistSummary) {
+  const revision = getScopeRevision();
+  const current = () => canUseKugou() && revision === getScopeRevision();
   const key = getPlaylistCacheKey(pl);
   const snap = await readPlaylistSnapshot(key).catch(() => null);
+  if (!current()) return;
   const orderSongs = async (raw: Song[]): Promise<Song[]> => {
     if (pl.isFavorite) return resolveFavoriteQuickPlaySongs(raw);
     const mode = await readPlaylistSortPref(key, false);
@@ -205,24 +209,27 @@ async function quickPlayPlaylist(pl: PlaylistSummary) {
   };
   if (snap?.songs.length) {
     const ordered = await orderSongs(snap.songs);
-    void player.playQueue(ordered, 0);
+    if (current()) void player.playQueue(ordered, 0);
     return;
   }
   try {
-    const res = await kugouApi.getPlaylistTracksPaged({
+    const catalog = getCatalog();
+    if (!catalog) return;
+    const res = await catalog.getPlaylistTracksPaged({
       globalCollectionId: pl.globalCollectionId || pl.id,
       listId: pl.listId,
       page: 1,
       pagesize: 100,
     });
+    if (!current()) return;
     if (res.songs.length) {
       const ordered = await orderSongs(res.songs);
-      void player.playQueue(ordered, 0);
+      if (current()) void player.playQueue(ordered, 0);
     } else {
       openPlaylist(pl);
     }
   } catch {
-    openPlaylist(pl);
+    if (current()) openPlaylist(pl);
   }
 }
 
@@ -239,13 +246,15 @@ function onSongContextMenu(song: Song, e: MouseEvent) {
 let homeRequest = 0;
 async function loadHomeData(force = false) {
   const seq = ++homeRequest;
+  const revision = getScopeRevision();
   const uid = homeUid.value;
   const favoritesAtStart = player.cloudFavoriteSongs;
-  const current = () => seq === homeRequest && uid === homeUid.value;
+  const current = () => revision === getScopeRevision() && seq === homeRequest && uid === homeUid.value;
   refreshing.value = force;
   if (force) void loadGroup();
   try {
-    if (!uid) {
+    const catalog = getCatalog();
+    if (!uid || !catalog) {
       playlistsStore.reset();
       return;
     }
@@ -259,9 +268,9 @@ async function loadHomeData(force = false) {
     }
 
     const [daily, pls, followFresh] = await Promise.all([
-      kugouApi.getEverydayRecommend().catch(() => []),
+      catalog.getEverydayRecommend().catch(() => []),
       playlistsStore.fetchPlaylists(true).catch(() => playlistsStore.playlists),
-      kugouApi.getFollowArtistsNewSongs(16).catch(() => []),
+      catalog.getFollowArtistsNewSongs?.(16).catch(() => []) ?? [],
     ]);
     if (!current()) return;
     if (daily.length > 0) {
@@ -285,7 +294,7 @@ async function loadHomeData(force = false) {
       // Don't replace a complete large list with only its first page.
       if (!snap?.songs.length || (Math.max(snap.songs.length, fav.trackCount) <= 300 && shouldSyncPlaylistSnapshot(snap, fav))) {
         const previous = player.cloudFavoriteSongs;
-        kugouApi
+        catalog
           .getPlaylistTracksPaged({
             globalCollectionId: fav.globalCollectionId,
             listId: fav.listId,
