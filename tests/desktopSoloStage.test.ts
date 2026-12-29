@@ -13,6 +13,7 @@ import {
   getSoloLyricState,
 } from '@/utils/soloLyrics';
 import { sanitizeDesktopImmersiveMode, useDesktopStore } from '@/desktop/desktopState';
+import { stageModeLabels } from '@/desktop/stageLayout';
 import DesktopImmersiveStage from '@/desktop/DesktopImmersiveStage.vue';
 import { buildPaletteFromSamples, DEFAULT_APPLE_PALETTE } from '@/services/playback/coverPalette';
 import { usePlayerStore } from '@/stores/player';
@@ -90,8 +91,8 @@ describe('Desktop macOS Solo Monologue Stage Mode', () => {
 
   it('2. registers solo mode in the stage mode menu and locales', () => {
     expect(sanitizeDesktopImmersiveMode('solo')).toBe('solo');
-    expect(zhCN['desktop.stage.modeSolo']).toBe('独角戏');
-    expect(zhTW['desktop.stage.modeSolo']).toBe('獨角戲');
+    expect(zhCN['desktop.stage.modeSolo']).toBe('词不达意');
+    expect(zhTW['desktop.stage.modeSolo']).toBe('詞不達意');
     expect(enUS['desktop.stage.modeSolo']).toBe('Solo');
   });
 
@@ -109,7 +110,7 @@ describe('Desktop macOS Solo Monologue Stage Mode', () => {
       });
       expect(compiled.errors).toEqual([]);
     }
-    expect(code).toContain("{ id: 'solo', label: t('desktop.stage.modeSolo') }");
+    expect(stageModeLabels.solo).toBe('desktop.stage.modeSolo');
     expect(code).toContain('getSoloLyricState');
     expect(code).toContain('data-stage-solo-view');
     expect(code).toContain('data-stage-solo-lyric');

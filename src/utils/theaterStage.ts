@@ -19,7 +19,7 @@ function hashString(input: string): number {
 }
 
 /**
- * Deterministic pseudo-random placement for "粉墨登场":
+ * Deterministic pseudo-random placement for "浪漫血液":
  * - same song + lyric line always appears at the same safe anchor (stable on pause/seek)
  * - consecutive lineIndex advances by 4 cells in a 3x3 zone grid, so adjacent lines
  *   never land in the same zone

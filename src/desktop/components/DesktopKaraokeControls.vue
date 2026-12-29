@@ -19,6 +19,18 @@ const mix = computed(() => player.karaoke);
 const active = computed(() => mix.value.status === 'active');
 const loading = computed(() => mix.value.status === 'loading');
 const title = computed(() => tr('K 歌', 'K 歌', 'Karaoke'));
+const failureHint = computed(() => {
+  switch (mix.value.failure) {
+    case 'access': return tr('暂无此曲伴奏的播放权限', '暫無此曲伴奏的播放權限', 'No access to this backing track');
+    case 'version': return tr('伴奏与当前歌曲版本不符', '伴奏與目前歌曲版本不符', 'Backing track version mismatch');
+    case 'network': return tr('网络异常，无法加载伴奏', '網路異常，無法載入伴奏', 'Network error loading backing track');
+    case 'decode': return tr('双音轨解码失败', '雙音軌解碼失敗', 'Could not decode both tracks');
+    case 'timeout': return tr('准备伴奏超时', '準備伴奏逾時', 'Backing track setup timed out');
+    case 'incomplete': return tr('双音轨文件不完整', '雙音軌檔案不完整', 'Incomplete dual audio file');
+    case 'stale': return tr('当前播放状态已更改', '目前播放狀態已變更', 'Playback state changed');
+    default: return tr('此曲伴奏暂不可用', '此曲伴奏暫不可用', 'Backing track unavailable');
+  }
+});
 const presets = computed(() => [
   { vocal: 100, label: tr('原唱', '原唱', 'Original') },
   { vocal: 30, label: tr('伴唱', '伴唱', 'Guide') },
@@ -118,7 +130,7 @@ onBeforeUnmount(() => {
         </template>
         <template v-else-if="loading">{{ tr('正在准备双音轨…', '正在準備雙音軌…', 'Preparing stems…') }}</template>
         <template v-else-if="mix.status === 'unavailable'">
-          {{ tr('此曲伴奏暂不可用', '此曲伴奏暫不可用', 'Backing track unavailable') }}
+          {{ failureHint }}
           <button type="button" @click="player.setKaraokeMix(vocal, accompaniment)">{{ tr('重试', '重試', 'Retry') }}</button>
         </template>
         <template v-else>{{ tr('选择模式或调节音量即可开启 K 歌', '選擇模式或調節音量即可開啟 K 歌', 'Choose a mix or adjust a slider to start.') }}</template>

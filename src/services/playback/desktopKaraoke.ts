@@ -2,7 +2,7 @@ import { computed, reactive } from 'vue';
 import { isDesktopRuntime } from '@/platform/runtime';
 import { tauriPlayerBridge } from '@/platform/tauriBridges';
 import { canUseKugou } from '@/services/providers/context';
-import { canRequestKaraoke, kugouApi } from '@/services/kugou/kugouEngine';
+import { canRequestKaraoke, KaraokeSourceError, kugouApi } from '@/services/kugou/kugouEngine';
 import type { Song } from '@/types/music';
 
 interface Session {
@@ -14,6 +14,18 @@ interface Session {
 }
 
 type KaraokeStatus = 'off' | 'loading' | 'active' | 'unavailable';
+type Failure = KaraokeSourceError['reason'] | 'source' | 'decode' | 'stale' | 'timeout';
+function failureReason(error: unknown, native: boolean): Failure {
+  if (error instanceof KaraokeSourceError) return error.reason;
+  // Don't expose provider URLs, account details or raw errors in the UI.
+  const message = String(error);
+  if (/超时|timeout/i.test(message)) return 'timeout';
+  if (/曲目已切换|session changed/i.test(message)) return 'stale';
+  if (/HTTP (401|403)/i.test(message)) return 'access';
+  if (/音源不完整/.test(message)) return 'incomplete';
+  if (!native || /音频流|HTTP/.test(message)) return 'network';
+  return 'decode';
+}
 const percent = (v: number) => Math.min(100, Math.max(0, Math.round(v)));
 
 // The stage owns this mix. It neither changes the system volume nor writes the
@@ -25,6 +37,7 @@ export function createDesktopKaraoke(
 ) {
   const state = reactive({
     status: 'off' as KaraokeStatus,
+    failure: '' as Failure | '',
     vocal: 100, accompaniment: 100, holding: false,
   });
   let counter = 0;
@@ -41,10 +54,11 @@ export function createDesktopKaraoke(
     return session === s && currentSequence() === s.seq && canUseKugou();
   }
 
-  function finish(status: 'off' | 'unavailable') {
+  function finish(status: 'off' | 'unavailable', failure: Failure | '' = '') {
     const old = session;
     session = undefined;
     state.holding = false;
+    state.failure = failure;
     state.status = status;
     if (status === 'off') {
       state.vocal = 100;
@@ -57,8 +71,8 @@ export function createDesktopKaraoke(
     return finish('off');
   }
 
-  function karaokeFailed(id?: number) {
-    if (session && (id === undefined || id === session.id)) return finish('unavailable');
+  function karaokeFailed(id?: number, failure: Failure = 'decode') {
+    if (session && (id === undefined || id === session.id)) return finish('unavailable', failure);
   }
 
   // Only one gain IPC is outstanding. Rapid slider events and V down/up are
@@ -86,10 +100,11 @@ export function createDesktopKaraoke(
     try {
       const source = await Promise.race([
         kugouApi.resolveKaraokeSource(song),
-        new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 12000); }),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 12000); }),
       ]);
+      clearTimeout(timer);
       if (!current(s)) return;
-      if (!source) return karaokeFailed();
+      if (!source) return karaokeFailed(s.id, 'source');
       s.native = true;
       const revision = s.revision;
       await tauriPlayerBridge.startKaraoke(s.seq, s.id, source, state.vocal / 100, state.accompaniment / 100);
@@ -100,8 +115,8 @@ export function createDesktopKaraoke(
       }
       state.status = 'active';
       if (revision !== s.revision) await send(s);
-    } catch {
-      if (current(s)) return karaokeFailed();
+    } catch (error) {
+      if (current(s)) return karaokeFailed(s.id, failureReason(error, s.native));
     } finally {
       clearTimeout(timer);
     }
@@ -116,6 +131,7 @@ export function createDesktopKaraoke(
     if (!session) {
       if (!hasDecoder()) return;
       session = { seq: currentSequence(), id: ++counter, native: false, sending: false, revision: 0 };
+      state.failure = '';
       state.status = 'loading';
       return prepare(session, song);
     }

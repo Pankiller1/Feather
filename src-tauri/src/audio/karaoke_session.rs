@@ -8,7 +8,21 @@ use tokio_util::sync::CancellationToken;
 #[derive(serde::Deserialize)]
 pub struct KaraokeSource {
     url: String,
-    bytes: u64,
+    bytes: Option<u64>,
+}
+
+impl KaraokeSource {
+    fn accepts(&self, media: &cache::FetchedTrackMedia) -> bool {
+        // A truncated MKV can still have a valid duration and first frame pair.
+        // Require at least one independent size and agreement from every source.
+        media.full_response
+            && !media.suspected_short_trial
+            && media.content_length > 0
+            && self.bytes.or(media.http_content_length) == Some(media.content_length)
+            && media
+                .http_content_length
+                .is_none_or(|n| n == media.content_length)
+    }
 }
 
 pub(super) struct KaraokeSession {
@@ -131,9 +145,7 @@ impl AudioEngineState {
             .cache
             .fetch_or_get(&client, &remote.url, None, None, Some(duration))
             .await?;
-        // A truncated MKV may still have a valid duration and first pair of
-        // packets. Require the full length reported for this exact recording.
-        if media.suspected_short_trial || media.content_length != remote.bytes {
+        if !remote.accepts(&media) {
             return Err("K 歌音源不完整".into());
         }
         let start = source.current_position_ms();
@@ -196,7 +208,7 @@ pub async fn echo_player_start_karaoke(
     accompaniment: f32,
 ) -> Result<(), String> {
     let remote = source;
-    if remote.bytes == 0
+    if remote.bytes == Some(0)
         || !url::Url::parse(&remote.url)
             .is_ok_and(|u| matches!(u.scheme(), "https" | "http") && u.has_host())
     {

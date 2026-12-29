@@ -1,5 +1,13 @@
 # Feather 更新日志
 
+## feather-v1.2.1 · 2026-12-29
+
+沉浸舞台支持自定义顺序和快捷入口。可把常用舞台放在菜单中，其余收进「更多舞台」。六个舞台更新了中文名称。酷狗 K 歌改进了伴奏匹配和文件完整性校验，加载失败时会说明原因，支持重试。
+
+本次仅发布 macOS Apple Silicon 安装包。Windows x64 仍可下载 [1.1.0](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.1.0)。
+
+[桌面端更新详情](CHANGELOG-DESKTOP.md#feather-v121--2026-12-29) · [下载 DMG 和校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.1)
+
 ## feather-v1.2.0 · 2026-12-29
 
 「音你而在」舞台新增酷狗双音轨 K 歌。支持分别调节人声和伴奏音量，按住 `V` 可临时听原唱。iPod 迷你播放器可在封面和频谱视图中滚动显示过长的歌名和歌手名。

@@ -1,4 +1,5 @@
 import { MESSAGES, type EffectiveLocale, type I18nKey } from '@/i18n/messages';
+import { stageModeLabels } from './stageLayout';
 
 export type SettingCategory = 'appearance' | 'window' | 'playback' | 'eq' | 'lyrics' | 'ai' | 'storage';
 
@@ -39,6 +40,10 @@ export function buildSettingIndex({ locale, mac, shortcuts, options }: SettingSe
   row('appearance', 'language');
   row('appearance', 'ambientGlow', 'ambient 氛围光');
   row('appearance', 'immersiveMotion', '动画 动效 motion');
+  row('appearance', 'stageLayout', [
+    '自定义舞台 更多舞台 舞台模式 排序 顺序 快速 自訂舞台 順序 stage order quick access customize',
+    ...Object.values(MESSAGES).flatMap(dict => Object.values(stageModeLabels).map(key => dict[key])),
+  ].join(' '));
   if (mac) row('appearance', 'immersiveKeepAwake', '常亮 不休眠 sleep');
   add('appearance', 'glass', { 'zh-CN': '液态玻璃材质强度', 'zh-TW': '液態玻璃材質強度', en: 'Liquid Glass' }, 'frosted crystal');
   row('appearance', 'searchHotwords');

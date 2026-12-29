@@ -12,6 +12,7 @@ import DesktopTheaterLine from '@/desktop/components/DesktopTheaterLine.vue';
 import { getTheaterPigment, getTheaterPlacement } from '@/utils/theaterStage';
 import { computeRelativeLuminance } from '@/services/playback/coverPalette';
 import { sanitizeDesktopImmersiveMode } from '@/desktop/desktopState';
+import { stageModeLabels } from '@/desktop/stageLayout';
 import type { CoverPalette } from '@/types/music';
 import { zhCN, zhTW, enUS } from '@/i18n/messages';
 
@@ -24,7 +25,7 @@ const palette: CoverPalette = {
 const rootDir = path.resolve(__dirname, '..');
 const readText = (relPath: string) => fs.readFileSync(path.resolve(rootDir, relPath), 'utf8');
 
-describe('Desktop macOS Ink & Rouge / 粉墨登场 Stage Mode', () => {
+describe('Desktop macOS Ink & Rouge / 浪漫血液 Stage Mode', () => {
   it('1. places each lyric line deterministically at random safe zones without repeating adjacent zones', () => {
     const a1 = getTheaterPlacement('song-hash-1', 0, '第一句歌词');
     const a2 = getTheaterPlacement('song-hash-1', 0, '第一句歌词');
@@ -72,8 +73,8 @@ describe('Desktop macOS Ink & Rouge / 粉墨登场 Stage Mode', () => {
 
   it('4. registers theater mode and renders the graffiti stage with shared controls', () => {
     expect(sanitizeDesktopImmersiveMode('theater')).toBe('theater');
-    expect(zhCN['desktop.stage.modeTheater']).toBe('粉墨登场');
-    expect(zhTW['desktop.stage.modeTheater']).toBe('粉墨登場');
+    expect(zhCN['desktop.stage.modeTheater']).toBe('浪漫血液');
+    expect(zhTW['desktop.stage.modeTheater']).toBe('浪漫血液');
     expect(enUS['desktop.stage.modeTheater'].trim().length).toBeGreaterThan(0);
 
     const rel = 'src/desktop/DesktopImmersiveStage.vue';
@@ -88,7 +89,7 @@ describe('Desktop macOS Ink & Rouge / 粉墨登场 Stage Mode', () => {
       });
       expect(compiled.errors).toEqual([]);
     }
-    expect(code).toContain("{ id: 'theater', label: t('desktop.stage.modeTheater') }");
+    expect(stageModeLabels.theater).toBe('desktop.stage.modeTheater');
     expect(code).toContain('data-stage-theater-view');
     expect(code).toContain('dt-theater-bg-veil');
     expect(code).toContain('<DesktopTheaterLine');

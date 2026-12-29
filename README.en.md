@@ -10,19 +10,20 @@ Feather is an open-source music player for macOS and Windows. Start with a folde
 
 ## Download Feather
 
-The 1.2.0 installer is available for macOS only. Windows users can still download 1.1.0.
+The 1.2.1 installer is available for macOS only. Windows users can still download 1.1.0.
 
 | Platform | Installer | How to install |
 | --- | --- | --- |
-| macOS 12 or later · Apple silicon | [DMG 1.2.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.0/Feather_1.2.0_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.0/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
+| macOS 12 or later · Apple silicon | [DMG 1.2.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.1/Feather_1.2.1_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.1/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
 | Windows x64 | [EXE 1.1.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.1.0/Feather_1.1.0_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.1.0/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
 
-[1.2.0 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.0) · [All releases](https://github.com/Pankiller1/Feather/releases)
+[1.2.1 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.1) · [All releases](https://github.com/Pankiller1/Feather/releases)
 
-## What’s new in 1.2.0
+## What’s new in 1.2.1
 
-- Musicman now supports **KuGou karaoke**. Start with Guide to keep the vocals at 30% while you learn a song. Switch to Backing when you’re ready to sing on your own. Hold `V` to hear the original and release it to return to your mix.
-- In the **iPod Mini Player**, long titles and artist names scroll independently in both the artwork and spectrum views. Text that fits stays still.
+- Open the mode menu at the top of the immersive stage and choose **Customize stages**. Drag the handles to reorder stages and check your favorites for quick access. You can always reach the others under **More stages**.
+- You can also open **Preferences → Appearance & Type → Immersive stage shortcuts** or search settings by stage name. Feather remembers your choices after a restart.
+- **KuGou karaoke** now explains why a backing track failed to load, including access restrictions, a different recording or a network timeout. Select **Retry** to request a fresh link.
 
 ## Features
 
@@ -31,7 +32,7 @@ The 1.2.0 installer is available for macOS only. Windows users can still downloa
 | **Local library** | Drop FLAC, MP3, or WAV files into the window to play them. Scan a folder to read embedded artwork and tags, then browse by album, artist, or folder. |
 | **Switch services** | Stay signed in to KuGou and NetEase Cloud Music at the same time. Switch at the top of the sidebar and press Play when you return to resume listening. Both services share your local library. |
 | **NetEase Cloud Music** | Search for songs and playlists. Select **Sign in to NetEase** in the top right and scan the QR code for daily picks, Liked Songs and your playlists. |
-| **iPod Mini Player** | Open it from the title bar. Drag around the wheel to adjust volume and double-click the screen to switch between artwork and the spectrum. In light mode, the case takes its color from the cover. Click the feather in the bottom left to minimize the window. |
+| **iPod Mini Player** | Open it from the title bar. Drag around the wheel to adjust volume and double-click the screen to switch between artwork and the spectrum. In light mode, the case takes its color from the cover. Click the feather in the bottom left to minimize the window. Long titles and artist names scroll independently. |
 | **KuGou discovery** | Explore daily picks, personal FM, charts, and new releases, or search for songs, artists, albums, and playlists. |
 | **KuGou recommendations** | Sign in to see **Because you like** picks based on songs you played on repeat in the past seven days or added to your favorites. **Long time no see** brings back a favorite you haven’t played in at least 90 days. |
 | **Play queue** | See the play order and remaining time in the main window and mini player. Play a song next, drag to reorder, undo removals, or clear upcoming songs to stop after the current track. Previous retraces your listening history on shuffle. |
@@ -58,7 +59,7 @@ Open **Preferences → AI services**, enable AI, enter your [OpenCode](https://o
 2. Play a track and click its cover in the bottom bar to open the immersive stage.
 3. To sing along, choose **Musicman** (formerly KTV) from the mode menu at the top of the stage. The Flow background blends colors from the album cover into a slow-moving gradient behind a gently pulsing Feather neon sign.
 
-For KuGou songs with separate vocal and backing tracks, click **Karaoke** at the top of Musicman. Choose **Original**, **Guide** or **Backing**, or adjust the two levels separately. Hold `V` to hear the original and release it to return to your mix. Closing the panel keeps the mix active until you change songs or leave Musicman. Karaoke requires no AI or microphone. Backing vocals stay on whichever track contains them.
+For KuGou songs with separate vocal and backing tracks, click **Karaoke** at the top of Musicman. Choose **Original**, **Guide** (30% vocals) or **Backing**, or adjust the two levels separately. Hold `V` to hear the original and release it to return to your mix. Closing the panel keeps the mix active until you change songs or leave Musicman. Karaoke requires no AI or microphone. Backing vocals stay on whichever track contains them.
 
 Try **Studio Split** or **Soft Glow** to read along. In **Solo**, each word lights up as it’s sung, followed by two reflections in turn. Words stay lit until the line fades out. Songs without word timings show a full line at once. **Ink & Rouge** pairs each line and its optional translation with a splash of spray paint in a single color. For album art, switch to **Vinyl Stage** or **Cover Gallery**.
 

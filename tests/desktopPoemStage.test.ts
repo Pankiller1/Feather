@@ -16,7 +16,7 @@ describe('Soft Glow', () => {
   it('keeps saved centered selections and updates each locale', () => {
     expect(sanitizeDesktopImmersiveMode('centered')).toBe('centered');
     expect([zhCN, zhTW, enUS].map(locale => locale['desktop.stage.modeCentered'])).toEqual([
-      '柔光诗篇', '柔光詩篇', 'Soft Glow',
+      '为你写诗', '為你寫詩', 'Soft Glow',
     ]);
   });
 

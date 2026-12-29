@@ -57,7 +57,10 @@ pub struct AudioCacheStats {
 #[derive(Debug)]
 pub struct FetchedTrackMedia {
     pub file: PlaybackFile,
+    /// Actual bytes written, independent of the server's Content-Length.
     pub content_length: u64,
+    pub(super) http_content_length: Option<u64>,
+    pub(super) full_response: bool,
     pub from_cache: bool,
     pub suspected_short_trial: bool,
 }
@@ -890,6 +893,8 @@ impl DiskAudioCache {
                 return Ok(FetchedTrackMedia {
                     file: PlaybackFile::existing(existing),
                     content_length: len,
+                    http_content_length: None,
+                    full_response: false,
                     from_cache: true,
                     suspected_short_trial: false,
                 });
@@ -919,6 +924,13 @@ impl DiskAudioCache {
         }
 
         let expected_len = resp.content_length().unwrap_or(0);
+        // A Content-Length on a range response describes just the returned span.
+        let full_response = resp.status() == reqwest::StatusCode::OK
+            && !resp.headers().contains_key(reqwest::header::CONTENT_RANGE);
+        let http_content_length = resp
+            .headers()
+            .get(reqwest::header::CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok()?.parse::<u64>().ok());
         let tmp_name = format!(
             "stream_{}_{}.part",
             Self::now_ms(),
@@ -952,6 +964,8 @@ impl DiskAudioCache {
         Ok(FetchedTrackMedia {
             file: media,
             content_length: received,
+            http_content_length,
+            full_response,
             from_cache: false,
             suspected_short_trial,
         })

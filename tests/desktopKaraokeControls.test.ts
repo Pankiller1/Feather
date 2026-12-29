@@ -62,8 +62,30 @@ describe('Desktop karaoke', () => {
     mix.status = 'loading';
     expect(await panel()).toContain('取消');
     mix.status = 'unavailable';
-    expect(await panel()).toContain('重试');
+    const unavailable = await panel();
+    expect(unavailable).toContain('此曲伴奏暂不可用');
+    expect(unavailable).toContain('重试');
     expect(adjust).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['source', '此曲伴奏暂不可用', '此曲伴奏暫不可用', 'Backing track unavailable'],
+    ['access', '播放权限', '播放權限', 'No access'],
+    ['version', '版本不符', '版本不符', 'version mismatch'],
+    ['network', '网络异常', '網路異常', 'Network error'],
+    ['decode', '解码失败', '解碼失敗', 'decode'],
+    ['timeout', '超时', '逾時', 'timed out'],
+    ['incomplete', '文件不完整', '檔案不完整', 'Incomplete'],
+    ['stale', '播放状态已更改', '播放狀態已變更', 'Playback state changed'],
+  ])('explains %s failures and keeps retry available in every locale', async (failure, cn, tw, en) => {
+    const { pinia, mix } = fixture();
+    Object.assign(mix, { status: 'unavailable', failure });
+    for (const [locale, hint, retry] of [['zh-CN', cn, '重试'], ['zh-TW', tw, '重試'], ['en', en, 'Retry']] as const) {
+      useSettingsStore(pinia).locale = locale;
+      const html = await renderToString(createSSRApp(DesktopKaraokeControls, { open: true }).use(pinia));
+      expect(html).toContain(hint);
+      expect(html).toContain(retry);
+    }
   });
 
   it('keeps the V shortcut with the panel closed and releases it on keyup, focus loss and exit', () => {

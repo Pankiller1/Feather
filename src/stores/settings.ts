@@ -1,4 +1,5 @@
 import { navIds, orderedNav } from '@/desktop/sidebarLayout';
+import { normalizeStageLayout, type StagePreference } from '@/desktop/stageLayout';
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import type { AudioQuality, PlaylistSortMode } from '@/types/music';
@@ -148,6 +149,7 @@ export interface PersistedSettings {
   desktopSpectrumEnabled?: boolean;
   desktopImmersiveMotion?: boolean;
   desktopImmersiveKeepScreenOn?: boolean;
+  desktopStageLayout?: StagePreference[];
   desktopCustomShortcuts?: Record<string, string>;
   desktopRowDensity?: DesktopRowDensity;
   desktopSidebarOrder?: string[];
@@ -553,6 +555,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const desktopSpectrumEnabled = ref<boolean>(DEFAULTS.desktopSpectrumEnabled ?? true);
   const desktopImmersiveMotion = ref<boolean>(DEFAULTS.desktopImmersiveMotion ?? true);
   const desktopImmersiveKeepScreenOn = ref<boolean>(DEFAULTS.desktopImmersiveKeepScreenOn ?? true);
+  const desktopStageLayout = ref(normalizeStageLayout());
   const desktopCustomShortcuts = ref<Record<string, string>>({});
   const desktopRowDensity = ref<DesktopRowDensity>('standard');
   const desktopSidebarOrder = ref<string[]>(orderedNav([]));
@@ -938,6 +941,7 @@ export const useSettingsStore = defineStore('settings', () => {
       typeof saved.desktopImmersiveMotion === 'boolean' ? saved.desktopImmersiveMotion : true;
     desktopImmersiveKeepScreenOn.value =
       typeof saved.desktopImmersiveKeepScreenOn === 'boolean' ? saved.desktopImmersiveKeepScreenOn : true;
+    desktopStageLayout.value = normalizeStageLayout(saved.desktopStageLayout);
     desktopCustomShortcuts.value =
       saved.desktopCustomShortcuts && typeof saved.desktopCustomShortcuts === 'object'
         ? Object.fromEntries(
@@ -1101,6 +1105,7 @@ export const useSettingsStore = defineStore('settings', () => {
       desktopSpectrumEnabled,
       desktopImmersiveMotion,
       desktopImmersiveKeepScreenOn,
+      desktopStageLayout,
       macosMenuBarLyrics,
       desktopCustomShortcuts,
       desktopRowDensity,
@@ -1234,6 +1239,7 @@ export const useSettingsStore = defineStore('settings', () => {
       desktopSpectrumEnabled: desktopSpectrumEnabled.value,
       desktopImmersiveMotion: desktopImmersiveMotion.value,
       desktopImmersiveKeepScreenOn: desktopImmersiveKeepScreenOn.value,
+      desktopStageLayout: desktopStageLayout.value.map(mode => ({ ...mode })),
       desktopCustomShortcuts: { ...desktopCustomShortcuts.value },
       desktopRowDensity: desktopRowDensity.value,
       desktopSidebarOrder: [...desktopSidebarOrder.value],
@@ -1375,6 +1381,9 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     if (typeof saved.desktopImmersiveKeepScreenOn === 'boolean') {
       desktopImmersiveKeepScreenOn.value = saved.desktopImmersiveKeepScreenOn;
+    }
+    if (Array.isArray(saved.desktopStageLayout)) {
+      desktopStageLayout.value = normalizeStageLayout(saved.desktopStageLayout);
     }
     if (saved.desktopCustomShortcuts && typeof saved.desktopCustomShortcuts === 'object') {
       desktopCustomShortcuts.value = Object.fromEntries(
@@ -1668,6 +1677,7 @@ export const useSettingsStore = defineStore('settings', () => {
     desktopSpectrumEnabled,
     desktopImmersiveMotion,
     desktopImmersiveKeepScreenOn,
+    desktopStageLayout,
     desktopCustomShortcuts,
     desktopRowDensity,
     desktopSidebarOrder,

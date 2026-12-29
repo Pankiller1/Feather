@@ -3,6 +3,50 @@ use super::*;
 use std::io::Cursor;
 use std::time::Instant;
 
+#[test]
+fn missing_catalogue_size_requires_a_full_response_with_exact_content_length() {
+    let source: KaraokeSource =
+        serde_json::from_str(r#"{"url":"https://example.invalid/song.mkv"}"#).unwrap();
+    assert_eq!(source.bytes, None);
+    let mut media = cache::FetchedTrackMedia {
+        file: PlaybackFile::existing(PathBuf::new()),
+        content_length: 4096,
+        http_content_length: Some(4096),
+        full_response: true,
+        from_cache: false,
+        suspected_short_trial: false,
+    };
+    assert!(source.accepts(&media));
+    media.full_response = false;
+    assert!(!source.accepts(&media));
+    media.full_response = true;
+    media.suspected_short_trial = true;
+    assert!(!source.accepts(&media));
+    media.suspected_short_trial = false;
+    for header in [None, Some(0), Some(4095), Some(4097)] {
+        media.http_content_length = header;
+        assert!(!source.accepts(&media));
+    }
+
+    let mut source = KaraokeSource {
+        bytes: Some(4096),
+        ..source
+    };
+    assert!(!source.accepts(&media)); // Conflicting HTTP and catalogue lengths.
+    media.http_content_length = None;
+    assert!(source.accepts(&media));
+    media.http_content_length = Some(4096);
+    assert!(source.accepts(&media));
+    for declared in [0, 4095, 4097] {
+        source.bytes = Some(declared);
+        assert!(!source.accepts(&media));
+    }
+    source.bytes = None;
+    media.content_length = 0;
+    media.http_content_length = Some(0);
+    assert!(!source.accepts(&media));
+}
+
 fn element(id: &[u8], data: &[u8]) -> Vec<u8> {
     let size = (0x10000000u32 | data.len() as u32).to_be_bytes();
     [id, &size, data].concat()

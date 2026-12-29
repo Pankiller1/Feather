@@ -13,20 +13,14 @@ import {
 
 import type { BoxRect } from '@/utils/heroMorph';
 import { clampIpodWidth, IPOD_WIDTH } from './ipodSize';
+import { isStageMode, type DesktopImmersiveMode } from './stageLayout';
 
 export type DesktopInspectorTab = 'lyrics' | 'queue' | 'comments' | 'similar';
-export type DesktopImmersiveMode = 'studio' | 'centered' | 'vinyl' | 'covers' | 'solo' | 'theater' | 'ktv' | 'rain';
+export type { DesktopImmersiveMode };
 export type DesktopDockPopover = 'none' | 'audioFx' | 'playbackOptions' | 'connect' | 'more';
 
 export function sanitizeDesktopImmersiveMode(mode: unknown): DesktopImmersiveMode {
-  if (mode === 'centered') return 'centered';
-  if (mode === 'vinyl') return 'vinyl';
-  if (mode === 'covers') return 'covers';
-  if (mode === 'solo') return 'solo';
-  if (mode === 'theater') return 'theater';
-  if (mode === 'ktv') return 'ktv';
-  if (mode === 'rain') return 'rain';
-  return 'studio';
+  return isStageMode(mode) ? mode : 'studio';
 }
 
 export interface ExpandOriginRect extends BoxRect {

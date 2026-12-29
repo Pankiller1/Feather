@@ -14,6 +14,9 @@ describe('Desktop setting search', () => {
   it('resolves setting names, aliases, choices, shortcuts and hardware to individual rows', () => {
     expect(first('歌曲列表密度')).toBe('density');
     expect(first('智能歌单')).toBe('sidebar');
+    expect(first('音你而在')).toBe('stageLayout');
+    expect(first('沉浸舞台 排序')).toBe('stageLayout');
+    expect(first('Endless Rain')).toBe('stageLayout');
     expect(first('无缝衔接')).toBe('transitionMode');
     expect(first('LUFS')).toBe('lufs');
     expect(first('输出设备')).toBe('outputDevice');

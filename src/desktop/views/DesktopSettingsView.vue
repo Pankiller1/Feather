@@ -60,6 +60,7 @@ import {
   restoreLocalBackupJson,
 } from '@/services/backup/backupService';
 import DesktopSidebarLayout from '../components/DesktopSidebarLayout.vue';
+import DesktopStageLayout from '../components/DesktopStageLayout.vue';
 import { useDesktopText } from '../desktopText';
 import { useDesktopQuality } from '../useDesktopQuality';
 import DesktopSegmentedGlider from '../components/DesktopSegmentedGlider.vue';
@@ -1113,6 +1114,13 @@ function bandHeightPct(db: number): number {
                     <span class="dt-switch-thumb" />
                   </button>
                 </div>
+              </div>
+            </div>
+
+            <div class="space-y-2.5" data-setting="stageLayout">
+              <div class="dt-settings-outer-label">{{ t('desktop.settings.stageLayout') }}</div>
+              <div class="dt-settings-group p-3">
+                <DesktopStageLayout />
               </div>
             </div>
 

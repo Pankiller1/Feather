@@ -236,7 +236,7 @@ export const tauriHttpBridge = {
 };
 
 export const tauriPlayerBridge = {
-  startKaraoke(trackSeq: number, sessionId: number, source: { url: string; bytes: number }, vocal: number, accompaniment: number) {
+  startKaraoke(trackSeq: number, sessionId: number, source: { url: string; bytes?: number }, vocal: number, accompaniment: number) {
     return tauriInvoke<void>('echo_player_start_karaoke', { trackSeq, sessionId, source, vocal, accompaniment });
   },
   setKaraokeMix(trackSeq: number, sessionId: number, vocal: number, accompaniment: number) {

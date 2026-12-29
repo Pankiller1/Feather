@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import * as runtime from '@/platform/runtime';
 import { tauriPlayerBridge as bridge } from '@/platform/tauriBridges';
-import { kugouApi } from '@/services/kugou/kugouEngine';
+import { KaraokeSourceError, kugouApi } from '@/services/kugou/kugouEngine';
 import { createDesktopKaraoke } from '@/services/playback/desktopKaraoke';
 import type { Song } from '@/types/music';
 
@@ -119,6 +119,18 @@ describe('desktop karaoke session', () => {
     expect(c.karaoke.value.status).toBe('unavailable');
   });
 
+  it('distinguishes a denied effect, native download failure, and success on retry', async () => {
+    const c = setup();
+    vi.mocked(kugouApi.resolveKaraokeSource).mockRejectedValueOnce(new KaraokeSourceError('access'));
+    await c.setKaraokeMix(0, 100);
+    expect(c.karaoke.value.failure).toBe('access');
+    vi.mocked(bridge.startKaraoke).mockRejectedValueOnce('K 歌音源不完整');
+    await c.setKaraokeMix(0, 100);
+    expect(c.karaoke.value.failure).toBe('incomplete');
+    await c.setKaraokeMix(0, 100);
+    expect(c.karaoke.value).toMatchObject({ status: 'active', failure: '' });
+  });
+
   it('times out without touching playback, allows retry and releases a rejected decoder', async () => {
     const c = setup();
     vi.mocked(kugouApi.resolveKaraokeSource).mockReturnValueOnce(new Promise(() => {}));
@@ -126,11 +138,13 @@ describe('desktop karaoke session', () => {
     await vi.advanceTimersByTimeAsync(12_000);
     await start;
     expect(c.karaoke.value.status).toBe('unavailable');
+    expect(c.karaoke.value.failure).toBe('timeout');
     expect(bridge.startKaraoke).not.toHaveBeenCalled();
     expect(bridge.exitKaraoke).not.toHaveBeenCalled();
     vi.mocked(bridge.startKaraoke).mockRejectedValueOnce(new Error('invalid MKV'));
     await c.setKaraokeMix(0, 100);
     expect(c.karaoke.value.status).toBe('unavailable');
+    expect(c.karaoke.value.failure).toBe('decode');
     expect(bridge.exitKaraoke).toHaveBeenCalledWith(7, 2);
     await c.setKaraokeMix(0, 100);
     expect(c.karaoke.value.status).toBe('active');

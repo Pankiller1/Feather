@@ -17,6 +17,7 @@ import {
   getCoverRailVisibleRange,
 } from '@/utils/coverRail';
 import { sanitizeDesktopImmersiveMode } from '@/desktop/desktopState';
+import { normalizeStageLayout, stageModeLabels } from '@/desktop/stageLayout';
 import { zhCN, zhTW, enUS } from '@/i18n/messages';
 
 const rootDir = path.resolve(__dirname, '..');
@@ -142,14 +143,11 @@ describe('Desktop macOS Cover Gallery (Cover Rail) Immersive Stage Mode', () => 
 
     const stageSrc = readText('src/desktop/DesktopImmersiveStage.vue');
     expect(stageSrc).toContain("import DesktopCoverRailStage from './DesktopCoverRailStage.vue'");
-    expect(stageSrc).toContain("{ id: 'covers', label: t('desktop.stage.modeCovers') }");
+    expect(stageModeLabels.covers).toBe('desktop.stage.modeCovers');
+    expect(normalizeStageLayout()[3]).toEqual({ id: 'covers', quick: true });
     expect(stageSrc).toContain('<DesktopCoverRailStage');
     expect(stageSrc).toContain(":active=\"desktop.immersiveOpen && desktop.immersiveMode === 'covers'\"");
     expect(stageSrc).toContain("v-else-if=\"desktop.immersiveMode === 'centered'\"");
-
-    const stateSrc = readText('src/desktop/desktopState.ts');
-    expect(stateSrc).toContain("export type DesktopImmersiveMode = 'studio' | 'centered' | 'vinyl' | 'covers' | 'solo' | 'theater'");
-    expect(stateSrc).toContain("if (mode === 'covers') return 'covers'");
 
     for (const dict of [zhCN, zhTW, enUS]) {
       expect(dict['desktop.stage.modeCovers'].trim().length).toBeGreaterThan(0);
@@ -214,7 +212,8 @@ describe('Desktop macOS Cover Gallery (Cover Rail) Immersive Stage Mode', () => 
     expect(src).toContain('data-stage-mode-trigger');
     expect(src).toContain('data-stage-mode-menu');
     expect(src).toContain('data-stage-mode-option');
-    expect(src).toContain('aria-haspopup="listbox"');
+    expect(src).toContain('aria-haspopup="dialog"');
+    expect(src).toContain('role="listbox"');
     expect(src).toContain(':aria-expanded="stageModeMenuOpen"');
     expect(src).toContain('max-h-[min(420px,calc(100vh-120px))] overflow-y-auto');
     expect(src).toContain("@click=\"selectStageMode(mode.id)\"");

@@ -92,6 +92,49 @@ describe('Desktop preference, album and stage interactions', () => {
     expect(play).toHaveBeenLastCalledWith(songs, 0, 'sequence');
   });
 
+  it('keeps the current stage active when shortcuts change, and still opens every stage via More', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', new EventTarget());
+    const pinia = createPinia();
+    const settings = useSettingsStore(pinia);
+    settings.locale = 'zh-CN';
+    const desktop = useDesktopStore(pinia);
+    desktop.openImmersive('ktv');
+    const stage = mountSetup<{
+      stageModes: { id: string }[]; activeStageModeLabel: string; stageModeMenuOpen: boolean;
+      toggleStageModeMenu(): void; showStagePage(page: string): void; selectStageMode(mode: string): void;
+    }>(DesktopImmersiveStage, pinia);
+    const ids = () => stage.stageModes.map(mode => mode.id);
+    const escape = () => window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+    stage.toggleStageModeMenu();
+    stage.showStagePage('edit');
+    settings.desktopStageLayout.reverse();
+    for (const mode of settings.desktopStageLayout) mode.quick = ['studio', 'theater'].includes(mode.id);
+    escape();
+    expect(ids()).toEqual(['theater', 'studio']);
+    expect(desktop.immersiveMode).toBe('ktv');
+    expect(stage.activeStageModeLabel).toBe('音你而在');
+    stage.showStagePage('more');
+    expect(ids()).toEqual(['rain', 'ktv', 'solo', 'covers', 'vinyl', 'centered']);
+    escape();
+    expect(stage.stageModeMenuOpen).toBe(true);
+    expect(ids()).toEqual(['theater', 'studio']);
+    for (const mode of settings.desktopStageLayout) mode.quick = false;
+    expect(ids()).toEqual([]);
+    stage.showStagePage('more');
+    expect(ids()).toHaveLength(8);
+    stage.selectStageMode('rain');
+    await nextTick();
+    expect(stage.stageModeMenuOpen).toBe(false);
+    expect(desktop.immersiveMode).toBe('rain');
+    expect(stage.activeStageModeLabel).toBe('雨一直下');
+    stage.toggleStageModeMenu();
+    expect(ids()).toEqual([]);
+    escape();
+    expect(stage.stageModeMenuOpen).toBe(false);
+    expect(desktop.immersiveOpen).toBe(true);
+  });
+
   it('keeps controls visible for keyboard focus, open popovers and drags, then restarts the idle timer', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('window', new EventTarget());
