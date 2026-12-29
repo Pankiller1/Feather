@@ -41,6 +41,7 @@ import { soloLightTime } from '@/utils/soloLighting';
 import { advanceMonotonicLyricTime } from '@/utils/lyricClock';
 import DesktopRainStage from './components/DesktopRainStage.vue';
 import DesktopKtvStage from './components/DesktopKtvStage.vue';
+import DesktopKaraokeControls from './components/DesktopKaraokeControls.vue';
 import KtvNeonSign from './components/KtvNeonSign.vue';
 import StageDirector from './ai/StageDirector.vue';
 import { directionId, sceneAt, stageTint } from './ai/director';
@@ -70,6 +71,7 @@ const hudVisible = ref(true);
 const pointerHeld = ref(false);
 let keyboardNavigation = true;
 const stageAudioFxOpen = ref(false);
+const karaokeOpen = ref(false);
 const stageLyricAppearanceOpen = ref(false);
 const stageModeMenuOpen = ref(false);
 const ai = useIntelligence();
@@ -79,12 +81,24 @@ const directionKey = computed(() => ai.settings.enabled && ai.settings.director 
   ? directionId(player.currentSong, desktop.immersiveMode) : '');
 const plan = computed(() => directionKey.value ? ai.archive.directions[directionKey.value] : undefined);
 watch(directionKey, () => { directorOpen.value = false; });
-watch([stageAudioFxOpen, stageModeMenuOpen, stageLyricAppearanceOpen], opened => {
-  if (opened.some(Boolean)) directorOpen.value = false;
+watch([stageAudioFxOpen, stageModeMenuOpen, stageLyricAppearanceOpen, directorOpen], ([audio, mode, lyrics, director]) => {
+  if (audio || mode || lyrics) directorOpen.value = false;
+  if (audio || mode || lyrics || director) karaokeOpen.value = false;
 });
 const vinylLyricsOpen = ref(false);
 const isRain = computed(() => desktop.immersiveMode === 'rain');
 const isKtv = computed(() => desktop.immersiveMode === 'ktv');
+const showKaraoke = computed(() => desktop.immersiveOpen && isKtv.value && online.value && player.karaoke.available);
+watch(showKaraoke, visible => {
+  if (!visible) karaokeOpen.value = false;
+});
+
+function toggleKaraoke() {
+  karaokeOpen.value = !karaokeOpen.value;
+  directorOpen.value = stageAudioFxOpen.value = stageLyricAppearanceOpen.value = stageModeMenuOpen.value = false;
+  wakeHud();
+}
+
 const motionPreference = typeof window === 'undefined' ? null : window.matchMedia?.('(prefers-reduced-motion: reduce)');
 const reduceStageMotion = ref(Boolean(motionPreference?.matches));
 const stageMotion = computed(() => settings.desktopImmersiveMotion && !reduceStageMotion.value);
@@ -127,7 +141,7 @@ function clearIdleTimer() {
   }
 }
 
-const hudBusy = computed(() => directorOpen.value || pointerHeld.value || scrubbing.value || stageLyricAppearanceOpen.value ||
+const hudBusy = computed(() => directorOpen.value || karaokeOpen.value || pointerHeld.value || scrubbing.value || stageLyricAppearanceOpen.value ||
   stageAudioFxOpen.value || stageModeMenuOpen.value || Boolean(ui.lyricPosterSong));
 
 function wakeHud() {
@@ -250,6 +264,13 @@ function onStageEscapeCapture(e: KeyboardEvent) {
   keyboardNavigation = true;
   wakeHud();
   if (e.key !== 'Escape') return;
+  if (karaokeOpen.value) {
+    karaokeOpen.value = false;
+    stageRootRef.value?.querySelector<HTMLButtonElement>('[data-karaoke-trigger]')?.focus();
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    return;
+  }
   if (directorOpen.value) {
     directorOpen.value = false;
     e.stopImmediatePropagation();
@@ -749,6 +770,7 @@ function onScrubCancel() {
       @mousedown="
         wakeHud();
         directorOpen = false;
+        karaokeOpen = false;
         stageAudioFxOpen = false;
         stageLyricAppearanceOpen = false;
         stageModeMenuOpen = false;
@@ -905,6 +927,7 @@ function onScrubCancel() {
             </button>
           </div>
 
+          <DesktopKaraokeControls v-if="showKaraoke" :open="karaokeOpen" @toggle="toggleKaraoke" />
           <button v-if="directionKey" type="button" data-director-trigger
             class="w-9 h-9 rounded-full border border-white/16 hover:bg-white/18 backdrop-blur-xl flex items-center justify-center cursor-pointer"
             :class="plan || directorOpen ? 'bg-white text-[#171824]' : 'bg-white/10 text-white'"

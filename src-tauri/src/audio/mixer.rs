@@ -9,6 +9,7 @@ use ringbuf::{HeapCons, HeapProd, HeapRb};
 use serde::Serialize;
 
 use super::dsp::{DspAtomics, MeluneDspProcessor};
+use super::karaoke::{KaraokeControl, StemFader};
 
 pub const MIXER_SPECTRUM_BANDS: usize = 16;
 
@@ -60,6 +61,7 @@ pub struct AudioStreamSpec {
 /// Per-deck playback control shared between a Symphonia decoder thread and the persistent cpal mixer.
 pub struct DeckControl {
     pub track_seq: u64,
+    pub karaoke: Option<KaraokeControl>,
     pub playing: AtomicBool,
     pub rebuffering: AtomicBool,
     pub stop_flag: AtomicBool,
@@ -73,6 +75,8 @@ pub struct DeckControl {
     pub played_frames: AtomicU64,
     pub output_sample_rate: AtomicU32,
     pub flush_generation: AtomicU64,
+    // No callback to wait on until the decoder has an attached MixerDeckSlot.
+    pub(super) flushed_generation: AtomicU64,
     pub speed_milli: AtomicU64,
     pub spec: Mutex<AudioStreamSpec>,
 }
@@ -81,6 +85,7 @@ impl DeckControl {
     pub fn new(track_seq: u64, output_sample_rate: u32) -> Self {
         Self {
             track_seq,
+            karaoke: None,
             playing: AtomicBool::new(false),
             rebuffering: AtomicBool::new(false),
             stop_flag: AtomicBool::new(false),
@@ -94,6 +99,7 @@ impl DeckControl {
             played_frames: AtomicU64::new(0),
             output_sample_rate: AtomicU32::new(output_sample_rate.max(8_000)),
             flush_generation: AtomicU64::new(0),
+            flushed_generation: AtomicU64::new(u64::MAX),
             speed_milli: AtomicU64::new(1000),
             spec: Mutex::new(AudioStreamSpec {
                 output_sample_rate: output_sample_rate.max(8_000),
@@ -138,10 +144,33 @@ impl DeckControl {
     }
 
     pub fn commit_speed_change(&self, new_speed_milli: u64) {
+        let speed = new_speed_milli.clamp(500, 2000);
+        if speed == self.speed_milli.load(Ordering::Acquire) {
+            return;
+        }
         let cur = self.current_position_ms();
-        self.reset_timeline(cur);
-        self.speed_milli
-            .store(new_speed_milli.clamp(500, 2000), Ordering::Release);
+        self.speed_milli.store(speed, Ordering::Release);
+        if self.karaoke.is_some() {
+            // The buffered stems were resampled at the old playback speed.
+            self.request_seek(cur);
+        } else {
+            self.reset_timeline(cur);
+        }
+    }
+
+    pub fn commit_repeat_change(&self, enabled: bool) {
+        if self.repeat_one.swap(enabled, Ordering::AcqRel) == enabled {
+            return;
+        }
+        if let Some(karaoke) = &self.karaoke {
+            // Near EOF the decoder may already be draining the last frames or
+            // buffering a repeat. Re-evaluate that choice at the audible position.
+            if !self.ended_emitted.load(Ordering::Acquire)
+                && (self.eof_reached.load(Ordering::Acquire) || karaoke.has_queued_loop())
+            {
+                self.request_seek(self.current_position_ms());
+            }
+        }
     }
 
     /// Dynamically adapts timeline & decoder resampling rate when hardware output device
@@ -151,12 +180,16 @@ impl DeckControl {
         let prev = self.output_sample_rate.load(Ordering::Relaxed);
         if prev != clamped {
             let cur = self.current_position_ms();
-            self.reset_timeline(cur);
             self.output_sample_rate.store(clamped, Ordering::Release);
             if let Ok(mut spec) = self.spec.lock() {
                 spec.output_sample_rate = clamped;
             }
-            self.flush_generation.fetch_add(1, Ordering::AcqRel);
+            if self.karaoke.is_some() {
+                self.request_seek(cur);
+            } else {
+                self.reset_timeline(cur);
+                self.flush_generation.fetch_add(1, Ordering::AcqRel);
+            }
         }
     }
 
@@ -262,6 +295,7 @@ pub struct MixerDeckSlot {
     pub envelope: DeckEnvelope,
     pub seen_flush_gen: u64,
     pub on_ended: Option<Box<dyn FnOnce() + Send>>,
+    stem_fader: Option<StemFader>,
 }
 
 impl MixerDeckSlot {
@@ -272,20 +306,42 @@ impl MixerDeckSlot {
         on_ended: Option<Box<dyn FnOnce() + Send>>,
     ) -> Self {
         let seen_flush_gen = control.flush_generation.load(Ordering::Acquire);
+        control
+            .flushed_generation
+            .store(seen_flush_gen, Ordering::Release);
+        let stem_fader = control.karaoke.as_ref().map(StemFader::new);
         Self {
             consumer,
             control,
             envelope,
             seen_flush_gen,
             on_ended,
+            stem_fader,
         }
+    }
+
+    // Stems travel together in one four-sample ring frame. Apply gains here
+    // so they also affect audio buffered before the user moved a slider.
+    #[inline]
+    fn pop_frame(&mut self) -> Option<(f32, f32)> {
+        if let (Some(fader), Some(controls)) = (&mut self.stem_fader, &self.control.karaoke) {
+            let mut frame = [0.; 4];
+            if self.consumer.pop_slice(&mut frame) != frame.len() {
+                return None;
+            }
+            return Some(fader.mix(controls, frame));
+        }
+        Some((self.consumer.try_pop()?, self.consumer.try_pop()?))
     }
 
     fn flush_if_needed(&mut self) -> bool {
         let cur = self.control.flush_generation.load(Ordering::Acquire);
         if cur != self.seen_flush_gen {
-            while self.consumer.try_pop().is_some() {}
+            self.consumer.clear();
             self.seen_flush_gen = cur;
+            self.control
+                .flushed_generation
+                .store(cur, Ordering::Release);
             return true;
         }
         false
@@ -446,7 +502,7 @@ impl MixerSharedState {
                             drop_fading = true;
                             break;
                         }
-                        if let (Some(l), Some(r)) = (fade_deck.consumer.try_pop(), fade_deck.consumer.try_pop()) {
+                        if let Some((l, r)) = fade_deck.pop_frame() {
                             let g = fade_deck.envelope.next_gain();
                             stereo[f * 2] += l * g;
                             stereo[f * 2 + 1] += r * g;
@@ -488,10 +544,14 @@ impl MixerSharedState {
                         .output_sample_rate
                         .load(Ordering::Relaxed)
                         .max(8_000) as usize;
-                    let resume_threshold_samples =
-                        ((sr * 22 / 10) * 2).min((DECK_RINGBUF_STEREO_SAMPLES * 6) / 10);
-                    let mut hold_for_rebuffer =
-                        primary.control.rebuffering.load(Ordering::Acquire);
+                    let samples_per_frame = if primary.control.karaoke.is_some() {
+                        4
+                    } else {
+                        2
+                    };
+                    let resume_threshold_samples = ((sr * 22 / 10) * samples_per_frame)
+                        .min((DECK_RINGBUF_STEREO_SAMPLES * 6) / 10);
+                    let mut hold_for_rebuffer = primary.control.rebuffering.load(Ordering::Acquire);
                     if hold_for_rebuffer {
                         if eof_now || primary.consumer.occupied_len() >= resume_threshold_samples {
                             primary.control.rebuffering.store(false, Ordering::Release);
@@ -502,21 +562,22 @@ impl MixerSharedState {
 
                     if !hold_for_rebuffer {
                         for f in 0..frames {
-                            if let (Some(l), Some(r)) =
-                                (primary.consumer.try_pop(), primary.consumer.try_pop())
-                            {
+                            if let Some((l, r)) = primary.pop_frame() {
                                 let g = primary.envelope.next_gain();
                                 stereo[f * 2] += l * g;
                                 stereo[f * 2 + 1] += r * g;
                                 primary_played += 1;
                                 any_audio_frames = any_audio_frames.max(f + 1);
                             } else if primary.control.eof_reached.load(Ordering::Acquire)
-                                && primary.consumer.occupied_len() < 2
+                                && primary.consumer.occupied_len() < samples_per_frame
                             {
                                 // Primary finished! If a gapless deck is staged, switch seamlessly on the VERY NEXT SAMPLE!
                                 if has_staged_gapless {
                                     gapless_promote = true;
-                                } else if !primary.control.ended_emitted.swap(true, Ordering::AcqRel)
+                                } else if !primary
+                                    .control
+                                    .ended_emitted
+                                    .swap(true, Ordering::AcqRel)
                                 {
                                     primary_ended = true;
                                 }
@@ -532,10 +593,21 @@ impl MixerSharedState {
                     }
 
                     if primary_played > 0 {
+                        let mut elapsed_frames = primary_played;
+                        if let Some(karaoke) = &primary.control.karaoke {
+                            if let Some(after_loop) = karaoke.loop_frames(
+                                primary.consumer.read_index(),
+                                primary.consumer.capacity().get(),
+                                primary_played,
+                            ) {
+                                primary.control.reset_timeline(0);
+                                elapsed_frames = after_loop;
+                            }
+                        }
                         primary
                             .control
                             .played_frames
-                            .fetch_add(primary_played as u64, Ordering::Relaxed);
+                            .fetch_add(elapsed_frames as u64, Ordering::Relaxed);
                         primary
                             .control
                             .position_ms
@@ -556,9 +628,7 @@ impl MixerSharedState {
                     // Continue filling remaining frames in THIS SAME callback block -> 0ms gapless seam!
                     let mut next_played = 0usize;
                     for f in primary_played..frames {
-                        if let (Some(l), Some(r)) =
-                            (next_deck.consumer.try_pop(), next_deck.consumer.try_pop())
-                        {
+                        if let Some((l, r)) = next_deck.pop_frame() {
                             stereo[f * 2] += l;
                             stereo[f * 2 + 1] += r;
                             next_played += 1;
@@ -834,6 +904,113 @@ pub fn create_deck_ringbuf() -> (HeapProd<f32>, HeapCons<f32>) {
 mod tests {
     use super::*;
     use ringbuf::traits::Producer;
+
+    #[test]
+    fn karaoke_controls_mix_already_buffered_stems_and_keep_a_single_clock() {
+        let mixer = MixerSharedState::new(48_000);
+        let (mut prod, cons) = create_deck_ringbuf();
+        let mut control = DeckControl::new(42, 48_000);
+        control.karaoke = Some(KaraokeControl::new(0., 1.));
+        let control = Arc::new(control);
+        control.playing.store(true, Ordering::Release);
+        for _ in 0..2_000 {
+            assert_eq!(prod.push_slice(&[0.1, 0.2, 0.3, 0.1]), 4);
+        }
+        mixer.decks.lock().unwrap().primary = Some(MixerDeckSlot::new(
+            cons,
+            control.clone(),
+            DeckEnvelope::unity(),
+            None,
+        ));
+        let mut stereo = [0.0; 512];
+        let gains = control.karaoke.as_ref().unwrap();
+        for (voice, backing) in [(0., 1.), (0.3, 1.), (1., 1.), (0.3, 1.), (1., 0.), (0., 0.)] {
+            gains.set(voice, backing);
+            assert_eq!(mixer.render_stereo_block(&mut stereo), 256);
+            assert!((stereo[510] - (0.1 * backing + 0.3 * voice)).abs() < 1e-4);
+            assert!((stereo[511] - (0.2 * backing + 0.1 * voice)).abs() < 1e-4);
+            // No abrupt step when a preset changes.
+            assert!(stereo.windows(3).all(|s| (s[2] - s[0]).abs() < 0.004));
+        }
+        assert_eq!(control.played_frames.load(Ordering::Acquire), 6 * 256);
+        assert_eq!(control.current_position_ms(), 32);
+        control.playing.store(false, Ordering::Release);
+        control.request_seek(1234);
+        assert_eq!(mixer.render_stereo_block(&mut stereo), 0);
+        assert_eq!(control.flushed_generation.load(Ordering::Acquire), 1);
+        assert_eq!(prod.occupied_len(), 0);
+        assert_eq!(control.current_position_ms(), 1234);
+    }
+
+    #[test]
+    fn karaoke_repeat_clock_changes_only_as_the_new_loop_reaches_output() {
+        let mixer = MixerSharedState::new(48_000);
+        let (mut prod, cons) = create_deck_ringbuf();
+        let mut ctrl = DeckControl::new(43, 48_000);
+        ctrl.karaoke = Some(KaraokeControl::new(0.3, 1.));
+        let ctrl = Arc::new(ctrl);
+        ctrl.reset_timeline(29_990);
+        ctrl.playing.store(true, Ordering::Release);
+        ctrl.repeat_one.store(true, Ordering::Release);
+        mixer.decks.lock().unwrap().primary = Some(MixerDeckSlot::new(
+            cons,
+            ctrl.clone(),
+            DeckEnvelope::unity(),
+            None,
+        ));
+
+        assert_eq!(prod.push_slice(&[0.; 480 * 4]), 480 * 4);
+        let karaoke = ctrl.karaoke.as_ref().unwrap();
+        assert!(karaoke.queue_loop(prod.write_index()));
+        assert!(!karaoke.queue_loop(prod.write_index() + 4));
+        assert_eq!(prod.push_slice(&[0.; 480 * 4]), 480 * 4);
+        let mut samples = [0.; 384 * 2];
+        assert_eq!(mixer.render_stereo_block(&mut samples), 384);
+        assert_eq!(ctrl.current_position_ms(), 29_998);
+        ctrl.playing.store(false, Ordering::Release);
+        assert_eq!(mixer.render_stereo_block(&mut samples), 0);
+        assert_eq!(ctrl.current_position_ms(), 29_998);
+        ctrl.playing.store(true, Ordering::Release);
+        assert_eq!(mixer.render_stereo_block(&mut samples), 384);
+        assert_eq!(ctrl.current_position_ms(), 6);
+        assert_eq!(ctrl.played_frames.load(Ordering::Acquire), 288);
+    }
+
+    #[test]
+    fn karaoke_invalidates_resampled_audio_only_when_speed_or_rate_changes() {
+        let mut ctrl = DeckControl::new(44, 48_000);
+        ctrl.karaoke = Some(KaraokeControl::new(1., 1.));
+        ctrl.played_frames.store(48_000, Ordering::Release);
+        ctrl.commit_speed_change(1000);
+        ctrl.commit_output_sample_rate_change(48_000);
+        assert_eq!(ctrl.seek_request_ms.load(Ordering::Acquire), u64::MAX);
+        ctrl.commit_speed_change(1500);
+        assert_eq!(ctrl.seek_request_ms.swap(u64::MAX, Ordering::AcqRel), 1000);
+        ctrl.played_frames.store(48_000, Ordering::Release);
+        ctrl.commit_output_sample_rate_change(44_100);
+        assert_eq!(ctrl.seek_request_ms.load(Ordering::Acquire), 2500);
+        assert_eq!(ctrl.current_position_ms(), 2500);
+        assert_eq!(ctrl.flush_generation.load(Ordering::Acquire), 2);
+    }
+
+    #[test]
+    fn karaoke_repeat_toggle_rebuilds_only_a_prepared_end_or_repeat() {
+        let mut ctrl = DeckControl::new(45, 48_000);
+        ctrl.karaoke = Some(KaraokeControl::new(1., 1.));
+        let control = ctrl.karaoke.as_ref().unwrap();
+        ctrl.reset_timeline(8_700);
+        ctrl.commit_repeat_change(true);
+        assert!(control.queue_loop(4096));
+        ctrl.commit_repeat_change(true);
+        assert_eq!(ctrl.seek_request_ms.load(Ordering::Acquire), u64::MAX);
+        ctrl.commit_repeat_change(false);
+        assert_eq!(ctrl.seek_request_ms.swap(u64::MAX, Ordering::AcqRel), 8_700);
+        control.clear_loop();
+        ctrl.eof_reached.store(true, Ordering::Release);
+        ctrl.commit_repeat_change(true);
+        assert_eq!(ctrl.seek_request_ms.load(Ordering::Acquire), 8_700);
+        assert!(!ctrl.eof_reached.load(Ordering::Acquire));
+    }
 
     #[test]
     fn equal_power_crossfade_preserves_constant_power_across_decks() {

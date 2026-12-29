@@ -10,6 +10,7 @@ import { hexToRgb, hslToHex, rgbToHsl } from '@/services/playback/coverPalette';
 import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
 import { useDesktopStore } from './desktopState';
+import DesktopIpodMarquee from './components/DesktopIpodMarquee.vue';
 import DesktopIpodSpectrum from './components/DesktopIpodSpectrum.vue';
 import DesktopPlayModeButton from './components/DesktopPlayModeButton.vue';
 import { clampIpodWidth, IPOD_WIDTH, ipodDragWidth } from './ipodSize';
@@ -41,6 +42,9 @@ const showingSpectrum = ref(false);
 const screenHint = computed(() => showingSpectrum.value ? t('desktop.ipod.showCover') : t('desktop.ipod.showSpectrum'));
 const showingTrack = ref(false);
 const showingVolume = ref(false);
+const screenHovered = ref(false);
+const screenFocused = ref(false);
+const trackVisible = computed(() => !showingVolume.value && (screenHovered.value || screenFocused.value || showingTrack.value));
 let trackTimer: ReturnType<typeof setTimeout>;
 let volumeTimer: ReturnType<typeof setTimeout>;
 
@@ -194,6 +198,8 @@ onUnmounted(() => {
       <button
         type="button" class="screen" :class="{ 'showing-spectrum': showingSpectrum }"
         :aria-label="[song?.title, song?.artist, screenHint].filter(Boolean).join(' · ')" :title="screenHint"
+        @mouseenter="screenHovered = true" @mouseleave="screenHovered = false"
+        @focus="screenFocused = ($event.target as HTMLElement).matches(':focus-visible')" @blur="screenFocused = false"
         @dblclick="toggleScreen"
         @click="$event.detail === 0 && toggleScreen()"
       >
@@ -208,9 +214,9 @@ onUnmounted(() => {
             <span v-else class="sleeve" aria-hidden="true" />
           </Transition>
         </span>
-        <span v-if="song && !showingSpectrum" class="track glass" :class="{ shown: showingTrack, obscured: showingVolume }">
-          <strong>{{ song.title }}</strong>
-          <span v-if="song.artist">{{ song.artist }}</span>
+        <span v-if="song && !showingSpectrum" :key="song.id" class="track glass" :class="{ shown: trackVisible }">
+          <strong><DesktopIpodMarquee :text="song.title" :active="trackVisible" /></strong>
+          <DesktopIpodMarquee v-if="song.artist" :text="song.artist" :active="trackVisible" />
           <span class="meter"><i :style="{ transform: 'scaleX(' + progress + ')' }" /></span>
         </span>
         <Transition name="volume">
@@ -440,15 +446,9 @@ onUnmounted(() => {
   opacity: 0;
   transform: translateY(4px);
 }
-.track strong, .track > span {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.track strong { font-weight: 400; }
+.track strong { display: block; font-weight: 400; }
 .track > span { color: #fffd; }
-.screen:is(:hover, :focus-visible) .track:not(.obscured), .track.shown:not(.obscured) {
+.track.shown {
   opacity: 1;
   transform: none;
 }

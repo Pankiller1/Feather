@@ -20,6 +20,7 @@ use symphonia::core::probe::Hint;
 use symphonia::core::units::{Time, TimeBase};
 
 use super::dsp::MeluneDspProcessor;
+use super::karaoke::VocalDecoder;
 use super::mixer::{AudioStreamSpec, DeckControl};
 
 #[derive(Debug, Clone, Serialize)]
@@ -980,7 +981,7 @@ pub fn decode_file_into_deck(
     on_spec: impl FnOnce(AudioStreamSpec) + Send + 'static,
     on_error: impl FnOnce(String) + Send + 'static,
 ) -> Result<(), String> {
-    if crate::audio::dsd::is_dsd_file(file_path) {
+    if control.karaoke.is_none() && crate::audio::dsd::is_dsd_file(file_path) {
         return crate::audio::dsd::decode_dsd_file_into_deck(
             file_path,
             start_position_ms,
@@ -992,7 +993,14 @@ pub fn decode_file_into_deck(
         );
     }
     let byte_len = std::fs::metadata(file_path).ok().map(|m| m.len());
-    let file = File::open(file_path).map_err(|e| format!("无法打开音频文件: {e}"))?;
+    let file = match File::open(file_path) {
+        Ok(file) => file,
+        Err(e) => {
+            let msg = format!("无法打开音频文件: {e}");
+            on_error(msg.clone());
+            return Err(msg);
+        }
+    };
     let ext = file_path
         .extension()
         .and_then(|e| e.to_str())
@@ -1021,13 +1029,48 @@ pub fn decode_source_into_deck(
     audio_track_index: Option<i32>,
     start_position_ms: u64,
     out_rate: u32,
-    mut prod: ringbuf::HeapProd<f32>,
+    prod: ringbuf::HeapProd<f32>,
     control: Arc<DeckControl>,
     on_spec: impl FnOnce(AudioStreamSpec) + Send + 'static,
     on_error: impl FnOnce(String) + Send + 'static,
 ) -> Result<(), String> {
+    run_deck_decoder(
+        source,
+        hint_ext,
+        known_byte_len,
+        audio_track_index,
+        start_position_ms,
+        out_rate,
+        prod,
+        &control,
+        on_spec,
+    )
+    .inspect_err(|msg| on_error(msg.clone()))
+}
+
+fn run_deck_decoder(
+    source: Box<dyn MediaSource>,
+    hint_ext: Option<&str>,
+    known_byte_len: Option<u64>,
+    audio_track_index: Option<i32>,
+    start_position_ms: u64,
+    out_rate: u32,
+    mut prod: ringbuf::HeapProd<f32>,
+    control: &DeckControl,
+    on_spec: impl FnOnce(AudioStreamSpec),
+) -> Result<(), String> {
     let source_byte_len = known_byte_len.or_else(|| source.byte_len());
-    let mss = MediaSourceStream::new(source, Default::default());
+    let mut mss = MediaSourceStream::new(source, Default::default());
+    if control.karaoke.is_some() {
+        use std::io::Read;
+        use symphonia::core::io::SeekBuffered;
+
+        let mut header = [0; 4];
+        if mss.read_exact(&mut header).is_err() || header != [0x1a, 0x45, 0xdf, 0xa3] {
+            return Err("K 歌未获取到双音轨 MKV".into());
+        }
+        mss.seek_buffered_rev(header.len());
+    }
 
     let mut hint = Hint::new();
     if let Some(ext) = hint_ext {
@@ -1036,22 +1079,25 @@ pub fn decode_source_into_deck(
         }
     }
 
-    let probed = match symphonia::default::get_probe().format(
-        &hint,
-        mss,
-        &FormatOptions::default(),
-        &MetadataOptions::default(),
-    ) {
-        Ok(p) => p,
-        Err(e) => {
-            let msg = format!("音频容器解析失败: {e}");
-            on_error(msg.clone());
-            return Err(msg);
-        }
-    };
+    let probed = symphonia::default::get_probe()
+        .format(
+            &hint,
+            mss,
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .map_err(|e| format!("音频容器解析失败: {e}"))?;
 
     let mut format = probed.format;
-    let selected_track = match audio_track_index
+    let mut vocal = control
+        .karaoke
+        .as_ref()
+        .map(|_| VocalDecoder::new(format.tracks()))
+        .transpose()?;
+    let selected_track = vocal
+        .as_ref()
+        .map(|_| 0)
+        .or(audio_track_index)
         .filter(|&idx| idx >= 0)
         .and_then(|idx| {
             format
@@ -1061,14 +1107,7 @@ pub fn decode_source_into_deck(
                 .nth(idx as usize)
         })
         .or_else(|| format.default_track())
-    {
-        Some(t) => t,
-        None => {
-            let msg = "音频文件中未发现有效音轨".to_string();
-            on_error(msg.clone());
-            return Err(msg);
-        }
-    };
+        .ok_or_else(|| "音频文件中未发现有效音轨".to_string())?;
     let track_id = selected_track.id;
     let codec_params = selected_track.codec_params.clone();
     let src_channels = codec_params.channels.map(|c| c.count()).unwrap_or(2).max(1);
@@ -1080,6 +1119,13 @@ pub fn decode_source_into_deck(
         codec_params.sample_rate,
     );
     let existing_dur = control.duration_ms.load(Ordering::Relaxed);
+    if vocal.is_some()
+        && existing_dur > 0
+        && probed_duration_ms > 0
+        && existing_dur.abs_diff(probed_duration_ms) > 2_000
+    {
+        return Err("K 歌音轨与原曲时长不符".into());
+    }
     let is_suspicious_tiny_probe = existing_dur >= 30_000 && probed_duration_ms < 10_000;
     let effective_dur_ms = if probed_duration_ms >= 3_000 && !is_suspicious_tiny_probe {
         control
@@ -1112,25 +1158,34 @@ pub fn decode_source_into_deck(
         output_sample_rate: out_rate.max(8_000),
         track_seq: control.track_seq,
     };
-    control.set_spec(probed_spec.clone());
-    on_spec(probed_spec);
+    let mut report_spec = Some(move || {
+        control.set_spec(probed_spec.clone());
+        on_spec(probed_spec);
+    });
+    if vocal.is_none() {
+        report_spec.take().unwrap()();
+    }
 
-    let mut decoder = match symphonia::default::get_codecs()
+    let mut decoder = symphonia::default::get_codecs()
         .make(&codec_params, &DecoderOptions::default())
-    {
-        Ok(d) => d,
-        Err(e) => {
-            let msg = format!("不支持的音频编码格式: {e}");
-            on_error(msg.clone());
-            return Err(msg);
-        }
-    };
+        .map_err(|e| format!("不支持的音频编码格式: {e}"))?;
 
+    // MP3 packets can refer to earlier reservoir bytes. Decode a few paired
+    // packets before the requested position, then trim by their shared PTS.
+    let preroll_ms = if vocal.is_some() { 120 } else { 0 };
+    let mut trim_to_ms = None;
     let mut calibrate_next_packet = false;
     if start_position_ms > 0 {
-        if perform_format_seek(&mut format, track_id, start_position_ms) {
-            calibrate_next_packet = true;
+        if let Some(vocal) = &mut vocal {
+            vocal.reset();
+            trim_to_ms = Some(start_position_ms);
+        }
+        let target = start_position_ms.saturating_sub(preroll_ms);
+        if target == 0 || perform_format_seek(&mut format, track_id, target) {
+            calibrate_next_packet = vocal.is_none();
             control.reset_timeline(start_position_ms);
+        } else if vocal.is_some() {
+            return Err("K 歌音轨无法定位到当前进度".into());
         } else {
             // Fast packet-skip fallback for unindexed VBR/progressive streams so audio & progress NEVER desync!
             let mut reached_ms = 0u64;
@@ -1166,6 +1221,8 @@ pub fn decode_source_into_deck(
     let mut resample_pos: f64 = 0.0;
     let mut prev_l: f32 = 0.0;
     let mut prev_r: f32 = 0.0;
+    let mut prev_vocal = [0.0, 0.0];
+    let samples_per_frame = if vocal.is_some() { 4 } else { 2 };
     let mut active_out_rate = control.output_sample_rate.load(Ordering::Relaxed).max(8_000);
     if active_out_rate == 0 {
         active_out_rate = out_rate.max(8_000);
@@ -1178,15 +1235,36 @@ pub fn decode_source_into_deck(
 
         let pending_seek = control.seek_request_ms.swap(u64::MAX, Ordering::AcqRel);
         if pending_seek != u64::MAX {
-            if perform_format_seek(&mut format, track_id, pending_seek) {
+            if let Some(karaoke) = &control.karaoke {
+                karaoke.clear_loop();
+            }
+            let target = pending_seek.saturating_sub(preroll_ms);
+            if perform_format_seek(&mut format, track_id, target) {
                 decoder.reset();
+                if let Some(vocal) = &mut vocal {
+                    vocal.reset();
+                    prev_vocal = [0.0; 2];
+                    trim_to_ms = Some(pending_seek);
+                }
                 resample_pos = 0.0;
                 prev_l = 0.0;
                 prev_r = 0.0;
                 control.eof_reached.store(false, Ordering::Release);
                 control.reset_timeline(pending_seek);
-                control.flush_generation.fetch_add(1, Ordering::AcqRel);
-                calibrate_next_packet = true;
+                let generation = control.flush_generation.fetch_add(1, Ordering::AcqRel) + 1;
+                // A parked deck can already have several seconds of PCM queued.
+                // Do not write post-seek audio until the mixer discarded the old
+                // queue. Standalone decoders have no callback and bypass this.
+                while control.flushed_generation.load(Ordering::Acquire) < generation
+                    && !control.stop_flag.load(Ordering::Relaxed)
+                    && control.seek_request_ms.load(Ordering::Acquire) == u64::MAX
+                {
+                    thread::sleep(Duration::from_millis(2));
+                }
+                calibrate_next_packet = vocal.is_none();
+                continue;
+            } else if vocal.is_some() {
+                return Err("K 歌音轨无法跳转到指定位置".into());
             }
         }
 
@@ -1206,16 +1284,48 @@ pub fn decode_source_into_deck(
             Err(SymphoniaError::IoError(ref io_err))
                 if io_err.kind() == std::io::ErrorKind::UnexpectedEof =>
             {
+                if let Some(vocal) = &vocal {
+                    if report_spec.is_some() || vocal.has_unpaired_packets() {
+                        return Err("K 歌音轨不完整，缺少对应的伴奏或人声".into());
+                    }
+                }
                 if control.repeat_one.load(Ordering::Relaxed) {
-                    perform_format_seek(&mut format, track_id, 0);
+                    if let Some(karaoke) = &control.karaoke {
+                        // For a short loop, the ring may already contain an
+                        // unplayed boundary. Leave it intact until consumed.
+                        if !karaoke.queue_loop(prod.write_index()) {
+                            thread::sleep(Duration::from_millis(5));
+                            continue;
+                        }
+                        if !control.repeat_one.load(Ordering::Acquire) {
+                            karaoke.clear_loop();
+                            continue;
+                        }
+                    }
+                    let rewound = perform_format_seek(&mut format, track_id, 0);
+                    if let Some(vocal) = &mut vocal {
+                        if !rewound {
+                            return Err("K 歌音轨无法重新开始播放".into());
+                        }
+                        vocal.reset();
+                        prev_vocal = [0.0; 2];
+                    }
                     decoder.reset();
                     resample_pos = 0.0;
                     prev_l = 0.0;
                     prev_r = 0.0;
-                    control.reset_timeline(0);
+                    trim_to_ms = None;
+                    if vocal.is_none() {
+                        control.reset_timeline(0);
+                    }
                     continue;
                 }
                 control.eof_reached.store(true, Ordering::Release);
+                if vocal.is_some() && control.repeat_one.load(Ordering::Acquire) {
+                    // Repeat was enabled as we published the EOF decision.
+                    control.eof_reached.store(false, Ordering::Release);
+                    continue;
+                }
                 // Keep thread alive briefly while buffer drains in case the user seeks back before end
                 while !control.stop_flag.load(Ordering::Relaxed) && prod.occupied_len() > 0 {
                     if control.seek_request_ms.load(Ordering::Acquire) != u64::MAX {
@@ -1230,32 +1340,39 @@ pub fn decode_source_into_deck(
             }
             Err(SymphoniaError::ResetRequired) => {
                 decoder.reset();
+                if let Some(vocal) = &mut vocal {
+                    vocal.reset();
+                }
                 continue;
             }
-            Err(err) => {
-                let msg = format!("音频解码异常: {err}");
-                on_error(msg.clone());
-                return Err(msg);
-            }
+            Err(err) => return Err(format!("音频解码异常: {err}")),
         };
 
-        if packet.track_id() != track_id {
+        let (packet, vocal_samples) = if let Some(vocal) = &mut vocal {
+            let Some((backing, samples)) = vocal.push(packet)? else {
+                continue;
+            };
+            (backing, Some(samples))
+        } else if packet.track_id() != track_id {
             continue;
-        }
+        } else {
+            (packet, None)
+        };
 
         let decoded = match decoder.decode(&packet) {
             Ok(d) => d,
-            Err(SymphoniaError::DecodeError(_)) => continue,
-            Err(err) => {
-                let msg = format!("音频帧解码失败: {err}");
-                on_error(msg.clone());
-                return Err(msg);
-            }
+            Err(SymphoniaError::DecodeError(_)) if vocal_samples.is_none() => continue,
+            Err(err) => return Err(format!("音频帧解码失败: {err}")),
         };
 
         let spec = *decoded.spec();
         let ch = spec.channels.count().max(1);
         let frame_count = decoded.frames();
+        if let Some(samples) = vocal_samples {
+            if spec.rate != src_sr || ch != 2 || samples.len() != 2 * frame_count {
+                return Err("K 歌伴奏与人声采样不匹配".into());
+            }
+        }
         if frame_count == 0 {
             continue;
         }
@@ -1292,6 +1409,19 @@ pub fn decode_source_into_deck(
         let speed = (control.speed_milli.load(Ordering::Relaxed) as f64 / 1000.0).clamp(0.5, 2.0);
         let step = (spec.rate.max(8000) as f64 * speed) / active_out_rate as f64;
         let in_frames = interleaved.len() / ch.max(src_channels.min(ch));
+        if let Some(target_ms) = trim_to_ms {
+            let time = time_base.unwrap().calc_time(packet.ts());
+            let delta = target_ms as f64 / 1000.0 - (time.seconds as f64 + time.frac);
+            if delta < -0.030 {
+                return Err("K 歌音轨无法定位到请求时间".into());
+            }
+            let skip = (delta.max(0.0) * spec.rate as f64).round();
+            if skip >= in_frames as f64 {
+                continue;
+            }
+            resample_pos = skip;
+            trim_to_ms = None;
+        }
 
         let mut aborted_for_seek = false;
         while resample_pos < in_frames as f64 {
@@ -1328,7 +1458,7 @@ pub fn decode_source_into_deck(
             let out_l = l0 + (l1 - l0) * frac;
             let out_r = r0 + (r1 - r0) * frac;
 
-            while prod.vacant_len() < 2 {
+            while prod.vacant_len() < samples_per_frame {
                 if control.stop_flag.load(Ordering::Relaxed) {
                     return Ok(());
                 }
@@ -1341,8 +1471,21 @@ pub fn decode_source_into_deck(
             if aborted_for_seek {
                 break;
             }
-            let _ = prod.try_push(out_l);
-            let _ = prod.try_push(out_r);
+            if let Some(samples) = vocal_samples {
+                // One fractional resampling cursor and one atomic ring write for both stems.
+                let vocal_at = |channel: usize| {
+                    let before = if idx == 0 {
+                        prev_vocal[channel]
+                    } else {
+                        samples[base1 - 2 + channel]
+                    };
+                    before + (samples[base1 + channel] - before) * frac
+                };
+                prod.push_slice(&[out_l, out_r, vocal_at(0), vocal_at(1)]);
+            } else {
+                let _ = prod.try_push(out_l);
+                let _ = prod.try_push(out_r);
+            }
 
             resample_pos += step;
         }
@@ -1353,6 +1496,13 @@ pub fn decode_source_into_deck(
 
         if in_frames > 0 {
             let last_base = (in_frames - 1) * ch;
+            if let Some(samples) = vocal_samples {
+                prev_vocal.copy_from_slice(&samples[last_base..]);
+                if let Some(report) = report_spec.take() {
+                    control.karaoke.as_ref().unwrap().mark_ready();
+                    report();
+                }
+            }
             prev_l = interleaved.get(last_base).copied().unwrap_or(0.0);
             prev_r = if ch >= 2 {
                 interleaved.get(last_base + 1).copied().unwrap_or(prev_l)

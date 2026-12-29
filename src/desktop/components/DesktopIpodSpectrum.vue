@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useI18n } from '@/i18n';
 import { usePlayerStore } from '@/stores/player';
+import DesktopIpodMarquee from './DesktopIpodMarquee.vue';
 
 const player = usePlayerStore();
 const { t } = useI18n();
@@ -27,9 +28,9 @@ const bars = computed(() => {
 
 <template>
   <span class="spectrum">
-    <span class="metadata">
-      <strong>{{ song?.title || t('desktop.table.empty') }}</strong>
-      <span v-if="song">{{ song.artist || t('desktop.local.unknownArtist') }}</span>
+    <span :key="song?.id" class="metadata">
+      <strong><DesktopIpodMarquee :text="song?.title || t('desktop.table.empty')" /></strong>
+      <DesktopIpodMarquee v-if="song" :text="song.artist || t('desktop.local.unknownArtist')" />
     </span>
     <span class="bands" :class="{ idle: !active }" aria-hidden="true">
       <i v-for="(height, index) in bars" :key="index" :style="{ '--level': height }" />
@@ -51,25 +52,17 @@ const bars = computed(() => {
 .metadata {
   min-width: 0;
   display: grid;
-  /* Let the gaps collapse when two title lines and the artist fill all 70px. */
-  grid-template-rows: max-content minmax(0, 6px) max-content minmax(0, 4px);
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
+  gap: 6px;
+  padding-bottom: 4px;
 }
 .metadata strong {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-  overflow: hidden;
   font-size: 24px;
   font-weight: 400;
   line-height: 28px;
 }
 .metadata > span {
-  grid-row: 3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: #b3b3bc;
   font-size: 12px;
   line-height: 14px;

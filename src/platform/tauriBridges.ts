@@ -236,6 +236,15 @@ export const tauriHttpBridge = {
 };
 
 export const tauriPlayerBridge = {
+  startKaraoke(trackSeq: number, sessionId: number, source: { url: string; bytes: number }, vocal: number, accompaniment: number) {
+    return tauriInvoke<void>('echo_player_start_karaoke', { trackSeq, sessionId, source, vocal, accompaniment });
+  },
+  setKaraokeMix(trackSeq: number, sessionId: number, vocal: number, accompaniment: number) {
+    return tauriInvoke<boolean>('echo_player_set_karaoke_mix', { trackSeq, sessionId, vocal, accompaniment });
+  },
+  exitKaraoke(trackSeq: number, sessionId: number) {
+    return tauriInvoke<void>('echo_player_exit_karaoke', { trackSeq, sessionId });
+  },
   load(options: {
     url: string;
     headers?: Record<string, string>;

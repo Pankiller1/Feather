@@ -114,6 +114,31 @@ type VerificationHandler = (challenge: VerificationChallenge) => Promise<boolean
 
 const SONG_EFFECT_CACHE_TTL_MS = 5 * 60 * 1000;
 const songEffectStreamCache = new Map<string, { url: string; cachedAt: number }>();
+const KARAOKE_QUALITY = 'magic_acappella';
+
+export function canRequestKaraoke(song: Song): boolean {
+  return canUseKugou() && (!song.platform || song.platform === 'kugou') &&
+    /^[a-f0-9]{32}$/i.test(song.hash?.trim()) && !song.localFilePath && !song.resolvedUrl &&
+    !song.isCloudTrack && song.sourceTag !== '音乐云盘' && !song.sourcePluginId;
+}
+
+function karaokeUnavailable(entry: Record<string, any>): boolean {
+  const failure = entry.fail_process;
+  return Number(entry.status ?? 1) !== 1 ||
+    Number(entry.error_code ?? entry._errno ?? 0) !== 0 ||
+    (Array.isArray(failure) ? failure.length > 0 : Number(failure ?? 0) !== 0) ||
+    [entry.is_try_listen, entry.free_part, entry.is_free_part, entry.trans_param?.is_free_part]
+      .some(flag => Number(flag) === 1);
+}
+
+function karaokeVersionMismatch(entry: Record<string, any>, song: Song): boolean {
+  const mixId = Number(entry.album_audio_id ?? entry.mixSongId);
+  if (song.mixSongId && mixId > 0 && mixId !== song.mixSongId) return true;
+  const raw = Number(entry.timeLength ?? entry.timelength ?? entry.info?.duration ?? entry.duration);
+  // The catalogue reports milliseconds. The tracker can round to whole seconds.
+  const seconds = raw > 1000 ? raw / 1000 : raw;
+  return seconds > 0 && song.duration > 0 && Math.abs(seconds - song.duration) > 2;
+}
 
 export interface SpatialEffectItem {
   id: string;
@@ -557,6 +582,15 @@ const moduleLoaders: Record<string, () => Promise<{ default?: KugouModuleFn } | 
   '/playlist/tracks/del': () => import('@kugou/module/playlist_tracks_del.js'),
   '/user/history': () => import('@kugou/module/user_history.js'),
   '/privilege/lite': () => import('@kugou/module/privilege_lite.js'),
+  '/privilege/karaoke': async () => {
+    const lite: KugouModuleFn = (await import('@kugou/module/privilege_lite.js')).default;
+    // The upstream module's "qualities" argument filters its output only. Extend
+    // the actual request without mutating the shared list used for normal playback.
+    return (params, useAxios) => lite(params, config => {
+      const data = config.data as { qualities: string[] };
+      return useAxios({ ...config, data: { ...data, qualities: [...data.qualities, KARAOKE_QUALITY] } });
+    });
+  },
   '/song/url': () => import('@kugou/module/song_url.js'),
   '/song/url/new': async () => ({
     default: async (params, useAxios) => {
@@ -3173,6 +3207,45 @@ export const kugouApi = {
     if (options?.albumId) params.album_id = options.albumId;
     if (options?.albumAudioId) params.album_audio_id = options.albumAudioId;
     return callKugouRoute('/song/url/magic', params, { skipAuth: true, skipVerification: true });
+  },
+
+  async resolveKaraokeSource(song: Song): Promise<{ url: string; bytes: number } | null> {
+    if (!canRequestKaraoke(song)) return null;
+    const hash = song.hash.trim().toLowerCase();
+
+    const revision = getScopeRevision();
+    const albumId = song.albumId && song.albumId !== '0' ? song.albumId : undefined;
+    const { status, body } = await callKugouRoute('/privilege/karaoke', { hash, album_id: albumId });
+    assertKugouSession(revision);
+    if (status !== 200 || !body || karaokeUnavailable(body)) return null;
+    const records = Array.isArray(body.data) ? body.data : [body.data];
+    const record = records.find(row => String(row?.hash || '').toLowerCase() === hash);
+    if (!record || karaokeUnavailable(record) || karaokeVersionMismatch(record, song) ||
+      !Array.isArray(record.relate_goods)) return null;
+    const stem = record.relate_goods.find((item: any) => item?.quality === KARAOKE_QUALITY);
+    if (!stem || Number(stem.status) !== 1 || karaokeUnavailable(stem) || karaokeVersionMismatch(stem, song)) return null;
+    const size = Number(stem.info?.filesize ?? stem.filesize);
+    if (!Number.isSafeInteger(size) || size <= 0) return null;
+
+    // Ask for the current recording's magic stream, never a separate KTV cover.
+    // The normal song-effect cache has neither account nor permission information.
+    const response = await this.getMagicSongUrl(hash, 'acappella', {
+      albumId, albumAudioId: song.mixSongId,
+    });
+    assertKugouSession(revision);
+    const payload = response.body;
+    if (response.status !== 200 || Number(payload?.status) !== 1 ||
+      (Array.isArray(payload.data) && payload.data.length > 1)) return null;
+    const item = Array.isArray(payload.data) ? payload.data[0] : payload.data;
+    for (const entry of [payload, item].filter(Boolean)) {
+      const actualHash = String(entry.hash || '').toLowerCase();
+      const actualSize = Number(entry.fileSize ?? entry.filesize ?? entry.info?.filesize);
+      if (karaokeUnavailable(entry) || karaokeVersionMismatch(entry, song) ||
+        (actualHash && actualHash !== hash && actualHash !== String(stem.hash).toLowerCase()) ||
+        (actualSize > 0 && actualSize !== size)) return null;
+    }
+    const url = extractUrlsFromPayload(payload).find(candidate => /^[^?#]+\.mkv(?:[?#]|$)/i.test(candidate));
+    return url ? { url, bytes: size } : null;
   },
 
   async resolveSongEffectUrl(

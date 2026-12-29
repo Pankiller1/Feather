@@ -62,6 +62,7 @@ export interface PlayerErrorEvent {
   code: string;
   message: string;
   trackSeq: number;
+  sessionId?: number;
 }
 
 export interface MediaCommandEvent {

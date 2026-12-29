@@ -1,5 +1,13 @@
 # Feather 更新日志
 
+## feather-v1.2.0 · 2026-12-29
+
+「音你而在」舞台新增酷狗双音轨 K 歌。支持分别调节人声和伴奏音量，按住 `V` 可临时听原唱。iPod 迷你播放器可在封面和频谱视图中滚动显示过长的歌名和歌手名。
+
+本次仅发布 macOS Apple Silicon 安装包。Windows x64 仍可下载 [1.1.0](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.1.0)。
+
+[桌面端更新详情](CHANGELOG-DESKTOP.md#feather-v120--2026-12-29) · [下载 DMG 和校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.0)
+
 ## feather-v1.1.0 · 2026-12-29
 
 桌面端可切换酷狗音乐与网易云音乐，按平台和账号保存播放队列、进度与历史记录。本地音乐继续共享。网易云音乐支持扫码登录，可从搜索结果、每日推荐和歌单在线播放或加入队列。播放器支持逐行和逐字歌词、译文及罗马音，按账号保存四档音质偏好并显示实际播放音质。

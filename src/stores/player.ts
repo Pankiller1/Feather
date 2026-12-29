@@ -38,6 +38,7 @@ import {
   type SongEffectId,
 } from '@/constants/songEffects';
 import { decidePlaybackRecovery, MAX_STREAM_RECOVERY_ATTEMPTS } from '@/services/playback/playbackRecovery';
+import { createDesktopKaraoke } from '@/services/playback/desktopKaraoke';
 import { fetchLyricsForSong, type FetchLyricsOptions } from '@/services/playback/krcParser';
 import {
   DEFAULT_APPLE_PALETTE,
@@ -530,6 +531,14 @@ export const usePlayerStore = defineStore('player', () => {
     return queue.value[currentIndex.value] || null;
   });
 
+  const { karaoke, setKaraokeMix, holdKaraokeOriginal, exitKaraoke, karaokeFailed } =
+    createDesktopKaraoke(
+      () => currentSong.value,
+      () => trackSeq,
+      () => !isResolving.value && !isBuffering.value && !songEffectSwitching.value &&
+        !playbackStalledReason.value && !sessionSuspended && trackSeq !== idleSeq && !activeTrackIsUnblocked,
+    );
+
   /** Exact next track that `next()` will advance to (honors Shuffle cache, Repeat-One, and Sequence). */
   const upcomingNextSong = computed<Song | null>(() => {
     const len = queue.value.length;
@@ -745,6 +754,7 @@ export const usePlayerStore = defineStore('player', () => {
       }
 
       if (snap.trackSeq > trackSeq) {
+        void exitKaraoke();
         trackSeq = snap.trackSeq;
         let matchedIdx = -1;
         if (snap.currentSongId) {
@@ -1672,6 +1682,10 @@ export const usePlayerStore = defineStore('player', () => {
         void reconcileNativeStateFromService(true);
         return;
       }
+      if (ev.code === 'KARAOKE_DECODE_ERROR') {
+        void karaokeFailed(ev.sessionId);
+        return;
+      }
       isPlaying.value = false;
       isBuffering.value = false;
       clearBufferingSlowTimer();
@@ -1892,6 +1906,7 @@ export const usePlayerStore = defineStore('player', () => {
       await echoPlayer.onAudioSpec((spec) => {
         if (!spec || ignoreNativeEvent(spec.trackSeq)) return;
         activeAudioSpec.value = spec;
+        if (karaoke.value.status === 'loading' || karaoke.value.status === 'active') return;
         // Reconcile official stream label with real hardware decoded codec/sampleRate/bitDepth/bitrate (Issue #22)
         const inferred = inferQualityFromAudioSpec(spec);
         if (inferred && currentSong.value?.platform !== 'netease') {
@@ -1906,6 +1921,7 @@ export const usePlayerStore = defineStore('player', () => {
 
     await echoPlayer.onTrackAutoAdvanced((ev) => {
       if (ignoreNativeEvent(ev.trackSeq)) return;
+      void exitKaraoke();
       trackSeq = ev.trackSeq;
       // A transition may have fired just before the native queue was cleared.
       if (!queue.value.length || stopAfterCurrent.value) {
@@ -2022,6 +2038,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function suspendPlatformSession() {
     if (sessionSuspended) return;
+    void exitKaraoke();
     sessionSuspended = true;
     sessionVersion++;
     fmSwitchSeq++;
@@ -2305,6 +2322,7 @@ export const usePlayerStore = defineStore('player', () => {
     const isRecovery = Boolean(resumeOptions?.isRecovery);
     const resumePosMs = Math.max(0, Math.round(resumeOptions?.startPositionMs || 0));
 
+    void exitKaraoke();
     const seq = ++trackSeq;
     const initialQualityRequest = qualityRequest;
     if (isRecovery) listeningClock.interrupt();
@@ -3172,6 +3190,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   function stopEmptyQueue() {
+    void exitKaraoke();
     ++trackSeq;
     resetPlaybackState();
     void echoPlayer.stop();
@@ -3515,6 +3534,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function applySongEffect(rawEffectId: SongEffectId): Promise<boolean> {
     if (!canUseKugou()) return false;
+    void exitKaraoke();
     const effectId = sanitizeSongEffectId(rawEffectId);
     const ui = useUiStore();
     settingsStore.songEffectId = effectId;
@@ -3699,6 +3719,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function resetAllAudioEffects(): Promise<void> {
+    void exitKaraoke();
     echoSystem.haptic('selection');
     settingsStore.resetEq();
     settingsStore.clearSpatialEffectState();
@@ -3756,6 +3777,10 @@ export const usePlayerStore = defineStore('player', () => {
     selectQualityForCurrentTrack,
     activeSongEffectId,
     activeSongEffectLabel,
+    karaoke,
+    setKaraokeMix,
+    holdKaraokeOriginal,
+    exitKaraoke,
     songEffectSwitching,
     songEffectSlow,
     songEffectFallbackForCurrent,

@@ -3,6 +3,8 @@ pub mod convolver;
 pub mod decoder;
 pub mod dsd;
 pub mod dsp;
+mod karaoke;
+pub mod karaoke_session;
 pub mod loudness;
 pub mod mixer;
 pub mod smtc;
@@ -228,6 +230,7 @@ pub struct AudioEngineState {
     mixer: Arc<MixerSharedState>,
     output_tx: Mutex<mpsc::Sender<OutputThreadMsg>>,
     active_control: Mutex<Option<Arc<DeckControl>>>,
+    karaoke_session: Mutex<Option<karaoke_session::KaraokeSession>>,
     active_file: Mutex<Option<PathBuf>>,
     active_stream: Mutex<Option<Arc<ProgressiveStreamState>>>,
     active_audio_track_index: Mutex<Option<i32>>,
@@ -449,6 +452,7 @@ impl AudioEngineState {
             mixer,
             output_tx: Mutex::new(output_tx),
             active_control: Mutex::new(None),
+            karaoke_session: Mutex::new(None),
             active_file: Mutex::new(None),
             active_stream: Mutex::new(None),
             active_audio_track_index: Mutex::new(None),
@@ -591,6 +595,7 @@ impl AudioEngineState {
 
         if let Some(ctrl) = new_primary_ctrl {
             self.track_seq.store(promoted_seq, Ordering::Relaxed);
+            self.discard_karaoke();
             if let Ok(mut g) = self.active_control.lock() {
                 *g = Some(ctrl.clone());
             }
@@ -750,6 +755,7 @@ impl AudioEngineState {
         // Crossfade mode: overlap Deck A fading out with Deck B fading in right now!
         let fade_u32 = (remaining_ms.min(fade_ms)).clamp(500, 12_000) as u32;
         self.track_seq.store(next_seq, Ordering::Relaxed);
+        self.discard_karaoke();
         ready.take();
         drop(ready);
         self.start_file_on_mixer(
@@ -1144,6 +1150,7 @@ impl AudioEngineState {
     ) -> Result<(), String> {
         let seq = options.track_seq;
         self.track_seq.store(seq, Ordering::Release);
+        self.discard_karaoke();
         self.clear_upcoming();
 
         let xfade_override = if is_crossfade {
@@ -1438,6 +1445,7 @@ impl AudioEngineState {
         // Invalidate a load still waiting for its stream. Notify the UI using
         // the stopped track's original sequence, not the invalidation token.
         let seq = self.track_seq.fetch_add(1, Ordering::AcqRel);
+        self.discard_karaoke();
         self.clear_upcoming();
         self.stop_all_decks();
         self.is_buffering.store(false, Ordering::Relaxed);
@@ -1514,7 +1522,7 @@ impl AudioEngineState {
         self.repeat_one.store(enabled, Ordering::Relaxed);
         if let Ok(guard) = self.active_control.lock() {
             if let Some(ctrl) = guard.as_ref() {
-                ctrl.repeat_one.store(enabled, Ordering::Relaxed);
+                ctrl.commit_repeat_change(enabled);
             }
         }
     }
