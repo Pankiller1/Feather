@@ -30,6 +30,7 @@ import { usePlaylistsStore } from '@/stores/playlists';
 import { usePluginsStore } from '@/stores/plugins';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
+import { useDesktopShortcutLabels } from '@/desktop/useDesktopShortcutLabels';
 import { useI18n } from '@/i18n';
 import { useDesktopDownloadStore } from './desktopDownloadStore';
 import { useDesktopStore } from './desktopState';
@@ -88,6 +89,7 @@ const ui = useUiStore();
 const desktop = useDesktopStore();
 const desktopDownloads = useDesktopDownloadStore();
 const { t } = useI18n();
+const { withShortcut } = useDesktopShortcutLabels();
 
 const tableRootRef = ref<HTMLElement | null>(null);
 const rowsAnchorRef = ref<HTMLElement | null>(null);
@@ -652,7 +654,7 @@ defineExpose({
           type="button"
           class="w-6 h-6 rounded-md border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center justify-center cursor-pointer transition-colors"
           :class="showSelectionCheckboxes ? 'am-accent-text' : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'"
-          :title="batchMode ? '退出批量多选' : '开启批量多选（也可 Ctrl/Shift 点击）'"
+          :title="batchMode ? '退出批量多选' : `开启批量多选（也可 ${desktop.isMac ? '⌘' : 'Ctrl'}/Shift 点击）`"
           data-desktop-table-batch-toggle
           @click="toggleBatchMode"
         >
@@ -826,6 +828,7 @@ defineExpose({
             <div class="min-w-0 flex items-center gap-1.5">
               <span
                 class="text-[13.5px] truncate"
+                :title="entry.song.title"
                 :class="isCurrent(entry.song) ? 'am-accent-text font-semibold' : 'text-[var(--text-primary)] font-medium'"
               >
                 {{ entry.song.title }}
@@ -853,7 +856,7 @@ defineExpose({
           </div>
 
           <!-- Artist (Clickable -> Artist Profile) -->
-          <div class="min-w-0">
+          <div class="min-w-0" :title="entry.song.artist">
             <button
               v-if="online"
               type="button"
@@ -871,7 +874,7 @@ defineExpose({
           </div>
 
           <!-- Album (Clickable -> Album View) -->
-          <div class="dt-col-album min-w-0">
+          <div class="dt-col-album min-w-0" :title="entry.song.album">
             <button
               v-if="online && entry.song.album"
               type="button"
@@ -887,7 +890,7 @@ defineExpose({
           </div>
 
           <!-- 6-Action High-Frequency Hover Toolbar (Favorite + Play Next + Add to Playlist + Comments + Download + More) + Duration -->
-          <div class="flex items-center justify-end gap-0.5 pr-1">
+          <div class="dt-row-tools flex items-center justify-end gap-0.5 pr-1">
             <button
               type="button"
               class="w-6 h-6 rounded-full border-0 bg-transparent hover:bg-[var(--bg-subtle)] flex items-center justify-center cursor-pointer transition-opacity"
@@ -972,7 +975,7 @@ defineExpose({
           type="button"
           class="dt-popover dt-spring-press right-5 bottom-[96px] z-[34] w-10 h-10 rounded-full flex items-center justify-center am-accent-text hover:scale-105 active:scale-95 transition-transform cursor-pointer"
           :class="locatePortalTarget ? 'absolute' : 'fixed right-7 bottom-[106px]'"
-          :title="`${t('desktop.table.locateCurrent')} (Ctrl+L)`"
+          :title="withShortcut(t('desktop.table.locateCurrent'), 'locateCurrent')"
           data-desktop-locate-fab
           @click="locateCurrentSong(false)"
         >
@@ -998,6 +1001,10 @@ defineExpose({
   }
 }
 
+@container dtstage (max-width: 574px) {
+  [data-desktop-locate-fab] { bottom: 112px; }
+}
+
 @container dtstage (max-width: 600px) {
   .dt-table-grid {
     grid-template-columns: 36px minmax(0, 2.1fr) minmax(0, 0.9fr) 156px;
@@ -1006,5 +1013,21 @@ defineExpose({
   .dt-row-secondary-action {
     display: none !important;
   }
+}
+
+@container dtstage (max-width: 520px) {
+  .dt-table-grid {
+    grid-template-columns: 26px minmax(0, 2fr) minmax(0, 1fr) 106px;
+    column-gap: 8px;
+    padding-inline: 6px;
+  }
+  .dt-table-grid:is(:hover, :focus-within) .dt-row-tools > span {
+    display: none;
+  }
+  .dt-table-grid:not(:hover, :focus-within) .dt-row-tools > button:not([data-row-quick-fav]) {
+    position: absolute;
+    pointer-events: none;
+  }
+  .dt-row-tools:focus-within > button { opacity: 1; }
 }
 </style>

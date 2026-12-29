@@ -14,12 +14,15 @@ const player = usePlayerStore();
 const settings = useSettingsStore();
 const font = computed(() => resolveLyricFontStack(settings.lyricFontFamily));
 const size = computed(() => ({ standard: 0.8, large: 0.9, xlarge: 1 })[settings.lyricFontSize]);
+// Use the same weight and tracking for phrase breaks and the displayed lyrics.
+const weight = 600;
+const trackingEm = 0.06;
 const measure = computed(() => {
   if (typeof document === 'undefined') return;
   const ctx = document.createElement('canvas').getContext('2d');
   if (!ctx) return;
-  ctx.font = `800 100px ${font.value}`;
-  return (text: string) => ctx.measureText(text).width / 100 + Array.from(text).length * 0.035;
+  ctx.font = `${weight} 100px ${font.value}`;
+  return (text: string) => ctx.measureText(text).width / 100 + Array.from(text).length * trackingEm;
 });
 // At 4.65cqw per em, 10.5em spans just under half the stage. Leave room for the stagger.
 const cues = computed(() => prepareKtvLyrics(
@@ -31,7 +34,11 @@ const colors = computed(() => flowColors(props.lightColor ? {
 } : player.palette));
 const type = computed(() => ({
   fontFamily: font.value,
+  '--lyric-weight': weight,
+  '--lyric-tracking': `${trackingEm}em`,
   '--sung': KTV_COLORS[settings.ktvHighlight],
+  '--sung-outline': settings.ktvHighlight === 'blue' ? '#fff' : undefined,
+  '--cue': settings.ktvHighlight === 'blue' ? '#20b6ff' : undefined,
   '--size': size.value,
 }));
 </script>

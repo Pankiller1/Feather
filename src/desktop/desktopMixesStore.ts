@@ -50,11 +50,18 @@ export const useDesktopMixesStore = defineStore('desktopMixes', () => {
     return { id: globalThis.crypto?.randomUUID?.() ?? (Date.now().toString(36) + Math.random().toString(36).slice(2)), name: name.trim(), createdAt: Date.now() };
   }
 
+  async function savePlaylists(groups: { name: string; songs: Song[] }[]) {
+    if (!groups.length || groups.some(g => !g.songs.length)) throw new Error('Empty playlist');
+    const entries: SavedMix[] = groups.map(({ name, songs }) => ({
+      ...identity(name), kind: 'saved', songs: songs.map(durableReference),
+    }));
+    // A classification is one change. A failed save must not leave half a set.
+    await commit(prev => [...entries, ...prev]);
+    return entries.map(entry => entry.id);
+  }
+
   async function savePlaylist(name: string, songs: Song[]) {
-    if (!songs.length) throw new Error('Empty playlist');
-    const entry: SavedMix = { ...identity(name), kind: 'saved', songs: songs.map(durableReference) };
-    await commit(prev => [entry, ...prev]);
-    return entry.id;
+    return (await savePlaylists([{ name, songs }]))[0];
   }
 
   async function saveRecipe(name: string, recipe: MixRecipe, editId?: string) {
@@ -74,5 +81,5 @@ export const useDesktopMixesStore = defineStore('desktopMixes', () => {
   function remove(id: string) {
     return commit(prev => prev.filter(m => m.id !== id));
   }
-  return { items, loaded, savePlaylist, saveRecipe, rename, remove };
+  return { items, loaded, savePlaylist, savePlaylists, saveRecipe, rename, remove };
 });

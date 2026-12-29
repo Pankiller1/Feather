@@ -7,6 +7,7 @@ import iconPlayerPauseFilled from '@iconify/icons-tabler/player-pause-filled';
 import iconPlayerTrackPrevFilled from '@iconify/icons-tabler/player-track-prev-filled';
 import iconPlayerTrackNextFilled from '@iconify/icons-tabler/player-track-next-filled';
 import { usePlayerStore } from '@/stores/player';
+import { useDesktopShortcutLabels } from '@/desktop/useDesktopShortcutLabels';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import { stepCriticallyDampedSpring } from '@/utils/heroMorph';
@@ -41,6 +42,7 @@ function syncMotion() {
 
 const player = usePlayerStore();
 const { t } = useI18n();
+const { withShortcut } = useDesktopShortcutLabels();
 
 const FALLBACK_COLORS = ['#232b42', '#35223e', '#1d3533', '#3d232b', '#272c46', '#352d22'];
 
@@ -138,7 +140,7 @@ const browsing = computed(() => !isFocusedCurrent.value && Boolean(player.curren
 const showControls = computed(() => props.hudVisible || browsing.value || scrubbing.value);
 const playLabel = computed(() => browsing.value
   ? `${t('common.play')} · ${focusedSong.value?.title}`
-  : t('desktop.dock.playPause'),
+  : withShortcut(t('desktop.dock.playPause'), 'togglePlay'),
 );
 const durationMs = computed(() =>
   Math.max(0, player.durationMs || (player.currentSong?.duration || 0) * 1000),
@@ -911,8 +913,8 @@ onUnmounted(() => {
         <button
           type="button"
           class="cr-transport-btn"
-          :title="t('desktop.dock.prev')"
-          :aria-label="t('desktop.dock.prev')"
+          :title="withShortcut(t('desktop.dock.prev'), 'previous')"
+          :aria-label="withShortcut(t('desktop.dock.prev'), 'previous')"
           @click="onPreviousTrack"
         >
           <Icon :icon="iconPlayerTrackPrevFilled" class="w-6 h-6" />
@@ -932,8 +934,8 @@ onUnmounted(() => {
         <button
           type="button"
           class="cr-transport-btn"
-          :title="t('desktop.dock.next')"
-          :aria-label="t('desktop.dock.next')"
+          :title="withShortcut(t('desktop.dock.next'), 'next')"
+          :aria-label="withShortcut(t('desktop.dock.next'), 'next')"
           @click="onNextTrack"
         >
           <Icon :icon="iconPlayerTrackNextFilled" class="w-6 h-6" />

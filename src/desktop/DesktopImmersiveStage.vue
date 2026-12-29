@@ -30,6 +30,7 @@ import { usePlayerStore } from '@/stores/player';
 import { canUseKugou } from '@/services/providers/context';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
+import { useDesktopShortcutLabels } from '@/desktop/useDesktopShortcutLabels';
 import { useI18n } from '@/i18n';
 import FluidCoverBackground from '@/components/FluidCoverBackground.vue';
 import KrcLyricsView from '@/components/KrcLyricsView.vue';
@@ -64,6 +65,7 @@ const settings = useSettingsStore();
 const ui = useUiStore();
 const desktop = useDesktopStore();
 const { t } = useI18n();
+const { withShortcut } = useDesktopShortcutLabels();
 const isMac = computed(() => desktop.windowState.platform === 'macos' || isMacDesktopRuntime());
 const needsMacTrafficInset = computed(() => isMac.value && !desktop.windowState.fullscreen);
 
@@ -1112,7 +1114,7 @@ function onScrubCancel() {
           <button
             type="button"
             class="w-9 h-9 rounded-full border border-white/16 bg-white/10 hover:bg-white/18 backdrop-blur-xl text-white flex items-center justify-center cursor-pointer transition-colors"
-            :title="t('desktop.stage.fullscreen')"
+            :title="withShortcut(t('desktop.stage.fullscreen'), 'toggleFullscreen')"
             @click="desktop.runWindowAction('toggleFullscreen')"
           >
             <Icon :icon="desktop.windowState.fullscreen ? iconArrowsMinimize : iconArrowsMaximize" class="w-4 h-4" />
@@ -1264,7 +1266,7 @@ function onScrubCancel() {
                 <button
                   type="button"
                   class="w-10 h-10 rounded-full border-0 bg-transparent hover:bg-white/12 text-white flex items-center justify-center cursor-pointer transition-colors dt-spring-press"
-                  :title="t('desktop.dock.prev')"
+                  :title="withShortcut(t('desktop.dock.prev'), 'previous')"
                   @click="player.previous()"
                 >
                   <Icon :icon="iconPlayerTrackPrevFilled" class="w-6 h-6" />
@@ -1272,7 +1274,7 @@ function onScrubCancel() {
                 <button
                   type="button"
                   class="w-13 h-13 rounded-full border-0 bg-white text-[#10131e] hover:scale-105 active:scale-95 flex items-center justify-center cursor-pointer transition-transform shadow-xl"
-                  :title="t('desktop.dock.playPause')"
+                  :title="withShortcut(t('desktop.dock.playPause'), 'togglePlay')"
                   @click="player.togglePlay()"
                 >
                   <Icon :icon="player.isPlaying ? iconPlayerPauseFilled : iconPlayerPlayFilled" class="w-6 h-6" />
@@ -1280,7 +1282,7 @@ function onScrubCancel() {
                 <button
                   type="button"
                   class="w-10 h-10 rounded-full border-0 bg-transparent hover:bg-white/12 text-white flex items-center justify-center cursor-pointer transition-colors dt-spring-press"
-                  :title="t('desktop.dock.next')"
+                  :title="withShortcut(t('desktop.dock.next'), 'next')"
                   @click="player.next()"
                 >
                   <Icon :icon="iconPlayerTrackNextFilled" class="w-6 h-6" />
@@ -1405,13 +1407,13 @@ function onScrubCancel() {
                   <Icon :icon="player.isCurrentFavorite ? iconHeartFilled : iconHeart" :class="{ 'text-rose-400': player.isCurrentFavorite }" />
                 </button>
               </div>
-              <button type="button" :title="t('desktop.dock.prev')" @click="player.previous()">
+              <button type="button" :title="withShortcut(t('desktop.dock.prev'), 'previous')" @click="player.previous()">
                 <Icon :icon="iconPlayerTrackPrevFilled" />
               </button>
-              <button type="button" class="dt-vinyl-play" :title="t('desktop.dock.playPause')" @click="player.togglePlay()">
+              <button type="button" class="dt-vinyl-play" :title="withShortcut(t('desktop.dock.playPause'), 'togglePlay')" @click="player.togglePlay()">
                 <Icon :icon="player.isPlaying ? iconPlayerPauseFilled : iconPlayerPlayFilled" />
               </button>
-              <button type="button" :title="t('desktop.dock.next')" @click="player.next()">
+              <button type="button" :title="withShortcut(t('desktop.dock.next'), 'next')" @click="player.next()">
                 <Icon :icon="iconPlayerTrackNextFilled" />
               </button>
               <div class="dt-vinyl-actions">
@@ -1484,7 +1486,7 @@ function onScrubCancel() {
               <button
                 type="button"
                 class="w-8 h-8 rounded-full border-0 bg-transparent hover:bg-white/14 text-white flex items-center justify-center cursor-pointer transition-colors"
-                :title="t('desktop.dock.prev')"
+                :title="withShortcut(t('desktop.dock.prev'), 'previous')"
                 @click="player.previous()"
               >
                 <Icon :icon="iconPlayerTrackPrevFilled" class="w-4 h-4" />
@@ -1492,7 +1494,7 @@ function onScrubCancel() {
               <button
                 type="button"
                 class="w-9 h-9 rounded-full border-0 bg-white text-[#10131e] hover:scale-105 active:scale-95 flex items-center justify-center cursor-pointer transition-transform shadow"
-                :title="t('desktop.dock.playPause')"
+                :title="withShortcut(t('desktop.dock.playPause'), 'togglePlay')"
                 @click="player.togglePlay()"
               >
                 <Icon :icon="player.isPlaying ? iconPlayerPauseFilled : iconPlayerPlayFilled" class="w-4 h-4" />
@@ -1500,7 +1502,7 @@ function onScrubCancel() {
               <button
                 type="button"
                 class="w-8 h-8 rounded-full border-0 bg-transparent hover:bg-white/14 text-white flex items-center justify-center cursor-pointer transition-colors"
-                :title="t('desktop.dock.next')"
+                :title="withShortcut(t('desktop.dock.next'), 'next')"
                 @click="player.next()"
               >
                 <Icon :icon="iconPlayerTrackNextFilled" class="w-4 h-4" />
@@ -1678,8 +1680,8 @@ function onScrubCancel() {
             <button
               type="button"
               class="w-8 h-8 rounded-full border-0 bg-transparent hover:bg-white/14 text-white flex items-center justify-center cursor-pointer transition-colors"
-              :title="t('desktop.dock.prev')"
-              :aria-label="t('desktop.dock.prev')"
+              :title="withShortcut(t('desktop.dock.prev'), 'previous')"
+              :aria-label="withShortcut(t('desktop.dock.prev'), 'previous')"
               data-stage-solo-prev
               @click="player.previous()"
             >
@@ -1688,8 +1690,8 @@ function onScrubCancel() {
             <button
               type="button"
               class="w-9 h-9 rounded-full border-0 bg-white text-[#10131e] hover:scale-105 active:scale-95 flex items-center justify-center cursor-pointer transition-transform shadow"
-              :title="t('desktop.dock.playPause')"
-              :aria-label="t('desktop.dock.playPause')"
+              :title="withShortcut(t('desktop.dock.playPause'), 'togglePlay')"
+              :aria-label="withShortcut(t('desktop.dock.playPause'), 'togglePlay')"
               data-stage-solo-play
               @click="player.togglePlay()"
             >
@@ -1698,8 +1700,8 @@ function onScrubCancel() {
             <button
               type="button"
               class="w-8 h-8 rounded-full border-0 bg-transparent hover:bg-white/14 text-white flex items-center justify-center cursor-pointer transition-colors"
-              :title="t('desktop.dock.next')"
-              :aria-label="t('desktop.dock.next')"
+              :title="withShortcut(t('desktop.dock.next'), 'next')"
+              :aria-label="withShortcut(t('desktop.dock.next'), 'next')"
               data-stage-solo-next
               @click="player.next()"
             >

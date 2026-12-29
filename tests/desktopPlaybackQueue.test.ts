@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { usePlayerStore } from '@/stores/player';
+import { useStatsStore } from '@/stores/stats';
 import { useDesktopQueue } from '@/desktop/useDesktopQueue';
 import { echoPlayer, type PlayerStateEvent, type TrackAutoAdvancedEvent } from '@/native/echoPlayer';
 import { echoSystem } from '@/native/echoSystem';
@@ -77,6 +78,36 @@ describe('Desktop playback queue', () => {
     expect(view.summary.value).toContain('03:00');
     player.playbackSpeed = 2;
     expect(view.summary.value).toContain('01:30');
+  });
+
+  it('weights Shuffle All using qualified plays but respects an explicit starting track', async () => {
+    const player = usePlayerStore();
+    const list = songs(2);
+    useStatsStore().recordSongPlay(list[1]);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    await player.playQueue(list, undefined, 'shuffle');
+    expect(player.currentIndex).toBe(0);
+    expect(player.upcomingNextSong?.id).toBe(list[1].id);
+    await player.playQueue(list, 1, 'shuffle');
+    expect(player.currentIndex).toBe(1);
+    expect(player.upcomingNextSong?.id).toBe(list[0].id);
+  });
+
+  it('plays the previewed permutation once and protects the next opening from the last fifth', async () => {
+    const player = usePlayerStore();
+    const list = songs(15);
+    await player.playQueue(list, undefined, 'shuffle');
+    const order = [...player.queueOrder];
+    expect(new Set(order).size).toBe(list.length);
+    for (const index of order.slice(1)) {
+      expect(player.upcomingNextSong?.id).toBe(list[index].id);
+      await player.next();
+      expect(player.currentIndex).toBe(index);
+    }
+    for (let i = 0; i < 3; ++i) {
+      await player.next();
+      expect(order.slice(-3)).not.toContain(player.currentIndex);
+    }
   });
 
   it('uses the same shuffle order for drag, manual or native next, previous, pins and preview', async () => {

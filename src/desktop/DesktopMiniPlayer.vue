@@ -18,14 +18,18 @@ import iconPinFilled from '@iconify/icons-tabler/pin-filled';
 import { isDesktopRuntime } from '@/platform/runtime';
 import { tauriSystemBridge } from '@/platform/tauriBridges';
 import { usePlayerStore } from '@/stores/player';
+import { useDesktopShortcutLabels } from '@/desktop/useDesktopShortcutLabels';
 import { useI18n } from '@/i18n';
 import { useDesktopStore } from './desktopState';
+import DesktopIpodMarquee from './components/DesktopIpodMarquee.vue';
 import { useDesktopQueue } from './useDesktopQueue';
 
 const player = usePlayerStore();
 const desktop = useDesktopStore();
 const { t } = useI18n();
+const { withShortcut } = useDesktopShortcutLabels();
 
+const hoveredLine = ref<'title' | 'subtitle' | null>(null);
 const song = computed(() => player.currentSong);
 const durationMs = computed(() => Math.max(0, player.durationMs || (song.value?.duration || 0) * 1000));
 const smoothTimeMs = ref(player.currentTimeMs);
@@ -237,16 +241,27 @@ function onWheelVolume(e: WheelEvent) {
       <!-- Track Meta + Dual-Line Live Lyric + Controls -->
       <div class="flex-1 min-w-0 flex flex-col justify-between h-[84px]">
         <div class="flex items-start justify-between gap-2" data-tauri-drag-region>
-          <div class="min-w-0">
-            <div class="text-[13.5px] font-bold text-[var(--text-primary)] truncate leading-tight">
-              {{ song ? song.title : t('app.fullName') }}
-            </div>
+          <div class="flex-1 min-w-0">
+            <DesktopIpodMarquee
+              class="text-[13.5px] font-bold text-[var(--text-primary)] leading-tight"
+              :text="song ? song.title : t('app.fullName')"
+              :title="song?.title"
+              :active="hoveredLine === 'title'"
+              @mouseenter="hoveredLine = 'title'"
+              @mouseleave="hoveredLine = null"
+            />
             <div
               class="text-[11.5px] truncate mt-0.5 transition-colors"
               :class="activeLyricText && player.isPlaying ? 'am-accent-text font-medium' : 'text-[var(--text-secondary)]'"
               data-mini-live-lyric
             >
-              {{ subtitleText }}
+              <DesktopIpodMarquee
+                :text="subtitleText"
+                :title="subtitleText"
+                :active="hoveredLine === 'subtitle'"
+                @mouseenter="hoveredLine = 'subtitle'"
+                @mouseleave="hoveredLine = null"
+              />
             </div>
             <div
               v-if="activeLyricPair.next && player.isPlaying"
@@ -324,7 +339,7 @@ function onWheelVolume(e: WheelEvent) {
             <button
               type="button"
               class="w-7 h-7 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
-              :title="t('desktop.dock.prev')"
+              :title="withShortcut(t('desktop.dock.prev'), 'previous')"
               @click.stop="player.previous()"
             >
               <Icon :icon="iconPlayerTrackPrevFilled" class="w-4 h-4" />
@@ -333,7 +348,7 @@ function onWheelVolume(e: WheelEvent) {
             <button
               type="button"
               class="w-8 h-8 rounded-full border-0 bg-[var(--text-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-95 flex items-center justify-center cursor-pointer shadow-sm transition-transform"
-              :title="t('desktop.dock.playPause')"
+              :title="withShortcut(t('desktop.dock.playPause'), 'togglePlay')"
               @click.stop="player.togglePlay()"
             >
               <Icon :icon="player.isPlaying ? iconPlayerPauseFilled : iconPlayerPlayFilled" class="w-4 h-4" />
@@ -342,7 +357,7 @@ function onWheelVolume(e: WheelEvent) {
             <button
               type="button"
               class="w-7 h-7 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
-              :title="t('desktop.dock.next')"
+              :title="withShortcut(t('desktop.dock.next'), 'next')"
               @click.stop="player.next()"
             >
               <Icon :icon="iconPlayerTrackNextFilled" class="w-4 h-4" />

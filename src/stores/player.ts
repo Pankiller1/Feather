@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, toRaw, watch } from 'vue';
 import { isDesktopRuntime, isDesktopUiMode } from '@/platform/runtime';
 import { canUseKugou, getMusicScope, scopedKey } from '@/services/providers/context';
 import { readScopedValue } from '@/services/providers/storage';
@@ -48,9 +48,10 @@ import {
 import { getTrackKey } from '@/services/playback/trackUtils';
 import { createListeningClock, prependRecent } from '@/utils/listeningHistory';
 import {
-  createShuffleBag,
+  createShuffleBagForQueue,
   removeIndexFromShuffleBag,
   shiftShuffleBagForInsert,
+  shuffleBoundarySize,
 } from '@/utils/shuffleBag';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
 import {
@@ -406,18 +407,20 @@ export const usePlayerStore = defineStore('player', () => {
       : Array.from({ length: queue.value.length }, (_, i) => i),
   );
 
-  function resetShuffleBag(anchorIndex = currentIndex.value) {
-    if (playMode.value !== 'shuffle' || anchorIndex < 0 || anchorIndex >= queue.value.length) {
-      shuffleBag.value = [];
-      return;
-    }
-    const pinned = new Set(pinnedQueueIndices.value.filter((i) => i !== anchorIndex));
-    const rest = createShuffleBag(queue.value.length, anchorIndex).filter((i) => !pinned.has(i));
-    shuffleBag.value = [...pinned, ...rest];
+  function buildShuffleBag(current: number) {
+    // Account archives hydrate asynchronously after a desktop provider switch.
+    const ready = !isDesktopUiMode() || (statsStore.tracksAccountId === playerScope.userId &&
+      statsStore.archiveScope.startsWith('.netease.') === (playerScope.platform === 'netease'));
+    return createShuffleBagForQueue(toRaw(queue.value), {
+      currentIndex: current,
+      history: playbackHistory.value,
+      pinned: pinnedQueueIndices.value,
+      stats: ready ? toRaw(statsStore.listenedTracks) : undefined,
+    });
   }
   function ensureShuffleBag() {
     if (playMode.value === 'shuffle' && !shuffleBag.value.length && queue.value.length > 1) {
-      resetShuffleBag();
+      shuffleBag.value = buildShuffleBag(currentIndex.value);
     }
   }
   function consumeShuffleIndex(index: number) {
@@ -448,12 +451,15 @@ export const usePlayerStore = defineStore('player', () => {
       shuffleBag.value = [index, ...shuffleBag.value.filter((i) => i !== index)];
     }
   }
+  function historyLimit() {
+    return Math.max(512, shuffleBoundarySize(queue.value.length));
+  }
   function rememberDeparture(target: number) {
     if (target === currentIndex.value || currentIndex.value < 0) return;
     resetQueueUndo();
     // Failed loads and abandoned pending requests have never played.
     if (isResolving.value || playbackStalledReason.value) return;
-    playbackHistory.value = [...playbackHistory.value.slice(-511), currentIndex.value];
+    playbackHistory.value = [...playbackHistory.value.slice(1 - historyLimit()), currentIndex.value];
   }
   function resetQueueSession() {
     resetQueueUndo();
@@ -461,6 +467,7 @@ export const usePlayerStore = defineStore('player', () => {
     atQueueEnd = false;
     playbackHistory.value = [];
     pinnedQueueIndices.value = [];
+    shuffleBag.value = [];
   }
   let lastLiveLyricSent = '';
   let lastDesktopLyricKey = '';
@@ -1034,7 +1041,8 @@ export const usePlayerStore = defineStore('player', () => {
     void echoPlayer.setFavoriteState(fav);
   });
   watch(playMode, (mode) => {
-    resetShuffleBag(currentIndex.value);
+    if (mode === 'shuffle') ensureShuffleBag();
+    else shuffleBag.value = [];
     void echoPlayer.setPlayModeState(mode);
     syncNativeContextAndCatalog();
   }, { flush: 'sync' });
@@ -2150,14 +2158,14 @@ export const usePlayerStore = defineStore('player', () => {
         : queue.value.length > 0
           ? 0
           : -1;
-    playMode.value = savedQueue.playMode || 'sequence';
     const valid = (indices?: number[]) => Array.isArray(indices)
       ? indices.filter(i => Number.isInteger(i) && i >= 0 && i < queue.value.length)
       : [];
     const pending = (indices?: number[]) => [...new Set(valid(indices).filter(i => i !== currentIndex.value))];
-    playbackHistory.value = valid(savedQueue.history).slice(-512);
+    playbackHistory.value = valid(savedQueue.history).slice(-historyLimit());
     pinnedQueueIndices.value = pending(savedQueue.pinnedIndices);
-    shuffleBag.value = playMode.value === 'shuffle' ? pending(savedQueue.shufflePending) : [];
+    shuffleBag.value = savedQueue.playMode === 'shuffle' ? pending(savedQueue.shufflePending) : [];
+    playMode.value = savedQueue.playMode || 'sequence';
     ensureShuffleBag();
     if (playMode.value === 'fm' && queue.value.length > 0) {
       activeFmMode.value = fmMode.value;
@@ -2608,6 +2616,7 @@ export const usePlayerStore = defineStore('player', () => {
       if (existingIdx >= 0) {
         rememberDeparture(existingIdx);
         consumePinnedKeyAt(existingIdx);
+        consumeShuffleIndex(existingIdx);
         currentIndex.value = existingIdx;
       } else {
         const insertAt = currentIndex.value >= 0 ? currentIndex.value + 1 : 0;
@@ -2624,13 +2633,13 @@ export const usePlayerStore = defineStore('player', () => {
       activeFmPoolId.value = -1;
       activeFmStationId.value = '';
     }
-    resetShuffleBag(currentIndex.value);
+    ensureShuffleBag();
     await loadAndPlayCurrent(true, undefined, { manualCrossfade: true });
   }
 
   async function playQueue(
     songs: Song[],
-    startIndex = 0,
+    startIndex?: number,
     mode?: PlayMode,
     options?: {
       startPositionMs?: number;
@@ -2642,7 +2651,15 @@ export const usePlayerStore = defineStore('player', () => {
     echoSystem.haptic('light');
     resetQueueSession();
     queue.value = [...songs];
-    currentIndex.value = Math.max(0, Math.min(startIndex, songs.length - 1));
+    // Shuffle All includes the first track in the draw. Explicit selections and
+    // handoffs always keep their requested start, even in shuffle mode.
+    if (mode === 'shuffle' && startIndex === undefined) {
+      const [first, ...rest] = buildShuffleBag(-1);
+      currentIndex.value = first;
+      shuffleBag.value = rest;
+    } else {
+      currentIndex.value = Math.max(0, Math.min(startIndex ?? 0, songs.length - 1));
+    }
     if (mode) playMode.value = mode;
     else if (playMode.value === 'fm') playMode.value = 'sequence';
     if (playMode.value !== 'fm') {
@@ -2650,7 +2667,7 @@ export const usePlayerStore = defineStore('player', () => {
       activeFmPoolId.value = -1;
       activeFmStationId.value = '';
     }
-    resetShuffleBag(currentIndex.value);
+    ensureShuffleBag();
     const startPositionMs = Math.max(0, Math.round(options?.startPositionMs || 0));
     const autoPlay = options?.autoPlay !== false;
     const skipCrossfade = Boolean(options?.skipCrossfade || startPositionMs > 0);
@@ -2728,7 +2745,7 @@ export const usePlayerStore = defineStore('player', () => {
       queue.value = sanitizedQueue;
       currentIndex.value = safeIdx;
       playMode.value = nextMode;
-      resetShuffleBag(safeIdx);
+      ensureShuffleBag();
       await seek(targetPosMs, { autoResume: shouldPlay });
       if (version !== sessionVersion) return false;
       if (!shouldPlay && isPlaying.value) {

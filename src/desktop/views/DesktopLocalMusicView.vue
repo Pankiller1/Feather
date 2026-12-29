@@ -318,8 +318,7 @@ async function onDropZoneDrop(e: DragEvent) {
 
 function playAll(shuffle = false) {
   if (!tableSongs.value.length) return;
-  const startIdx = shuffle ? Math.floor(Math.random() * tableSongs.value.length) : 0;
-  void player.playQueue(tableSongs.value, startIdx, shuffle ? 'shuffle' : 'sequence');
+  void player.playQueue(tableSongs.value, undefined, shuffle ? 'shuffle' : 'sequence');
 }
 
 function playGroupTracks(group: LocalGroupCard) {

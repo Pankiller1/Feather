@@ -6,7 +6,11 @@ import iconSearch from '@iconify/icons-tabler/search';
 import iconX from '@iconify/icons-tabler/x';
 import iconCurrentLocation from '@iconify/icons-tabler/current-location';
 import iconFileExport from '@iconify/icons-tabler/file-export';
+import iconCheck from '@iconify/icons-tabler/check';
+import iconRefresh from '@iconify/icons-tabler/refresh';
+import iconDownload from '@iconify/icons-tabler/download';
 import iconChecks from '@iconify/icons-tabler/checks';
+import iconSparkles from '@iconify/icons-tabler/sparkles';
 import iconTrash from '@iconify/icons-tabler/trash';
 import { tauriSystemBridge } from '@/platform/tauriBridges';
 import { isDesktopRuntime } from '@/platform/runtime';
@@ -32,7 +36,11 @@ import { usePlayerStore } from '@/stores/player';
 import { usePlaylistsStore } from '@/stores/playlists';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
+import { useDesktopShortcutLabels } from '@/desktop/useDesktopShortcutLabels';
 import { useI18n } from '@/i18n';
+import { useDesktopText } from '../desktopText';
+import { useIntelligence } from '../ai/service';
+import DesktopActionMenu from '../components/DesktopActionMenu.vue';
 import DesktopPlaylistHero from '../DesktopPlaylistHero.vue';
 import DesktopSongTable from '../DesktopSongTable.vue';
 import { useDesktopDownloadStore } from '../desktopDownloadStore';
@@ -50,8 +58,13 @@ const desktopDownloads = useDesktopDownloadStore();
 const ui = useUiStore();
 const desktop = useDesktopStore();
 const { t } = useI18n();
+const { shortcut, withShortcut } = useDesktopShortcutLabels();
+const tr = useDesktopText();
+const ai = useIntelligence();
 
 const scrollRef = ref<HTMLElement | null>(null);
+const locateButton = ref<HTMLButtonElement>();
+const showLocateFab = ref(false);
 const filterInputRef = ref<HTMLInputElement | null>(null);
 const tableRef = ref<InstanceType<typeof DesktopSongTable> | null>(null);
 
@@ -183,13 +196,13 @@ const fallbackCovers = computed(() =>
     .slice(0, 4),
 );
 
-const sortLabel = computed(() => {
-  if (sortMode.value === 'default') return t('sort.default');
-  if (sortMode.value === 'oldest') return t('desktop.playlist.sortOldest');
-  if (sortMode.value === 'title') return t('desktop.playlist.sortTitle');
-  if (sortMode.value === 'artist') return t('sort.artist');
+function sortLabel(mode: PlaylistSortMode) {
+  if (mode === 'default') return t('sort.default');
+  if (mode === 'oldest') return t('desktop.playlist.sortOldest');
+  if (mode === 'title') return t('desktop.playlist.sortTitle');
+  if (mode === 'artist') return t('sort.artist');
   return t('desktop.playlist.sortNewest');
-});
+}
 
 const availableSortModes = computed<PlaylistSortMode[]>(() =>
   isFavorite.value ? ['newest', 'oldest', 'title', 'artist'] : ['default', 'newest', 'title', 'artist'],
@@ -235,9 +248,7 @@ const subtitleMeta = computed(() => {
   return parts.join(' · ');
 });
 
-function cycleSortMode() {
-  const order = availableSortModes.value;
-  const next = order[(order.indexOf(sortMode.value) + 1) % order.length];
+function setSortMode(next: PlaylistSortMode) {
   // A saved column order would otherwise override the newly selected playlist order.
   tableRef.value?.resetSort();
   sortMode.value = next;
@@ -253,8 +264,7 @@ function playSongAt(originalIndex?: number) {
 function shufflePlay() {
   const list = tableRef.value?.getPlaybackOrder().songs ?? filteredSongs.value;
   if (!list.length) return;
-  const idx = Math.floor(Math.random() * list.length);
-  void player.playQueue(list, idx, 'shuffle');
+  void player.playQueue(list, undefined, 'shuffle');
 }
 
 function focusFilterInput() {
@@ -466,8 +476,17 @@ watch(
 
 watch(id, () => void bootstrapPlaylist());
 
-onMounted(() => void bootstrapPlaylist());
+let locateObserver: IntersectionObserver | undefined;
+onMounted(() => {
+  void bootstrapPlaylist();
+  if (!locateButton.value) return;
+  locateObserver = new IntersectionObserver(([entry]) => {
+    showLocateFab.value = !entry.isIntersecting;
+  }, { root: scrollRef.value });
+  locateObserver.observe(locateButton.value);
+});
 onUnmounted(() => {
+  locateObserver?.disconnect();
   abortSignal.aborted = true;
 });
 </script>
@@ -493,29 +512,58 @@ onUnmounted(() => {
         :fallback-covers="fallbackCovers"
         :badge-text="isFavorite ? t('library.favorites') : t('desktop.nav.playlists')"
         :track-count="filteredSongs.length"
-        :syncing="syncing"
-        :sort-label="sortLabel"
-        :show-sort="true"
-        :show-sync="true"
-        :show-download-all="filteredSongs.length > 0"
         @play-all="playSongAt()"
         @shuffle-all="shufflePlay"
-        @cycle-sort="cycleSortMode"
-        @manual-sync="syncFromCloud(true)"
-        @download-all="desktopDownloads.enqueueSongs(filteredSongs)"
-      />
+      >
+        <template #actions>
+          <DesktopActionMenu :label="tr('更多歌单操作', '更多歌單操作', 'More playlist actions')">
+            <button type="button" class="dt-menu-item" :disabled="syncing" @click="syncFromCloud(true)">
+              <Icon :icon="iconRefresh" class="w-4 h-4" :class="{ 'animate-spin': syncing }" />
+              {{ t('desktop.hero.syncLatest') }}
+            </button>
+            <button v-if="filteredSongs.length" type="button" class="dt-menu-item" @click="desktopDownloads.enqueueSongs(filteredSongs)">
+              <Icon :icon="iconDownload" class="w-4 h-4" />
+              {{ t('desktop.hero.downloadAll') }}
+            </button>
+            <button
+              v-if="ai.settings.enabled && ai.settings.organizer && songs.length" type="button" class="dt-menu-item"
+              :disabled="syncing || loading || !isCurrent()" @click="ai.openAssistant('organizer', '', { name, songs, total: totalCount })"
+            >
+              <Icon :icon="iconSparkles" class="w-4 h-4" />
+              {{ tr('AI 歌单整理师', 'AI 歌單整理師', 'AI playlist organizer') }}
+            </button>
+            <button v-if="songs.length > 1" type="button" class="dt-menu-item" data-desktop-playlist-dedupe-btn @click="dedupeModalOpen = true">
+              <Icon :icon="iconChecks" class="w-4 h-4" />
+              {{ tr('歌单查重', '歌單查重', 'Find duplicates') }}
+              <span v-if="duplicateReport.duplicateSongs.length" class="am-accent-text ml-auto">{{ duplicateReport.duplicateSongs.length }}</span>
+            </button>
+            <button v-if="filteredSongs.length" type="button" class="dt-menu-item" @click="exportPlaylistJson">
+              <Icon :icon="iconFileExport" class="w-4 h-4" />
+              {{ tr('导出歌单', '匯出歌單', 'Export playlist') }}
+            </button>
+            <div class="dt-menu-heading">{{ t('desktop.hero.sort') }}</div>
+            <button
+              v-for="mode in availableSortModes" :key="mode" type="button" class="dt-menu-item"
+              :aria-pressed="sortMode === mode" @click="setSortMode(mode)"
+            >
+              <Icon :icon="iconCheck" class="w-4 h-4" :class="{ invisible: sortMode !== mode }" />
+              {{ sortLabel(mode) }}
+            </button>
+          </DesktopActionMenu>
+        </template>
+      </DesktopPlaylistHero>
 
       <!-- Native PC Inline Filter + Locate Current Toolbar -->
-      <div class="px-8 pb-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="px-8 pb-3 dt-stage-pad-x flex items-center justify-between gap-3">
         <div
-          class="dt-liquid-pill h-9 w-[320px] max-w-full px-3 rounded-full flex items-center gap-2 focus-within:border-[var(--accent)] transition-colors"
+          class="dt-liquid-pill h-9 w-[320px] min-w-0 px-3 rounded-full flex items-center gap-2 focus-within:border-[var(--accent)] transition-colors"
         >
           <Icon :icon="iconSearch" class="w-3.5 h-3.5 text-[var(--text-tertiary)] shrink-0" />
           <input
             ref="filterInputRef"
             v-model="searchQuery"
             type="text"
-            placeholder="搜索歌名、歌手或专辑…"
+            :placeholder="tr('搜索歌名、歌手或专辑…', '搜尋歌名、歌手或專輯…', 'Filter songs, artists or albums…')"
             class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
           />
           <button
@@ -527,53 +575,24 @@ onUnmounted(() => {
             <Icon :icon="iconX" class="w-3 h-3" />
           </button>
           <kbd
-            v-else
-            class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold text-[var(--text-tertiary)] bg-[var(--bg-subtle)] leading-none"
+            v-else-if="settings.desktopGlobalShortcuts"
+            class="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded text-[9.5px] font-semibold text-[var(--text-tertiary)] bg-[var(--bg-subtle)] leading-none"
           >
-            Ctrl F
+            {{ shortcut('focusPageFilter') }}
           </kbd>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0 flex-wrap">
-          <button
-            v-if="songs.length > 1"
-            type="button"
-            class="dt-liquid-pill h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            :class="
-              duplicateReport.duplicateSongs.length > 0
-                ? 'text-[var(--text-primary)] border-[var(--accent)]/45 hover:border-[var(--accent)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            "
-            title="扫描歌单中的重复曲目并一键去重"
-            data-desktop-playlist-dedupe-btn
-            @click="dedupeModalOpen = true"
-          >
-            <Icon :icon="iconChecks" class="w-4 h-4" :class="duplicateReport.duplicateSongs.length > 0 ? 'am-accent-text' : ''" />
-            <span>{{ duplicateReport.duplicateSongs.length > 0 ? `查重 (${duplicateReport.duplicateSongs.length})` : '歌单查重' }}</span>
-          </button>
-
-          <button
-            v-if="filteredSongs.length > 0"
-            type="button"
-            class="dt-liquid-pill h-9 px-3.5 rounded-full text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            title="导出歌单曲目 JSON"
-            @click="exportPlaylistJson"
-          >
-            <Icon :icon="iconFileExport" class="w-4 h-4 text-[var(--text-secondary)]" />
-            <span>导出歌单</span>
-          </button>
-
-          <button
-            type="button"
-            class="dt-liquid-pill h-9 px-3.5 rounded-full text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            :title="`${t('desktop.table.locateCurrent')} (Ctrl+L)`"
-            data-desktop-playlist-locate-btn
-            @click="triggerLocateCurrent"
-          >
-            <Icon :icon="iconCurrentLocation" class="w-4 h-4 am-accent-text" />
-            <span>{{ t('desktop.table.locateCurrent') }}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          class="dt-liquid-pill shrink-0 h-9 px-3.5 rounded-full text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          :title="withShortcut(t('desktop.table.locateCurrent'), 'locateCurrent')"
+          ref="locateButton"
+          data-desktop-playlist-locate-btn
+          @click="triggerLocateCurrent"
+        >
+          <Icon :icon="iconCurrentLocation" class="w-4 h-4 am-accent-text" />
+          <span>{{ t('desktop.table.locateCurrent') }}</span>
+        </button>
       </div>
 
       <div v-if="loading && !songs.length" class="px-8 space-y-2 pb-28 dt-stage-pad">
@@ -585,6 +604,7 @@ onUnmounted(() => {
         ref="tableRef"
         :songs="filteredSongs"
         :playlist-context="playlistContext"
+        :show-locate-fab="showLocateFab"
         :sort-persist-key="cacheKey"
         :scroll-container="scrollRef"
         :empty-text="searchQuery.trim() ? t('playlist.notFound', { query: searchQuery }) : t('desktop.table.empty')"

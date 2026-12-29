@@ -858,6 +858,7 @@ const moduleLoaders: Record<string, () => Promise<{ default?: KugouModuleFn } | 
   },
   '/playlist/import': () => import('@kugou/module/import_playlist.js'),
   '/ai/recommend': () => import('@kugou/module/ai_recommend.js'),
+  '/krm/audio': () => import('@kugou/module/krm_audio.js'),
   '/audio/related': () => import('@kugou/module/audio_related.js'),
   '/top/playlist': () => import('@kugou/module/top_playlist.js'),
   '/artist/follow/newsongs': () => import('@kugou/module/artist_follow_newsongs.js'),

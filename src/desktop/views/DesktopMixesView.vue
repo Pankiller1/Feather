@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconPlus from '@iconify/icons-tabler/plus';
+import iconSparkles from '@iconify/icons-tabler/sparkles';
 import iconBack from '@iconify/icons-tabler/chevron-left';
 import iconPlay from '@iconify/icons-tabler/player-play-filled';
 import iconShuffle from '@iconify/icons-tabler/arrows-shuffle';
@@ -10,20 +11,14 @@ import iconEdit from '@iconify/icons-tabler/edit';
 import iconTrash from '@iconify/icons-tabler/trash';
 import { useI18n } from '@/i18n';
 import { usePlayerStore } from '@/stores/player';
-import { usePlaylistsStore } from '@/stores/playlists';
-import { useStatsStore } from '@/stores/stats';
 import { useUiStore } from '@/stores/ui';
 import type { Song } from '@/types/music';
-import { formatLocalMonth } from '@/utils/date';
-import { shiftMonthKey } from '@/utils/monthlyReport';
-import { getPlaylistCacheKey } from '@/services/playback/playlistCoverResolver';
-import { readPlaylistSnapshot } from '@/services/playback/playlistSnapshotCache';
+import { useIntelligence } from '../ai/service';
 import { useDesktopStore } from '../desktopState';
-import { useDesktopLocalLibraryStore } from '../desktopLocalLibraryStore';
-import { localTrackToSong } from '../localAudioHelper';
+import { useMixPool } from '../useMixPool';
 import { useDesktopText } from '../desktopText';
 import { useDesktopMixesStore, type SavedMix } from '../desktopMixesStore';
-import { collectMixCandidates, mixPresets, resolveMix, type MixPreset, type MixRecipe } from '../smartMixes';
+import { mixPresets, resolveMix, type MixPreset, type MixRecipe } from '../smartMixes';
 import DesktopMixArt from '../components/DesktopMixArt.vue';
 import DesktopMixEditor from '../components/DesktopMixEditor.vue';
 import DesktopSongTable from '../DesktopSongTable.vue';
@@ -34,16 +29,13 @@ const route = useRoute();
 const router = useRouter();
 const mixes = useDesktopMixesStore();
 const player = usePlayerStore();
-const stats = useStatsStore();
-const local = useDesktopLocalLibraryStore();
-const playlists = usePlaylistsStore();
+const ai = useIntelligence();
+const { pool, now } = useMixPool();
 const desktop = useDesktopStore();
 const ui = useUiStore();
 const scroll = ref<HTMLElement>();
 const search = ref<HTMLInputElement>();
 const keyword = ref('');
-const now = ref(new Date());
-const favorites = shallowRef<Song[]>([]);
 const editor = shallowRef<{ edit?: SavedMix; template?: MixRecipe }>();
 const confirming = ref(false);
 
@@ -55,27 +47,6 @@ const presetText = computed(() => ({
   midnight: [tr('深夜循环','深夜循環','After Hours'), tr('夜里十点到清晨五点的常听曲目','夜裡十點到清晨五點的常聽曲目','Your favorites from 10 pm to 5 am')],
   lossless: [tr('无损精选','無損精選','Lossless Favorites'), tr('喜欢的本地无损音乐','喜歡的本機無損音樂','Liked lossless tracks on this Mac')],
   anniversary: [tr('那年今日','那年今日','A Year Ago'), tr('去年这个月听过的歌','去年這個月聽過的歌曲','What you played this month last year')],
-}));
-
-let timer: ReturnType<typeof setInterval>;
-onMounted(() => {
-  void local.hydrateOnce();
-  timer = setInterval(() => { now.value = new Date(); }, 60_000);
-});
-onUnmounted(() => clearInterval(timer));
-watch(() => [playlists.favoritePlaylist, playlists.playlistMutationSeq] as const, async ([fav], _, cleanup) => {
-  let cancelled = false;
-  cleanup(() => { cancelled = true; });
-  favorites.value = [];
-  if (!fav) return;
-  const snap = await readPlaylistSnapshot(getPlaylistCacheKey(fav));
-  if (!cancelled && snap) favorites.value = snap.songs;
-}, { immediate: true });
-const library = computed(() => local.tracks.map(localTrackToSong));
-const anniversaryStats = computed(() => stats.monthly[shiftMonthKey(formatLocalMonth(now.value), -12)]?.songs);
-const pool = computed(() => collectMixCandidates({
-  library: library.value, favorites: [...favorites.value, ...player.cloudFavoriteSongs, ...player.localFavorites], recent: player.recentPlays,
-  listened: stats.listenedTracks, stats: stats.songs, anniversaryStats: anniversaryStats.value, isLiked: player.isSongFavorite, now: now.value,
 }));
 
 interface Card {
@@ -129,7 +100,7 @@ async function remove(id: string) {
 }
 function play(songs: Song[], shuffle = false) {
   if (!songs.length) return;
-  void player.playQueue(songs, shuffle ? Math.floor(Math.random()*songs.length) : 0, shuffle ? 'shuffle' : 'sequence');
+  void player.playQueue(songs, undefined, shuffle ? 'shuffle' : 'sequence');
 }
 </script>
 
@@ -141,6 +112,12 @@ function play(songs: Song[], shuffle = false) {
         <h1 v-else class="dt-apple-title">{{ heading }}</h1>
         <div class="flex flex-wrap gap-2 items-center">
           <input ref="search" v-model="keyword" type="search" :placeholder="current ? t('playlist.searchPlaceholder') : tr('筛选歌单','篩選播放列表','Filter playlists')" />
+          <button
+            v-if="ai.settings.enabled && ai.settings.organizer" type="button" class="dt-ghost-btn"
+            @click="ai.openAssistant('organizer', '', current ? { name: current.name, songs: current.songs } : undefined)"
+          >
+            <Icon :icon="iconSparkles" />{{ tr('AI 歌单整理师', 'AI 歌單整理師', 'AI playlist organizer') }}
+          </button>
           <button v-if="!current" class="action" @click="editor = {}">
             <Icon :icon="iconPlus" />{{ tr('新建智能歌单','新增智慧型播放列表','New Smart Playlist') }}
           </button>

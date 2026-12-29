@@ -32,6 +32,7 @@ import { canUseKugou } from '@/services/providers/context';
 import { usePluginsStore } from '@/stores/plugins';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
+import { useDesktopShortcutLabels } from '@/desktop/useDesktopShortcutLabels';
 import { useI18n } from '@/i18n';
 import { useDesktopStore } from './desktopState';
 import DesktopAudioFxPopover from './components/DesktopAudioFxPopover.vue';
@@ -53,6 +54,7 @@ const ui = useUiStore();
 const desktop = useDesktopStore();
 const connect = useConnectStore();
 const { t } = useI18n();
+const { withShortcut } = useDesktopShortcutLabels();
 const tr = useDesktopText();
 const moreAnchor = ref<HTMLButtonElement>();
 
@@ -230,7 +232,8 @@ const climaxSpan = computed(() => {
 });
 
 const hoverScrubTooltip = computed(() => {
-  const cur = formatTime(hoverPreviewMs.value);
+  const time = formatTime(hoverPreviewMs.value);
+  const cur = scrubbing.value ? `${time} / ${formatTime(durationMs.value)}` : time;
   const span = climaxSpan.value;
   if (span && hoverRatio.value !== null && hoverRatio.value >= span.startRatio && hoverRatio.value <= span.endRatio) {
     return `${t('desktop.climax.tooltip', { start: formatTime(span.startMs), end: formatTime(span.endMs) })} · ${cur}`;
@@ -254,13 +257,14 @@ function ratioFromPointer(clientX: number): number {
 }
 
 function onScrubDown(e: PointerEvent) {
-  if (!song.value || durationMs.value <= 0) return;
+  if (!song.value || durationMs.value <= 0 || e.button !== 0 || !e.isPrimary) return;
   scrubbing.value = true;
-  scrubRatio.value = ratioFromPointer(e.clientX);
+  onScrubMove(e);
   (e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId);
 }
 
 function onScrubMove(e: PointerEvent) {
+  if (!e.isPrimary) return;
   const r = ratioFromPointer(e.clientX);
   hoverRatio.value = r;
   if (scrubbing.value) {
@@ -269,9 +273,10 @@ function onScrubMove(e: PointerEvent) {
 }
 
 function onScrubUp(e: PointerEvent) {
-  if (!scrubbing.value) return;
+  if (!scrubbing.value || !e.isPrimary) return;
   const finalRatio = ratioFromPointer(e.clientX);
   scrubbing.value = false;
+  hoverRatio.value = null;
   if (durationMs.value > 0) {
     const targetMs = Math.round(finalRatio * durationMs.value);
     postSeekTargetMs = targetMs;
@@ -627,7 +632,7 @@ onUnmounted(() => {
             type="button"
             class="w-8 h-8 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
             :disabled="!player.queue.length"
-            :title="t('desktop.dock.prev')"
+            :title="withShortcut(t('desktop.dock.prev'), 'previous')"
             @click="player.previous()"
           >
             <Icon :icon="iconPlayerTrackPrevFilled" class="w-[18px] h-[18px]" />
@@ -637,7 +642,7 @@ onUnmounted(() => {
             type="button"
             class="dt-spring-press w-9 h-9 rounded-full border-0 bg-[var(--text-primary)] text-[var(--bg-canvas)] hover:scale-[1.06] active:scale-95 flex items-center justify-center cursor-pointer transition-transform shadow-sm"
             :disabled="!song"
-            :title="t('desktop.dock.playPause')"
+            :title="withShortcut(t('desktop.dock.playPause'), 'togglePlay')"
             @click="player.togglePlay()"
           >
             <Transition name="dt-icon-morph" mode="out-in">
@@ -653,7 +658,7 @@ onUnmounted(() => {
             type="button"
             class="w-8 h-8 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
             :disabled="!player.queue.length"
-            :title="t('desktop.dock.next')"
+            :title="withShortcut(t('desktop.dock.next'), 'next')"
             @click="player.next()"
           >
             <Icon :icon="iconPlayerTrackNextFilled" class="w-[18px] h-[18px]" />
@@ -697,12 +702,13 @@ onUnmounted(() => {
 
           <div
             ref="scrubberRef"
-            class="group relative flex-1 h-4 flex items-center cursor-pointer touch-none"
+            class="group relative flex-1 h-6 -my-1 flex items-center cursor-pointer touch-none"
             @pointerdown="onScrubDown"
             @pointermove="onScrubMove"
             @pointerup="onScrubUp"
             @pointercancel="onScrubCancel"
-            @pointerleave="hoverRatio = null"
+            @lostpointercapture="onScrubCancel"
+            @pointerleave="!scrubbing && (hoverRatio = null)"
           >
             <div class="relative w-full h-[4px] group-hover:h-[5.5px] rounded-full bg-[var(--bg-subtle)] overflow-hidden transition-all">
               <div
@@ -738,8 +744,8 @@ onUnmounted(() => {
 
             <div
               v-if="hoverRatio !== null && durationMs > 0"
-              class="dt-popover absolute -top-7 -translate-x-1/2 px-2.5 py-0.5 rounded-lg text-[10.5px] font-semibold text-[var(--text-primary)] tabular-nums whitespace-nowrap pointer-events-none z-10"
-              :style="{ left: `${(hoverRatio * 100).toFixed(2)}%` }"
+              class="dt-popover dt-scrub-time absolute bottom-[64px] -translate-x-1/2 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold text-[var(--text-primary)] tabular-nums whitespace-nowrap pointer-events-none z-10"
+              :style="{ '--scrub-position': (hoverRatio * 100) + '%' }"
               data-dock-hover-bubble
             >
               {{ hoverScrubTooltip }}
@@ -897,6 +903,11 @@ onUnmounted(() => {
   box-sizing: border-box;
 }
 
+.dt-scrub-time {
+  left: var(--scrub-position);
+  background: var(--dt-canvas-solid);
+}
+
 .dt-dock-right {
   min-width: 0;
 }
@@ -1004,6 +1015,10 @@ onUnmounted(() => {
     gap: 2px 6px;
     height: var(--dock-height);
     padding: 6px 10px;
+  }
+  .dt-scrub-time {
+    bottom: 86px;
+    translate: calc(-1 * var(--scrub-position)) 0;
   }
   .dt-dock-controls {
     grid-area: 2 / 1 / 3 / -1;

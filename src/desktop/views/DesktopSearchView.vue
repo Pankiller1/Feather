@@ -18,7 +18,9 @@ import { echoSystem } from '@/native/echoSystem';
 import { useNetworkStore } from '@/stores/network';
 import { usePlayerStore } from '@/stores/player';
 import { usePluginsStore } from '@/stores/plugins';
+import { useDesktopShortcutLabels } from '@/desktop/useDesktopShortcutLabels';
 import { useI18n } from '@/i18n';
+import { artistRoute, albumRoute } from '../searchRoutes';
 import { useDesktopStore } from '../desktopState';
 import DesktopSongTable from '../DesktopSongTable.vue';
 import DesktopCoverCard from '../components/DesktopCoverCard.vue';
@@ -39,6 +41,7 @@ const player = usePlayerStore();
 const plugins = usePluginsStore();
 const desktop = useDesktopStore();
 const { t, effectiveLocale } = useI18n();
+const { shortcut } = useDesktopShortcutLabels();
 
 const scrollRef = ref<HTMLElement | null>(null);
 const submittedQuery = ref('');
@@ -158,20 +161,6 @@ function clearSearch() {
 function clearHistory() {
   history.value = [];
   void echoSystem.kvSetJson(scopedKey(HISTORY_KEY, scope), []);
-}
-
-function openArtist(art: ArtistSummary) {
-  void router.push({
-    path: `/artist/${encodeURIComponent(art.id)}`,
-    query: { name: art.name, avatar: art.avatar },
-  });
-}
-
-function openAlbum(al: AlbumSummary) {
-  void router.push({
-    path: `/album/${encodeURIComponent(al.id)}`,
-    query: { name: al.name, cover: al.coverUrl, artist: al.artist, artistId: al.artistId || '' },
-  });
 }
 
 function openPlaylist(pl: PlaylistSummary) {
@@ -340,7 +329,7 @@ watch(
               :circle="true"
               :show-play="false"
               fallback-icon="user"
-              @open="openArtist(art)"
+              @open="router.push(artistRoute(art))"
             />
           </div>
         </div>
@@ -356,8 +345,8 @@ watch(
               :subtitle="al.publishDate ? `${al.artist} · ${al.publishDate.slice(0, 4)}` : al.artist"
               :cover-url="al.coverUrl"
               fallback-icon="disc"
-              @open="openAlbum(al)"
-              @play="openAlbum(al)"
+              @open="router.push(albumRoute(al))"
+              @play="router.push(albumRoute(al))"
             />
           </div>
         </div>
@@ -387,8 +376,8 @@ watch(
         <div>
           <div class="text-[11px] font-bold uppercase tracking-[0.14em] am-accent-text mb-1">BROWSE & DISCOVER</div>
           <h1 class="dt-apple-title">{{ t('desktop.search.discoverTitle') }}</h1>
-          <p class="text-[12.5px] text-[var(--text-secondary)] mt-1.5 mb-0">
-            {{ t('desktop.search.discoverHint') }}
+          <p v-if="shortcut('focusSearch')" class="text-[12.5px] text-[var(--text-secondary)] mt-1.5 mb-0">
+            {{ t('desktop.search.discoverHint', { shortcut: shortcut('focusSearch') }) }}
           </p>
         </div>
 

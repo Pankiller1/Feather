@@ -25,7 +25,8 @@ import iconHeartFilled from '@iconify/icons-tabler/heart-filled';
 import iconPlaylist from '@iconify/icons-tabler/playlist';
 import iconPlus from '@iconify/icons-tabler/plus';
 import iconRefresh from '@iconify/icons-tabler/refresh';
-import iconArrowsSort from '@iconify/icons-tabler/arrows-sort';
+import iconCheck from '@iconify/icons-tabler/check';
+import DesktopActionMenu from './components/DesktopActionMenu.vue';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
 import iconArrowsShuffle from '@iconify/icons-tabler/arrows-shuffle';
 import iconTrash from '@iconify/icons-tabler/trash';
@@ -162,7 +163,7 @@ const libraryNav = computed(() =>
 const sections = computed(() => {
   const groups = navGroups(settings.desktopSidebarOrder, settings.desktopPinnedNavIds);
   const visible = [...discoverNav.value, ...libraryNav.value]
-    .filter(item => kugouActive.value || ['home', 'daily', 'library', 'local'].includes(item.id));
+    .filter(item => kugouActive.value || ['home', 'daily', 'library', 'local', 'mixes'].includes(item.id));
   const items = (group: string[]) => group.flatMap(id => visible.filter(item => item.id === id));
   return [
     { id: 'pinned', label: tr('置顶','置頂','Pinned'), items: items(groups.pinned) },
@@ -246,17 +247,11 @@ const otherCreatedPlaylists = computed<PlaylistSummary[]>(() => {
 
 const collectedPlaylistsSorted = computed<PlaylistSummary[]>(() => sortList(playlistsStore.collectedPlaylists));
 
-const sortTooltip = computed(() => {
-  if (sortMode.value === 'count') return `${t('desktop.sidebar.sortPlaylists')} · ${t('desktop.sidebar.sortCount')}`;
-  if (sortMode.value === 'name') return `${t('desktop.sidebar.sortPlaylists')} · ${t('desktop.sidebar.sortName')}`;
-  return `${t('desktop.sidebar.sortPlaylists')} · ${t('desktop.sidebar.sortDefault')}`;
-});
-
-function cycleSortMode() {
-  const order: SidebarSortMode[] = ['default', 'count', 'name'];
-  const next = order[(order.indexOf(sortMode.value) + 1) % order.length];
-  sortMode.value = next;
-}
+const sortOptions = computed(() => [
+  { mode: 'default', label: t('desktop.sidebar.sortDefault') },
+  { mode: 'count', label: t('desktop.sidebar.sortCount') },
+  { mode: 'name', label: t('desktop.sidebar.sortName') },
+] as const);
 
 async function refreshPlaylistsFromCloud() {
   if (!kugouActive.value || platforms.switching) return;
@@ -327,8 +322,7 @@ async function quickPlayPlaylist(pl: PlaylistSummary, shuffle = false) {
       ? resolveFavoriteQuickPlaySongs(tracks)
       : sortPlaylistSongs(tracks, await readPlaylistSortPref(cacheKey, false));
     if (!current()) return;
-    const idx = shuffle ? Math.floor(Math.random() * ordered.length) : 0;
-    void player.playQueue(ordered, idx, shuffle ? 'shuffle' : 'sequence');
+    void player.playQueue(ordered, undefined, shuffle ? 'shuffle' : 'sequence');
   } else {
     openPlaylist(pl);
   }
@@ -540,42 +534,33 @@ onUnmounted(() => {
           </span>
 
           <div class="flex items-center gap-0.5 shrink-0">
+            <DesktopActionMenu compact :label="tr('更多歌单操作', '更多歌單操作', 'More playlist actions')">
+              <button type="button" class="dt-menu-item" :disabled="refreshingPlaylists" @click="refreshPlaylistsFromCloud">
+                <Icon :icon="iconRefresh" class="w-4 h-4" :class="{ 'animate-spin': refreshingPlaylists }" />
+                {{ t('desktop.sidebar.refreshPlaylists') }}
+              </button>
+              <button type="button" class="dt-menu-item" data-sidebar-import-playlist-btn @click="desktop.openImportModal()">
+                <Icon :icon="iconLink" class="w-4 h-4" />
+                {{ t('desktop.import.title') }}
+              </button>
+              <div class="dt-menu-heading">{{ t('desktop.sidebar.sortPlaylists') }}</div>
+              <button
+                v-for="option in sortOptions" :key="option.mode" type="button" class="dt-menu-item"
+                :aria-pressed="sortMode === option.mode" @click="sortMode = option.mode"
+              >
+                <Icon :icon="iconCheck" class="w-4 h-4" :class="{ invisible: sortMode !== option.mode }" />
+                {{ option.label }}
+              </button>
+            </DesktopActionMenu>
             <button
               type="button"
-              class="w-5.5 h-5.5 rounded-md border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center justify-center cursor-pointer transition-colors"
-              :class="sortMode !== 'default' ? 'am-accent-text' : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'"
-              :title="sortTooltip"
-              @click="cycleSortMode"
-            >
-              <Icon :icon="iconArrowsSort" class="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              class="w-5.5 h-5.5 rounded-md border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
-              :title="t('desktop.sidebar.refreshPlaylists')"
-              :disabled="refreshingPlaylists"
-              @click="refreshPlaylistsFromCloud"
-            >
-              <Icon :icon="iconRefresh" class="w-3.5 h-3.5" :class="{ 'animate-spin': refreshingPlaylists }" />
-            </button>
-            <button
-              type="button"
-              class="w-5.5 h-5.5 rounded-md border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
-              :title="t('desktop.import.title')"
-              data-sidebar-import-playlist-btn
-              @click="desktop.openImportModal()"
-            >
-              <Icon :icon="iconLink" class="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              class="w-5.5 h-5.5 rounded-md border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
+              class="w-6.5 h-6.5 rounded-md border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
               :title="t('desktop.sidebar.newPlaylist')"
               data-sidebar-new-playlist-btn
               @mousedown.stop
               @click="toggleCreatePlaylistPopover($event)"
             >
-              <Icon :icon="iconPlus" class="w-3.5 h-3.5" />
+              <Icon :icon="iconPlus" class="w-4 h-4" />
             </button>
           </div>
         </div>

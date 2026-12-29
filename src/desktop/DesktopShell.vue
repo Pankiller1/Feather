@@ -40,6 +40,7 @@ import DesktopImportPlaylistModal from './components/DesktopImportPlaylistModal.
 import DesktopTrackDiagnosticsModal from './components/DesktopTrackDiagnosticsModal.vue';
 import { resolveDesktopRouteComponent } from './desktopRouteMap';
 import { useDesktopStore } from './desktopState';
+import { useIntelligence } from './ai/service';
 import { useDesktopShortcuts } from './useDesktopShortcuts';
 import { useDesktopOverlayScrollbars } from './useDesktopOverlayScrollbars';
 import { importDroppedAudioFiles } from './localAudioHelper';
@@ -55,11 +56,13 @@ const settings = useSettingsStore();
 const stats = useStatsStore();
 const ui = useUiStore();
 const desktop = useDesktopStore();
+const ai = useIntelligence();
+const MusicAssistant = defineAsyncComponent(() => import('./ai/MusicAssistant.vue'));
 const connect = useConnectStore();
 const { t } = useI18n();
 const platforms = usePlatformsStore();
 const readyForConnect = computed(() => canUseKugou() && !platforms.switching && plugins.hasDeviceConnectCapability);
-const sharedPage = (name: unknown) => name === 'desktop-local' || name === 'desktop-settings';
+const sharedPage = (name: unknown) => name === 'desktop-local' || name === 'desktop-settings' || name === 'desktop-mixes';
 const DesktopNeteaseView = defineAsyncComponent(() => import('./views/DesktopNeteaseView.vue'));
 const DesktopNeteaseLibraryDialog = defineAsyncComponent(() => import('./components/DesktopNeteaseLibraryDialog.vue'));
 const netease = useNeteaseStore();
@@ -95,6 +98,7 @@ const removeSessionGuard = router.beforeEach(to => {
 
 watch(() => platforms.switching, switching => {
   if (!switching) return;
+  ai.closeAssistant();
   desktop.searchOpen = false;
   desktop.closeImmersive();
   desktop.closeDockPopover();
@@ -1255,5 +1259,6 @@ onUnmounted(() => {
     <DesktopImportPlaylistModal v-if="canUseKugou()" />
     <DesktopNeteaseLibraryDialog v-if="!canUseKugou() && neteaseLibrary.dialog" />
     <DesktopTrackDiagnosticsModal />
+    <MusicAssistant v-if="ai.assistant && !platforms.switching" :key="getScopeRevision()" :start="ai.assistant" />
   </div>
 </template>

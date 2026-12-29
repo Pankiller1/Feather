@@ -104,8 +104,7 @@ const dailyPlaylistContext = computed<PlaylistActionContext>(() => ({
 
 function shufflePlay() {
   if (!songs.value.length) return;
-  const idx = Math.floor(Math.random() * songs.value.length);
-  void player.playQueue(songs.value, idx, 'shuffle');
+  void player.playQueue(songs.value, undefined, 'shuffle');
 }
 
 onMounted(() => void loadDaily(false));

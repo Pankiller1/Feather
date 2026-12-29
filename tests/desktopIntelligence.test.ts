@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { echoSystem } from '@/native/echoSystem';
 import * as http from '@/native/echoHttp';
-import { chat, defaults, normalizeBase } from '@/desktop/ai/client';
+import { aiError, chat, cleanSettings, defaults, normalizeBase, OPENCODE_GO_MODEL, OPENCODE_GO_URL, providerFor } from '@/desktop/ai/client';
 import { directorInput, directionId, parseDirection, sceneAt } from '@/desktop/ai/director';
 import { parseReading, readingInput } from '@/desktop/ai/reading';
 import { useIntelligence } from '@/desktop/ai/service';
@@ -25,7 +25,8 @@ const refs = { 'private-hash': entry };
 const report = { title: '封面', keywords: ['流行'], lead: '开头', body: '正文', closing: '结尾', picks: [0] };
 const cue = { start: 0, label: 'intro', hue: 200, light: 30, x: 10, rain: 'light' };
 const plan = { name: '雨夜', scenes: [cue, { ...cue, start: 40, x: 80, rain: 'heavy' }] };
-const config = { ...defaults, enabled: true };
+const config = { ...defaults, enabled: true, base: 'https://other.test/v1' };
+const go = { ...config, base: OPENCODE_GO_URL, model: OPENCODE_GO_MODEL };
 function response(content: string, status = 200): http.NativeHttpResponse {
   return { status, body: JSON.stringify({ choices: [{ message: { content } }] }), headers: {}, url: '', bodyEncoding: 'utf8', setCookies: [] };
 }
@@ -44,14 +45,64 @@ describe('AI transport', () => {
     const request = vi.spyOn(http, 'nativeHttpRequest').mockResolvedValue(response('{"ok":true}'));
     expect(await chat(config, 'test-only', 'zh-CN', 'test', {})).toEqual({ ok: true });
     const params = request.mock.calls[0][0];
-    expect(params.url).toBe('https://opencode.ai/inference/openai/v1/chat/completions');
+    expect(params.url).toBe('https://other.test/v1/chat/completions');
     expect(params.followRedirects).toBe(false);
     expect(params.headers?.Authorization).toBe('Bearer test-only');
+    expect(params.headers?.['x-opencode-session']).toBeUndefined();
     expect(params.body).not.toContain('test-only');
     request.mockResolvedValueOnce(response('raw error with secrets', 401));
     await expect(chat(config, 'test-only', 'en', '', {})).rejects.toThrow('key');
     request.mockResolvedValueOnce(response('<html>oops'));
     await expect(chat(config, 'test-only', 'en', '', {})).rejects.toThrow('format');
+  });
+
+  it.each(['https://opencode.ai/inference/go/openai/v1', 'https://opencode.ai/zen/go/v1', 'https://opencode.ai/inference/go/v1'])(
+    'uses Go session headers and a bare model ID without changing the saved endpoint %s', async base => {
+      const request = vi.spyOn(http, 'nativeHttpRequest').mockResolvedValue(response('{"ok":true}'));
+      const saved = cleanSettings({ ...go, base: base + '/chat/completions/', model: 'opencode-go/glm-5.3-flash' });
+      expect(providerFor(saved.base)).toBe('go');
+      expect(saved.model).toBe('glm-5.3-flash');
+      await chat(saved, 'test-only', 'en', 'test', {});
+      const params = request.mock.calls[0][0];
+      expect(params.url).toBe(base + '/chat/completions');
+      expect(params.headers).toMatchObject({
+        'User-Agent': expect.stringMatching(/^Feather\/\d+\.\d+\.\d+/),
+        'x-opencode-session': expect.stringMatching(/^ses_[a-f0-9]{32}$/),
+        Authorization: 'Bearer test-only',
+      });
+      expect(JSON.parse(params.body!)).toMatchObject({ model: 'glm-5.3-flash', stream: false });
+    },
+  );
+
+  it.each([
+    [400, 'MissingSessionID', 'x-opencode-session'],
+    [403, 'EntitlementError', '订阅'],
+    [400, 'ModelNotFound', '模型 ID'],
+    [400, 'RegionError', '地区'],
+    [400, 'UnknownError', 'OpenCode Go'],
+  ] as const)('maps HTTP %s %s to a safe message without retrying a paid endpoint', async (status, type, expected) => {
+    const request = vi.spyOn(http, 'nativeHttpRequest').mockResolvedValue({
+      ...response('', status), body: JSON.stringify({ type: 'error', error: { type, message: 'private-value' } }),
+    });
+    const failure = await chat(go, 'test-only', 'en', 'test', {}).catch(err => err);
+    const message = aiError(failure, cn => cn);
+    expect(message).toContain(expected);
+    expect(message).toContain('HTTP ' + status);
+    expect(message).not.toContain('private-value');
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][0].url).toBe('https://opencode.ai/inference/go/openai/v1/chat/completions');
+  });
+
+  it('keeps Go routing, model normalization and headers out of other providers', async () => {
+    const request = vi.spyOn(http, 'nativeHttpRequest').mockResolvedValue(response('{"ok":true}'));
+    const other = { ...config, base: 'https://other.test/inference/go/openai/v1', model: 'opencode-go/custom' };
+    await chat(other, 'test-only', 'en', 'test', {});
+    const params = request.mock.calls[0][0];
+    expect(params.headers?.['x-opencode-session']).toBeUndefined();
+    expect(JSON.parse(params.body!).model).toBe('opencode-go/custom');
+    expect(providerFor('https://opencode.ai/inference/openai/v1')).toBe('custom');
+    expect(defaults.base).toBe(OPENCODE_GO_URL);
+    expect(request).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -118,10 +169,33 @@ describe('Device-only AI settings and history', () => {
     await ai.generate('echo', 'en', '', {}, a => a);
     expect(request).not.toHaveBeenCalled();
     await ai.save(config, 'dummy-secret');
+    await expect(ai.test(go, '')).rejects.toThrow('key');
+    expect(request).not.toHaveBeenCalled();
     expect(JSON.stringify(ai.$state)).not.toContain('dummy-secret');
     expect(JSON.stringify([...disk.values()])).not.toContain('dummy-secret');
     await ai.test({ ...config, base: 'https://new.test/v1' }, '');
     expect(request.mock.calls[0][0].headers?.Authorization).toBeUndefined();
+  });
+  it('reuses Go sessions for retries and isolates tests, tracks, features and accounts', async () => {
+    const ai = useIntelligence();
+    await vi.waitFor(() => expect(ai.ready).toBe(true));
+    await ai.save(go, 'test-only');
+    const request = vi.spyOn(http, 'nativeHttpRequest').mockResolvedValue(response('{"ok":true}'));
+    await ai.test(go, '');
+    await ai.test(go, '');
+    for (const track of ['private-track', 'private-track', 'other-track']) {
+      await ai.generate('director', 'en', '', {}, a => a, track);
+    }
+    await ai.generate('echo', 'en', '', {}, a => a, 'this-month');
+    await ai.generate('magazine', 'en', '', {}, a => a, 'this-month');
+    useStatsStore().archiveScope = '.guest';
+    await ai.generate('magazine', 'en', '', {}, a => a, 'this-month');
+    const ids = request.mock.calls.map(([options]) => options.headers?.['x-opencode-session']);
+    expect(ids).toHaveLength(8);
+    expect(ids.every(id => id?.match(/^ses_[a-f0-9]{32}$/))).toBe(true);
+    expect(ids[0]).toBe(ids[1]);
+    expect(ids[2]).toBe(ids[3]);
+    expect(new Set(ids).size).toBe(6);
   });
   it('restores prior creations, discards a late answer on account change and clears only one account', async () => {
     disk.set('desktop.ai.service.v1', config);

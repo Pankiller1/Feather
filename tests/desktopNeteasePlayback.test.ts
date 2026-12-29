@@ -53,9 +53,9 @@ describe('NetEase desktop playback actions', () => {
     expect(player.playQueue).toHaveBeenCalledWith(duplicate, 503, undefined);
     await actions.play();
     expect(player.playQueue).toHaveBeenLastCalledWith(duplicate, 0, 'sequence');
-    vi.spyOn(Math, 'random').mockReturnValue(0.5);
     await actions.play(undefined, true);
-    expect(player.playQueue).toHaveBeenLastCalledWith(duplicate, 263, 'shuffle');
+    // The player weights the first track using the full, playable queue.
+    expect(player.playQueue).toHaveBeenLastCalledWith(duplicate, undefined, 'shuffle');
     expect(neteaseCatalog.fetchAllPlaylistTracks).toHaveBeenCalledTimes(1);
   });
 

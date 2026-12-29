@@ -355,7 +355,7 @@ body.is-desktop-mode *::-webkit-scrollbar-corner,
 }
 .dt-mac-workspace .dt-nav-item { height: 32px; }
 .dt-mac-workspace .dt-player-dock {
-  --dt-dock-bg: color-mix(in srgb, var(--dt-frame-bg) 89%, transparent);
+  --dt-dock-bg: color-mix(in srgb, var(--dt-frame-bg) 95%, transparent);
   --lg-refract-bg: var(--dt-dock-bg);
 }
 
@@ -369,6 +369,10 @@ body.is-desktop-mode *::-webkit-scrollbar-corner,
   grid-template-rows: 1fr;
   grid-template-columns: minmax(0, 1fr);
   border-bottom: 1px solid var(--dt-hairline);
+}
+
+[data-quick-results] .dt-rail-suggestions-scroll {
+  max-height: min(364px, calc(54vh / var(--dt-ui-scale)));
 }
 
 .dt-rail-suggestions-scroll {
@@ -586,8 +590,8 @@ html.dark[data-liquid-glass="crystal"] {
   border: 0.5px solid var(--dt-glass-border);
   border-radius: var(--dt-radius-dock);
   box-shadow: var(--lg-prism-rim, var(--dt-glass-specular)), var(--dt-dock-shadow);
-  -webkit-backdrop-filter: blur(max(var(--lg-blur-control, 24px), 22px)) saturate(var(--lg-sat, 195%));
-  backdrop-filter: blur(max(var(--lg-blur-control, 24px), 22px)) saturate(var(--lg-sat, 195%));
+  -webkit-backdrop-filter: blur(max(var(--lg-blur-control, 24px), 32px)) saturate(var(--lg-sat, 195%));
+  backdrop-filter: blur(max(var(--lg-blur-control, 24px), 32px)) saturate(var(--lg-sat, 195%));
   transition:
     background var(--dt-duration-normal) var(--dt-ease-apple),
     border-color var(--dt-duration-normal) var(--dt-ease-apple),
@@ -636,14 +640,14 @@ html.dark[data-liquid-glass="crystal"] {
   position: absolute;
   inset-inline: 0;
   bottom: 0;
-  height: 108px;
+  height: 120px;
   pointer-events: none;
   z-index: 25;
-  opacity: var(--lg-refract-veil-opacity, 0.72);
+  opacity: max(0.84, var(--lg-refract-veil-opacity, 1));
   background: linear-gradient(
     to top,
-    var(--dt-canvas-solid) 0%,
-    color-mix(in srgb, var(--dt-canvas-solid) 72%, transparent) 48%,
+    var(--dt-canvas-solid) 20%,
+    color-mix(in srgb, var(--dt-canvas-solid) 86%, transparent) 52%,
     transparent 100%
   );
   transition: opacity 280ms ease;

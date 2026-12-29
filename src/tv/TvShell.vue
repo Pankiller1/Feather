@@ -207,8 +207,7 @@ const cloudStatusText = computed(() => {
 
 function shufflePlayTvTracks(list: Song[]) {
   if (!list.length) return;
-  const idx = Math.floor(Math.random() * list.length);
-  void player.playQueue(list, idx, 'shuffle');
+  void player.playQueue(list, undefined, 'shuffle');
 }
 
 function onTvCanvasScroll(ev: Event) {

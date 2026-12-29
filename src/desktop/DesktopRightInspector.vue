@@ -51,6 +51,7 @@ const ui = useUiStore();
 const desktop = useDesktopStore();
 const { t } = useI18n();
 const online = computed(canUseKugou);
+const queueTab = computed(() => desktop.inspectorTab === 'queue');
 const { neteaseTrack, neteaseBadge } = useDesktopQuality();
 
 const tabs = computed(() => ([
@@ -758,13 +759,15 @@ onUnmounted(() => {
       <!-- Apple Music Editorial Now Playing Visual Showcase -->
       <div
         v-if="player.currentSong"
-        class="mx-3 mt-3 mb-1.5 p-3 rounded-[14px] bg-[var(--dt-glass-card-bg)] border border-[var(--dt-panel-border)] shrink-0"
+        class="mx-3 shrink-0"
+        :class="queueTab ? 'mt-2 py-1' : 'mt-3 mb-1.5 p-3 rounded-[14px] bg-[var(--dt-glass-card-bg)] border border-[var(--dt-panel-border)]'"
         data-inspector-now-playing-card
       >
         <div class="flex items-center gap-3">
           <button
             type="button"
-            class="group relative w-[64px] h-[64px] rounded-[11px] overflow-hidden bg-[var(--bg-subtle)] border border-[var(--dt-hairline)] p-0 shrink-0 cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.22)]"
+            :class="queueTab ? 'w-10 h-10 rounded-lg' : 'w-[64px] h-[64px] rounded-[11px]'"
+            class="group relative overflow-hidden bg-[var(--bg-subtle)] border border-[var(--dt-hairline)] p-0 shrink-0 cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.22)]"
             :title="t('desktop.dock.expandStage')"
             @click="desktop.openImmersive()"
           >
@@ -778,21 +781,24 @@ onUnmounted(() => {
           </button>
 
           <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="text-[13.5px] font-bold text-[var(--text-primary)] truncate leading-snug">
+            <div v-if="!queueTab || !player.currentSong.artist" class="flex items-center gap-1.5 min-w-0">
+              <span :title="player.currentSong.title" class="text-[13.5px] font-bold text-[var(--text-primary)] truncate leading-snug">
                 {{ player.currentSong.title }}
               </span>
               <span
-                v-if="currentTrackQualityBadge"
+                v-if="!queueTab && currentTrackQualityBadge"
                 class="px-1.5 py-[1px] rounded text-[9px] font-bold bg-[var(--accent)]/14 am-accent-text shrink-0 leading-tight"
               >
                 {{ currentTrackQualityBadge }}
               </span>
             </div>
-            <div v-if="online" class="flex items-center gap-1 text-[11.5px] text-[var(--text-secondary)] truncate mt-1">
+            <div v-if="online" class="flex gap-1 text-[11.5px] text-[var(--text-secondary)]"
+              :class="queueTab ? 'flex-col items-start' : 'items-center mt-1'">
               <button
                 type="button"
-                class="border-0 bg-transparent p-0 text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline truncate cursor-pointer"
+                :title="player.currentSong.artist"
+                :class="{ 'font-semibold text-[var(--text-primary)]': queueTab }"
+                class="max-w-full border-0 bg-transparent p-0 text-[12px] hover:text-[var(--text-primary)] hover:underline truncate cursor-pointer"
                 @click="
                   openArtistProfileFromSong(player.currentSong, router, ui, {
                     resolving: t('artist.resolving'),
@@ -803,21 +809,29 @@ onUnmounted(() => {
                 {{ player.currentSong.artist }}
               </button>
               <template v-if="player.currentSong.album">
-                <span class="opacity-45 shrink-0">·</span>
+                <span v-if="!queueTab" class="opacity-45 shrink-0">·</span>
                 <button
                   type="button"
-                  class="border-0 bg-transparent p-0 text-[11.5px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:underline truncate cursor-pointer"
+                  :title="player.currentSong.album"
+                  class="max-w-full border-0 bg-transparent p-0 text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline truncate cursor-pointer"
                   @click="openAlbumFromSong(player.currentSong, router, ui, t('album.empty'))"
                 >
                   {{ player.currentSong.album }}
                 </button>
               </template>
             </div>
+            <div v-else-if="queueTab" class="text-[12px] text-[var(--text-secondary)]">
+              <div class="truncate font-semibold" :title="player.currentSong.artist">{{ player.currentSong.artist }}</div>
+              <div class="truncate" :title="player.currentSong.album">{{ player.currentSong.album }}</div>
+            </div>
             <div v-else class="text-[11.5px] text-[var(--text-secondary)] truncate mt-1">
               {{ [player.currentSong.artist, player.currentSong.album].filter(Boolean).join(' · ') }}
             </div>
           </div>
 
+          <span v-if="queueTab && currentTrackQualityBadge" class="text-[10px] font-semibold am-accent-text shrink-0">
+            {{ currentTrackQualityBadge }}
+          </span>
           <button
             data-inspector-favorite
             :aria-pressed="player.isCurrentFavorite"
@@ -1095,6 +1109,7 @@ onUnmounted(() => {
 
                 <button
                   type="button" class="flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer"
+                  :title="[entry.song.title, entry.song.artist, entry.song.album].filter(Boolean).join(' · ')"
                   @click="player.playQueueIndex(entry.queueIndex)"
                 >
                   <div

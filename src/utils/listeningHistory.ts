@@ -29,6 +29,7 @@ export function durableReference(song: Song): Song {
   const { resolvedUrl, localFilePath, coverUrl } = song;
   const local = [resolvedUrl, localFilePath].find(path => path && /^(file|content):\/\//i.test(path));
   return {
+    ...(song.platform && { platform: song.platform }),
     id: song.id, hash: song.hash, title: song.title, artist: song.artist, album: song.album,
     duration: song.duration, artists: song.artists, albumId: song.albumId, addedAt: song.addedAt,
     hash320: song.hash320, hashFlac: song.hashFlac, hashHigh: song.hashHigh,

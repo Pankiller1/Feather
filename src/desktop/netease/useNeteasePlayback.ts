@@ -124,8 +124,7 @@ export function useNeteasePlayback(request: ReturnType<typeof browseRequest>, re
       start = selected ? songs.slice(0, start).filter(song => !song.isGray).length : 0;
       songs = playable;
     }
-    if (shuffle) start = Math.floor(Math.random() * songs.length);
-    await player.playQueue(songs, start, shuffle ? 'shuffle' : selected ? undefined : 'sequence');
+    await player.playQueue(songs, shuffle ? undefined : start, shuffle ? 'shuffle' : selected ? undefined : 'sequence');
   }
 
   function enqueue(index: number, next: boolean) {

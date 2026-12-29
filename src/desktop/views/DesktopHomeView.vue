@@ -556,7 +556,7 @@ watch(
 .dt-apple-poster {
   grid-area: 1 / 1;
   position: relative;
-  aspect-ratio: 600 / 320;
+  aspect-ratio: 600 / 272;
   overflow: hidden;
   border-radius: var(--dt-radius-card);
   isolation: isolate;
@@ -583,15 +583,15 @@ watch(
   top: 12%;
   left: 6%;
   color: #fff;
-  font: 800 12.5cqi/0.94 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  font: 800 11cqi/0.94 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   letter-spacing: -0.038em;
 }
 
 .dt-station-album {
   position: absolute;
-  top: 13%;
+  top: 10%;
   right: 8.5%;
-  width: 39.5%;
+  width: 36.25%;
   aspect-ratio: 1;
   border-radius: 6%;
   overflow: hidden;
@@ -605,7 +605,7 @@ watch(
 .dt-station-play {
   grid-area: 1 / 1;
   place-self: end start;
-  margin: 0 0 6% 6%;
+  margin: 0 0 4% 6%;
   z-index: 1;
   display: grid;
   place-items: center;

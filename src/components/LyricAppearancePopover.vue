@@ -290,7 +290,7 @@ function resetAppearance() {
               :aria-pressed="settings.ktvHighlight === opt.id"
               @click="pick((v) => (settings.ktvHighlight = v), opt.id)"
             >
-              <span class="w-2.5 h-2.5 rounded-full" :style="{ background: KTV_COLORS[opt.id] }" />
+              <span class="w-2.5 h-2.5 rounded-full ring-1 ring-white/70" :style="{ background: KTV_COLORS[opt.id] }" />
               {{ t(opt.label) }}
             </button>
           </div>

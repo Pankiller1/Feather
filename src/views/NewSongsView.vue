@@ -34,8 +34,7 @@ const heroCovers = computed(() =>
 
 function shufflePlay() {
   if (!songs.value.length) return;
-  const idx = Math.floor(Math.random() * songs.value.length);
-  void player.playQueue(songs.value, idx, 'shuffle');
+  void player.playQueue(songs.value, undefined, 'shuffle');
 }
 
 async function loadNewSongs() {

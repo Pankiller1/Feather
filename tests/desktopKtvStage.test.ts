@@ -370,7 +370,7 @@ describe('Desktop KTV stage', () => {
     expect(script).toContain('aria-label="Feather"');
     expect(script).toContain('sign breathing script');
     expect(script).toContain('data-ktv-background="flow"');
-    expect(script).toContain('inset(-10% 50% -10% 0)');
+    expect(script).toContain('inset(-10% 50% -10% -.06em)');
   });
 
   it('renders only Flow with two rows, offset-aware countdown and shared playback', async () => {
@@ -385,8 +385,22 @@ describe('Desktop KTV stage', () => {
     expect(html.match(/data-ktv-row=/g)).toHaveLength(2);
     expect(html).not.toMatch(/Translation|Jia|data-fluid-static|data-stage-romanization-btn/);
     const active = await render(8750);
-    expect(active).toContain('inset(-10% 50% -10% 0)');
+    expect(active).toContain('inset(-10% 50% -10% -.06em)');
     expect(active).not.toContain('data-ktv-countdown');
+  });
+
+  it('keeps the full outline on sung words and clips only the word in progress', async () => {
+    const pinia = createPinia();
+    usePlayerStore(pinia).lyrics.lines = parseKrcText('[1000,3000]<0,1000,0>晨<1000,1000,0>风<2000,1000,0>起').lines;
+    const stage = (positionMs: number) =>
+      renderToString(createSSRApp(DesktopKtvStage, { positionMs, motion: false }).use(pinia));
+
+    const html = await stage(2500);
+    const sung = html.match(/<span class="sung"[^>]*>[^<]*<\/span>/g);
+    expect(sung).toHaveLength(2);
+    expect(sung?.[0]).toMatch(/clip-path:none;[^>]*>晨/);
+    expect(sung?.[1]).toMatch(/clip-path:inset\(-10% 50%[^>]*>风/);
+    expect(await stage(1000)).not.toContain('class="sung"');
   });
 
   it('retains a title and controls without lyrics', async () => {

@@ -4,9 +4,7 @@ import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
 import iconArrowsShuffle from '@iconify/icons-tabler/arrows-shuffle';
 import iconSearch from '@iconify/icons-tabler/search';
 import iconRefresh from '@iconify/icons-tabler/refresh';
-import iconArrowsSort from '@iconify/icons-tabler/arrows-sort';
 import iconChecklist from '@iconify/icons-tabler/checklist';
-import iconDownload from '@iconify/icons-tabler/download';
 import { useI18n } from '@/i18n';
 import PlaylistCover from '@/components/PlaylistCover.vue';
 
@@ -23,22 +21,17 @@ defineProps<{
   badgeText?: string;
   trackCount?: number;
   syncing?: boolean;
-  sortLabel?: string;
   showSearch?: boolean;
-  showSort?: boolean;
   showSync?: boolean;
   showBatch?: boolean;
-  showDownloadAll?: boolean;
 }>();
 
 const emit = defineEmits<{
   'play-all': [];
   'shuffle-all': [];
   'toggle-search': [];
-  'cycle-sort': [];
   'manual-sync': [];
   'enter-batch': [];
-  'download-all': [];
 }>();
 </script>
 
@@ -94,7 +87,7 @@ const emit = defineEmits<{
         {{ description }}
       </p>
 
-      <div class="mt-5 flex flex-wrap items-center gap-2.5">
+      <div class="mt-5 flex items-center gap-2.5" :class="$slots.actions ? 'dt-playlist-actions' : 'flex-wrap'">
         <button
           type="button"
           class="dt-spring-press h-9 px-5.5 rounded-[10px] border-0 bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-92 text-[13px] font-semibold flex items-center gap-2 cursor-pointer shadow-xs"
@@ -124,16 +117,6 @@ const emit = defineEmits<{
         </button>
 
         <button
-          v-if="showSort"
-          type="button"
-          class="dt-spring-press h-9 px-3 rounded-[10px] border-0 bg-transparent hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-[12.5px] font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
-          @click="emit('cycle-sort')"
-        >
-          <Icon :icon="iconArrowsSort" class="w-4 h-4" />
-          <span>{{ sortLabel || t('desktop.hero.sort') }}</span>
-        </button>
-
-        <button
           v-if="showBatch"
           type="button"
           class="dt-liquid-pill h-9 px-3.5 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-[12.5px] font-medium flex items-center gap-1.5 cursor-pointer transition-all"
@@ -141,16 +124,6 @@ const emit = defineEmits<{
         >
           <Icon :icon="iconChecklist" class="w-4 h-4" />
           <span>{{ t('desktop.hero.batch') }}</span>
-        </button>
-
-        <button
-          v-if="showDownloadAll"
-          type="button"
-          class="dt-liquid-pill h-9 px-3.5 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-[12.5px] font-medium flex items-center gap-1.5 cursor-pointer transition-all"
-          @click="emit('download-all')"
-        >
-          <Icon :icon="iconDownload" class="w-4 h-4" />
-          <span>{{ t('desktop.hero.downloadAll') }}</span>
         </button>
 
         <button
@@ -163,6 +136,7 @@ const emit = defineEmits<{
         >
           <Icon :icon="iconRefresh" class="w-4 h-4" :class="{ 'animate-spin': syncing }" />
         </button>
+        <slot name="actions" />
       </div>
     </div>
   </section>
@@ -186,6 +160,10 @@ const emit = defineEmits<{
   .dt-apple-title { font-size: 25px; }
 }
 
+@container dtstage (max-width: 600px) {
+  .dt-playlist-actions > button { padding-inline: 12px; white-space: nowrap; }
+}
+
 @container dtstage (max-width: 500px) {
   .dt-hero-wrap {
     flex-direction: column;
@@ -194,5 +172,13 @@ const emit = defineEmits<{
   }
 
   .dt-hero-wrap > div { max-width: 100%; }
+}
+
+@container dtstage (min-width: 420px) and (max-width: 500px) {
+  .dt-hero-wrap:has(.dt-playlist-actions) {
+    flex-direction: row;
+    align-items: center;
+  }
+  .dt-hero-wrap:has(.dt-playlist-actions) .dt-hero-art { width: 96px; }
 }
 </style>

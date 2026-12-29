@@ -211,7 +211,7 @@ const categories = computed<
     label: layoutText('智能服务', '智慧服務', 'AI services'),
     icon: iconSparkles,
     gradient: 'linear-gradient(135deg, #476ef7, #6e32b8)',
-    keywords: 'AI OpenCode API Key 智能服务 大模型 舞台导演 昨日回响 音乐杂志',
+    keywords: 'AI OpenCode API Key 智能服务 大模型 一句话听歌 歌单整理师 曲风 舞台导演 昨日回响 音乐杂志',
   },
   {
     id: 'storage',
@@ -414,7 +414,7 @@ const shortcutItems = computed<EditableShortcutRow[]>(() => {
       id: r.id,
       label: r.label,
       combo: effective,
-      displayKey: formatComboDisplay(effective),
+      displayKey: formatComboDisplay(effective, desktop.isMac),
       isCustom: Boolean(customCombo && customCombo !== DEFAULT_DESKTOP_SHORTCUTS[r.id]),
     };
   });
@@ -553,12 +553,12 @@ function onRecordKeydown(e: KeyboardEvent) {
     }
     ui.showToast(
       t('desktop.settings.shortcutConflict', {
-        combo: formatComboDisplay(combo),
+        combo: formatComboDisplay(combo, desktop.isMac),
         action: conflicting.label,
       }),
     );
   } else {
-    ui.showToast(t('desktop.settings.shortcutSaved', { combo: formatComboDisplay(combo) }));
+    ui.showToast(t('desktop.settings.shortcutSaved', { combo: formatComboDisplay(combo, desktop.isMac) }));
   }
 
   settings.setDesktopShortcut(targetId, combo === DEFAULT_DESKTOP_SHORTCUTS[targetId] ? '' : combo);
@@ -988,7 +988,7 @@ function bandHeightPct(db: number): number {
                 <div class="dt-settings-row" data-setting="uiScale">
                   <div class="min-w-0 max-w-md">
                     <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.uiScale') }}</div>
-                    <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.uiScaleSub') }}</div>
+                    <div v-if="settings.desktopGlobalShortcuts" class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.uiScaleSub', { mod: formatComboDisplay('Mod', desktop.isMac) }) }}</div>
                   </div>
                   <div class="flex items-center gap-1.5">
                     <button
@@ -1086,8 +1086,8 @@ function bandHeightPct(db: number): number {
 
                 <div class="dt-settings-row" data-setting="glass">
                   <div>
-                    <div class="text-[13.5px] font-medium text-[var(--text-primary)]">液态玻璃材质强度</div>
-                    <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">调节侧边栏、底栏与卡片的光学折射通透度（Apple macOS 26 风格）</div>
+                    <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ layoutText('液态玻璃材质强度', '液態玻璃材質強度', 'Liquid Glass') }}</div>
+                    <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ layoutText('调整侧边栏、播放栏和卡片的透明度', '調整側邊欄、播放列和卡片的透明度', 'Adjust the transparency of the sidebar, player and cards') }}</div>
                   </div>
                   <DesktopSegmentedGlider
                     :model-value="settings.liquidGlassPreset"

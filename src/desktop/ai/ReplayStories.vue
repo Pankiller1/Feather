@@ -86,7 +86,7 @@ async function create() {
     await ai.generate(isEcho ? 'echo' : 'magazine', effectiveLocale.value, readingTask, context.input, (archive, raw) => {
       const reading = parseReading(raw, context);
       return isEcho ? { ...archive, echo: reading } : { ...archive, issues: { ...archive.issues, [key]: reading } };
-    });
+    }, key);
   } catch (error) { if (key === period.value) notice.value = aiError(error, tr); }
 }
 

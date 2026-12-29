@@ -5,7 +5,9 @@ import iconUserPlus from '@iconify/icons-tabler/user-plus';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import iconCheck from '@iconify/icons-tabler/check';
 import iconTrash from '@iconify/icons-tabler/trash';
-import iconCrown from '@iconify/icons-tabler/crown';
+import iconChevronDown from '@iconify/icons-tabler/chevron-down';
+import DesktopActionMenu from '../components/DesktopActionMenu.vue';
+import { useDesktopText } from '../desktopText';
 import iconShieldLock from '@iconify/icons-tabler/shield-lock';
 import iconHeadphones from '@iconify/icons-tabler/headphones';
 import iconMusic from '@iconify/icons-tabler/music';
@@ -30,6 +32,7 @@ const ai = useIntelligence();
 const stats = useStatsStore();
 const ui = useUiStore();
 const { t } = useI18n();
+const tr = useDesktopText();
 const loginDevicesOpen = ref(false);
 
 const active = computed(() => accounts.activeAccount);
@@ -141,37 +144,156 @@ async function onRefreshProfile() {
       <!-- Apple Music Minimalist Page Header -->
       <header class="dt-page-header">
         <h1 class="dt-apple-title">{{ t('desktop.nav.replay') }}</h1>
-        <div class="flex items-center gap-2 shrink-0">
-          <button
-            v-if="active"
-            type="button"
-            class="dt-ghost-btn !rounded-full"
-            data-desktop-login-devices-btn
-            @click="loginDevicesOpen = true"
+        <DesktopActionMenu
+          v-if="active || accounts.accounts.length" panel
+          :label="tr('账号管理', '帳號管理', 'Manage accounts')"
+        >
+          <template #trigger>
+            <img v-if="active?.avatar" :src="active.avatar" alt="" class="w-5 h-5 rounded-full object-cover" />
+            <span>{{ tr('账号管理', '帳號管理', 'Manage accounts') }}</span>
+            <Icon :icon="iconChevronDown" class="w-3.5 h-3.5" />
+          </template>
+          <section class="dt-replay-accounts dt-grouped-card">
+            <div class="pl-4 pr-2 py-2 border-b border-[var(--dt-hairline)] flex items-center gap-1">
+              <h2 class="flex-1 text-[13.5px] font-semibold text-[var(--text-primary)] m-0">
+                {{ t('desktop.account.multiTitle') }}
+              </h2>
+              <button
+                v-if="active" type="button" class="dt-ghost-btn shrink-0" data-desktop-login-devices-btn
+                @click="loginDevicesOpen = true"
+              >
+                <Icon :icon="iconDevices" class="w-4 h-4" />
+                {{ tr('登录设备', '登入裝置', 'Devices') }}
+              </button>
+              <button
+                type="button"
+                class="w-8 h-8 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer disabled:opacity-40 transition-colors"
+                :disabled="!active || accounts.refreshing"
+                :title="t('desktop.account.refreshProfile')"
+                @click.stop="onRefreshProfile"
+              >
+                <Icon :icon="iconRefresh" class="w-4 h-4" :class="accounts.refreshing ? 'animate-spin' : ''" />
+              </button>
+            </div>
+
+            <div class="p-2.5 space-y-1.5">
+              <div
+                v-for="acc in accounts.accounts"
+                :key="acc.userid"
+                class="p-2.5 rounded-[12px] border flex items-center gap-3 transition-colors"
+                :class="
+                  acc.userid === accounts.activeUserId
+                    ? 'border-[var(--accent)]/38 bg-[var(--dt-selected-row)]'
+                    : 'border-transparent hover:bg-[var(--dt-hover-row)]'
+                "
+              >
+                <button
+                  type="button"
+                  class="flex-1 min-w-0 border-0 bg-transparent p-0 flex items-center gap-3 text-left cursor-pointer"
+                  @click="accounts.switchAccount(acc.userid)"
+                >
+                  <img
+                    v-if="acc.avatar"
+                    :src="acc.avatar"
+                    alt=""
+                    class="w-9 h-9 rounded-full object-cover shrink-0 border border-[var(--dt-hairline)]"
+                  />
+                  <div
+                    v-else
+                    class="w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[12.5px] font-bold text-[var(--text-primary)] shrink-0"
+                  >
+                    {{ acc.nickname?.slice(0, 1) || 'K' }}
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-[13px] font-semibold text-[var(--text-primary)] truncate">{{ acc.nickname }}</span>
+                      <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--dt-glass-pill-bg)] text-[var(--text-secondary)]">
+                        Lv.{{ acc.pGrade || 0 }}
+                      </span>
+                    </div>
+                    <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
+                      {{ [`UID ${acc.userid}`, genderLabel(acc.gender), regionLabel(acc)].filter(Boolean).join(' · ') }}
+                    </div>
+                    <div v-if="acc.isVip && acc.vipEndTime" class="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                      {{ t('desktop.account.vipValidUntil', { date: acc.vipEndTime }) }}
+                    </div>
+                  </div>
+                  <Icon
+                    v-if="acc.userid === accounts.activeUserId"
+                    :icon="iconCheck"
+                    class="w-4 h-4 am-accent-text shrink-0"
+                  />
+                </button>
+                <button
+                  type="button"
+                  class="w-7 h-7 rounded-full border-0 bg-transparent hover:bg-rose-500/15 text-[var(--text-tertiary)] hover:text-rose-500 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                  :title="t('desktop.account.signOut')"
+                  @click.stop="accounts.removeAccount(acc.userid)"
+                >
+                  <Icon :icon="iconTrash" class="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div class="pt-1.5 px-1">
+                <button
+                  type="button"
+                  class="w-full h-9 rounded-full border border-[var(--dt-panel-border)] bg-[var(--dt-panel-bg)]/70 hover:bg-[var(--dt-hover-row)] text-[12.5px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  @click="ui.loginModalOpen = true"
+                >
+                  <Icon :icon="iconUserPlus" class="w-3.5 h-3.5" />
+                  <span>{{ t('desktop.account.addAccount') }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="px-5 py-3 border-t border-[var(--dt-hairline)] flex items-start gap-2 text-[11px] text-[var(--text-tertiary)] leading-relaxed">
+              <Icon :icon="iconShieldLock" class="w-4 h-4 shrink-0 mt-0.5 text-emerald-500/80" />
+              <span>{{ t('desktop.account.vaultHint') }}</span>
+            </div>
+          </section>
+          <section
+            v-if="active && vipMatrix.length > 0"
+            class="dt-grouped-card mt-2"
+            data-replay-vip-list
           >
-            <Icon :icon="iconDevices" class="w-4 h-4" />
-            <span>登录设备</span>
-          </button>
-          <button
-            v-if="active"
-            type="button"
-            class="dt-ghost-btn !rounded-full"
-            :disabled="accounts.refreshing"
-            @click="onRefreshProfile"
-          >
-            <Icon :icon="iconRefresh" class="w-4 h-4" :class="accounts.refreshing ? 'animate-spin' : ''" />
-            <span>{{ t('desktop.account.refreshProfile') }}</span>
-          </button>
-          <button
-            v-if="active"
-            type="button"
-            class="dt-spring-press h-8.5 px-4 rounded-full border-0 bg-[var(--accent)] text-[var(--accent-fg)] text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            @click="ui.loginModalOpen = true"
-          >
-            <Icon :icon="iconUserPlus" class="w-3.5 h-3.5" />
-            <span>{{ t('desktop.account.addAccount') }}</span>
-          </button>
-        </div>
+            <div class="px-4 py-3 border-b border-[var(--dt-hairline)]">
+              <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">
+                {{ t('desktop.account.vipMatrix') }}
+              </h2>
+            </div>
+
+            <div class="divide-y divide-[var(--dt-hairline)]">
+              <div
+                v-for="tier in vipMatrix"
+                :key="tier.id"
+                class="px-4 py-2 flex items-center justify-between gap-3"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="w-2 h-2 rounded-full shrink-0"
+                      :class="tier.active ? tier.dotClass : 'bg-[var(--text-tertiary)]/35'"
+                    />
+                    <span class="text-[13px] font-medium text-[var(--text-primary)] truncate">{{ tier.label }}</span>
+                  </div>
+                  <div v-if="tier.endTime" class="text-[11px] text-[var(--text-secondary)] mt-0.5 pl-4 truncate">
+                    {{ t('desktop.account.vipValidUntil', { date: tier.endTime }) }}
+                  </div>
+                </div>
+                <span
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0"
+                  :class="
+                    tier.active
+                      ? 'bg-[var(--accent)]/12 am-accent-text'
+                      : 'bg-[var(--dt-glass-pill-bg)] text-[var(--text-tertiary)]'
+                  "
+                >
+                  {{ tier.active ? t('desktop.account.vipActive') : t('desktop.account.vipInactive') }}
+                </span>
+              </div>
+            </div>
+          </section>
+        </DesktopActionMenu>
       </header>
 
       <ReplayStories v-if="ai.settings.enabled && (ai.settings.echo || ai.settings.magazine)"
@@ -181,66 +303,10 @@ async function onRefreshProfile() {
         <MonthlyListeningReport variant="narrative" />
       </DesktopReplayPeriod>
 
-      <!-- Apple ID Minimalist Editorial Profile Banner (Zero Gaudy Colored Boxes!) -->
-      <section
-        class="dt-grouped-card relative"
-        data-replay-identity-hero
-      >
-        <div
-          v-if="active?.avatar"
-          class="absolute -top-14 -left-10 w-[320px] h-[180px] pointer-events-none opacity-[0.14] blur-3xl"
-          aria-hidden="true"
-        >
-          <img :src="active.avatar" alt="" class="w-full h-full object-cover rounded-full" />
-        </div>
-
+      <section class="dt-grouped-card relative" data-replay-identity-hero>
         <template v-if="active">
-          <!-- Upper Identity Row -->
-          <div class="p-6 flex flex-wrap items-center justify-between gap-5 relative z-10">
-            <div class="flex items-center gap-4 min-w-0">
-              <div class="relative w-[76px] h-[76px] rounded-full overflow-hidden shrink-0 ring-2 ring-[var(--dt-panel-border)] bg-[var(--bg-subtle)] shadow-sm">
-                <img v-if="active.avatar" :src="active.avatar" alt="" class="w-full h-full object-cover" />
-                <div v-else class="w-full h-full flex items-center justify-center text-2xl font-bold text-[var(--text-secondary)]">
-                  {{ active.nickname?.slice(0, 1) || 'K' }}
-                </div>
-              </div>
-
-              <div class="min-w-0 space-y-1.5">
-                <div class="flex flex-wrap items-center gap-2">
-                  <h2 class="text-[22px] font-bold tracking-tight text-[var(--text-primary)] truncate m-0">
-                    {{ active.nickname }}
-                  </h2>
-                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--dt-glass-pill-bg)] text-[var(--text-secondary)]">
-                    Lv.{{ active.pGrade || 0 }}
-                  </span>
-                  <span
-                    class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1"
-                    :class="
-                      active.isVip
-                        ? 'bg-[var(--accent)]/14 am-accent-text'
-                        : 'bg-[var(--dt-glass-pill-bg)] text-[var(--text-tertiary)]'
-                    "
-                  >
-                    <Icon :icon="iconCrown" class="w-3 h-3" />
-                    <span>{{ active.isVip ? t('desktop.account.vipActive') : t('desktop.account.vipInactive') }}</span>
-                  </span>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] text-[var(--text-secondary)]">
-                  <span class="font-mono text-[var(--text-tertiary)]">UID {{ active.userid }}</span>
-                  <span>{{ genderLabel(active.gender) }}</span>
-                  <span v-if="regionLabel(active)">{{ regionLabel(active) }}</span>
-                  <span v-if="active.vipEndTime && active.isVip" class="text-[var(--text-tertiary)]">
-                    {{ t('desktop.account.vipValidUntil', { date: active.vipEndTime }) }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Clean Borderless Editorial Metric Strip (Hairline Vertical Dividers) -->
           <div
-            class="grid grid-cols-[repeat(auto-fit,minmax(168px,1fr))] border-t border-[var(--dt-hairline)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--dt-hairline)] relative z-10"
+            class="grid grid-cols-[repeat(auto-fit,minmax(168px,1fr))] divide-y sm:divide-y-0 sm:divide-x divide-[var(--dt-hairline)] relative z-10"
             data-replay-metrics-grid
           >
             <div class="px-6 py-4">
@@ -297,211 +363,61 @@ async function onRefreshProfile() {
         </div>
       </section>
 
-      <!-- Main Editorial Split: Left Replay Insights & Top 5 | Right VIP Grouped Rows & Multi-Account Vault -->
-      <div class="dt-replay-split grid gap-6 items-start">
-        <!-- Left Column -->
-        <div class="space-y-6 min-w-0">
-          <div class="dt-replay-chart min-w-0">
-            <ListeningStatsChart />
+      <div class="grid gap-6 items-start" :class="{ 'dt-replay-split': stats.topSongs.length }">
+        <div class="dt-replay-chart min-w-0">
+          <ListeningStatsChart />
+        </div>
+
+        <section
+          v-if="stats.topSongs.length > 0"
+          class="dt-grouped-card"
+          data-replay-top-tracks
+        >
+          <div class="px-5 py-4 border-b border-[var(--dt-hairline)] flex items-baseline justify-between gap-2">
+            <h2 class="text-[15px] font-bold tracking-tight text-[var(--text-primary)] m-0">
+              {{ t('desktop.account.topTracksTitle') }}
+            </h2>
+            <span v-if="stats.topArtist" class="text-[12px] text-[var(--text-secondary)] truncate">
+              {{ t('desktop.account.topArtistLine', { name: stats.topArtist.name, count: stats.topArtist.count }) }}
+            </span>
           </div>
 
-          <section
-            v-if="stats.topSongs.length > 0"
-            class="dt-grouped-card"
-            data-replay-top-tracks
-          >
-            <div class="px-5 py-4 border-b border-[var(--dt-hairline)] flex items-baseline justify-between gap-2">
-              <h2 class="text-[15px] font-bold tracking-tight text-[var(--text-primary)] m-0">
-                {{ t('desktop.account.topTracksTitle') }}
-              </h2>
-              <span v-if="stats.topArtist" class="text-[12px] text-[var(--text-secondary)] truncate">
-                {{ t('desktop.account.topArtistLine', { name: stats.topArtist.name, count: stats.topArtist.count }) }}
+          <div class="p-2 divide-y divide-[var(--dt-hairline)]">
+            <button
+              v-for="(item, idx) in stats.topSongs"
+              :key="item.key"
+              type="button"
+              class="group w-full px-3 py-2.5 rounded-[10px] border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-3 text-left cursor-pointer transition-colors"
+              @click="catalog.play(item)"
+            >
+              <span class="w-5 text-center text-[12.5px] font-bold tabular-nums text-[var(--text-tertiary)] shrink-0">
+                {{ idx + 1 }}
               </span>
-            </div>
-
-            <div class="p-2 divide-y divide-[var(--dt-hairline)]">
-              <button
-                v-for="(item, idx) in stats.topSongs"
-                :key="item.key"
-                type="button"
-                class="group w-full px-3 py-2.5 rounded-[10px] border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-3 text-left cursor-pointer transition-colors"
-                @click="catalog.play(item)"
-              >
-                <span class="w-5 text-center text-[12.5px] font-bold tabular-nums text-[var(--text-tertiary)] shrink-0">
-                  {{ idx + 1 }}
-                </span>
-                <div class="relative w-10 h-10 rounded-[10px] overflow-hidden bg-[var(--bg-subtle)] border border-[var(--dt-hairline)] shrink-0 flex items-center justify-center">
-                  <img v-if="item.coverUrl" :src="item.coverUrl" alt="" class="w-full h-full object-cover" />
-                  <Icon v-else :icon="iconMusic" class="w-4 h-4 text-[var(--text-tertiary)]" />
-                  <span class="absolute inset-0 bg-black/45 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Icon :icon="iconPlayerPlayFilled" class="w-3.5 h-3.5" />
-                  </span>
-                </div>
-                <div class="flex-1 min-w-0">
-                  <div class="text-[13.5px] font-semibold text-[var(--text-primary)] truncate">{{ item.title }}</div>
-                  <div class="text-[11.5px] text-[var(--text-secondary)] truncate">{{ item.artist }}</div>
-                </div>
-                <div class="w-24 hidden sm:block">
-                  <div class="h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
-                    <div
-                      class="h-full rounded-full bg-[var(--accent)]"
-                      :style="{ width: `${Math.max(12, Math.round((item.count / topSongMaxCount) * 100))}%` }"
-                    />
-                  </div>
-                </div>
-                <span class="text-[12px] font-semibold tabular-nums text-[var(--text-secondary)] shrink-0">
-                  {{ item.count }}×
-                </span>
-              </button>
-            </div>
-          </section>
-        </div>
-
-        <!-- Right Column: Apple Inset Grouped VIP List + Multi-Account Vault -->
-        <div class="space-y-5 min-w-0">
-          <!-- VIP Entitlements — Clean Apple Grouped Inset Rows -->
-          <section
-            v-if="active && vipMatrix.length > 0"
-            class="dt-grouped-card"
-            data-replay-vip-list
-          >
-            <div class="px-5 py-3.5 border-b border-[var(--dt-hairline)]">
-              <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">
-                {{ t('desktop.account.vipMatrix') }}
-              </h2>
-            </div>
-
-            <div class="divide-y divide-[var(--dt-hairline)]">
-              <div
-                v-for="tier in vipMatrix"
-                :key="tier.id"
-                class="px-5 py-3 flex items-center justify-between gap-3"
-              >
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span
-                      class="w-2 h-2 rounded-full shrink-0"
-                      :class="tier.active ? tier.dotClass : 'bg-[var(--text-tertiary)]/35'"
-                    />
-                    <span class="text-[13px] font-medium text-[var(--text-primary)] truncate">{{ tier.label }}</span>
-                  </div>
-                  <div class="text-[11px] text-[var(--text-tertiary)] mt-0.5 pl-4 truncate">
-                    {{ tier.endTime ? t('desktop.account.vipValidUntil', { date: tier.endTime }) : '—' }}
-                  </div>
-                </div>
-                <span
-                  class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0"
-                  :class="
-                    tier.active
-                      ? 'bg-[var(--accent)]/12 am-accent-text'
-                      : 'bg-[var(--dt-glass-pill-bg)] text-[var(--text-tertiary)]'
-                  "
-                >
-                  {{ tier.active ? t('desktop.account.vipActive') : t('desktop.account.vipInactive') }}
+              <div class="relative w-10 h-10 rounded-[10px] overflow-hidden bg-[var(--bg-subtle)] border border-[var(--dt-hairline)] shrink-0 flex items-center justify-center">
+                <img v-if="item.coverUrl" :src="item.coverUrl" alt="" class="w-full h-full object-cover" />
+                <Icon v-else :icon="iconMusic" class="w-4 h-4 text-[var(--text-tertiary)]" />
+                <span class="absolute inset-0 bg-black/45 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Icon :icon="iconPlayerPlayFilled" class="w-3.5 h-3.5" />
                 </span>
               </div>
-            </div>
-          </section>
-
-          <!-- Multi-Account Security Vault -->
-          <section class="dt-replay-accounts dt-grouped-card">
-            <div class="px-5 py-3.5 border-b border-[var(--dt-hairline)] flex items-center justify-between gap-2">
-              <div>
-                <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">
-                  {{ t('desktop.account.multiTitle') }}
-                </h2>
-                <p class="text-[11px] text-[var(--text-tertiary)] mt-0.5 mb-0">
-                  {{ t('desktop.account.quickSwitch') }}
-                </p>
+              <div class="flex-1 min-w-0">
+                <div class="text-[13.5px] font-semibold text-[var(--text-primary)] truncate">{{ item.title }}</div>
+                <div class="text-[11.5px] text-[var(--text-secondary)] truncate">{{ item.artist }}</div>
               </div>
-              <button
-                type="button"
-                class="w-8 h-8 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer disabled:opacity-40 transition-colors"
-                :disabled="!active || accounts.refreshing"
-                :title="t('desktop.account.refreshProfile')"
-                @click="onRefreshProfile"
-              >
-                <Icon :icon="iconRefresh" class="w-4 h-4" :class="accounts.refreshing ? 'animate-spin' : ''" />
-              </button>
-            </div>
-
-            <div class="p-2.5 space-y-1.5">
-              <div
-                v-for="acc in accounts.accounts"
-                :key="acc.userid"
-                class="p-2.5 rounded-[12px] border flex items-center gap-3 transition-colors"
-                :class="
-                  acc.userid === accounts.activeUserId
-                    ? 'border-[var(--accent)]/38 bg-[var(--dt-selected-row)]'
-                    : 'border-transparent hover:bg-[var(--dt-hover-row)]'
-                "
-              >
-                <button
-                  type="button"
-                  class="flex-1 min-w-0 border-0 bg-transparent p-0 flex items-center gap-3 text-left cursor-pointer"
-                  @click="accounts.switchAccount(acc.userid)"
-                >
-                  <img
-                    v-if="acc.avatar"
-                    :src="acc.avatar"
-                    alt=""
-                    class="w-9 h-9 rounded-full object-cover shrink-0 border border-[var(--dt-hairline)]"
-                  />
+              <div class="w-24 hidden sm:block">
+                <div class="h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
                   <div
-                    v-else
-                    class="w-9 h-9 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[12.5px] font-bold text-[var(--text-primary)] shrink-0"
-                  >
-                    {{ acc.nickname?.slice(0, 1) || 'K' }}
-                  </div>
-                  <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-1.5">
-                      <span class="text-[13px] font-semibold text-[var(--text-primary)] truncate">{{ acc.nickname }}</span>
-                      <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--dt-glass-pill-bg)] text-[var(--text-secondary)]">
-                        Lv.{{ acc.pGrade || 0 }}
-                      </span>
-                    </div>
-                    <div class="text-[11px] text-[var(--text-tertiary)] truncate mt-0.5">
-                      {{
-                        acc.isVip && acc.vipEndTime
-                          ? t('desktop.account.vipValidUntil', { date: acc.vipEndTime })
-                          : `UID ${acc.userid}`
-                      }}
-                    </div>
-                  </div>
-                  <Icon
-                    v-if="acc.userid === accounts.activeUserId"
-                    :icon="iconCheck"
-                    class="w-4 h-4 am-accent-text shrink-0"
+                    class="h-full rounded-full bg-[var(--accent)]"
+                    :style="{ width: `${Math.max(12, Math.round((item.count / topSongMaxCount) * 100))}%` }"
                   />
-                </button>
-                <button
-                  type="button"
-                  class="w-7 h-7 rounded-full border-0 bg-transparent hover:bg-rose-500/15 text-[var(--text-tertiary)] hover:text-rose-500 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-                  :title="t('desktop.account.signOut')"
-                  @click.stop="accounts.removeAccount(acc.userid)"
-                >
-                  <Icon :icon="iconTrash" class="w-3.5 h-3.5" />
-                </button>
+                </div>
               </div>
-
-              <div class="pt-1.5 px-1">
-                <button
-                  type="button"
-                  class="w-full h-9 rounded-full border border-[var(--dt-panel-border)] bg-[var(--dt-panel-bg)]/70 hover:bg-[var(--dt-hover-row)] text-[12.5px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                  @click="ui.loginModalOpen = true"
-                >
-                  <Icon :icon="iconUserPlus" class="w-3.5 h-3.5" />
-                  <span>{{ t('desktop.account.addAccount') }}</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="px-5 py-3 border-t border-[var(--dt-hairline)] flex items-start gap-2 text-[11px] text-[var(--text-tertiary)] leading-relaxed">
-              <Icon :icon="iconShieldLock" class="w-4 h-4 shrink-0 mt-0.5 text-emerald-500/80" />
-              <span>{{ t('desktop.account.vaultHint') }}</span>
-            </div>
-          </section>
-        </div>
+              <span class="text-[12px] font-semibold tabular-nums text-[var(--text-secondary)] shrink-0">
+                {{ item.count }}×
+              </span>
+            </button>
+          </div>
+        </section>
       </div>
     </div>
     <LoginDevicesSheet :open="loginDevicesOpen" @close="loginDevicesOpen = false" />

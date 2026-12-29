@@ -28,7 +28,7 @@ onMounted(() => {
 onUnmounted(() => observer?.disconnect());
 
 watch([distance, () => props.active, () => props.text], ([travel, active], _, onCleanup) => {
-  if (!active || !travel || !label.value) return;
+  if (!active || !travel || !label.value || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
   const duration = holdMs + 1000 * travel / pixelsPerSecond;
   // Hold on every loop, then move in whole pixels until the copy reaches the start.
   const animation = label.value.animate([

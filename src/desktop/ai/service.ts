@@ -1,15 +1,25 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import { defineStore } from 'pinia';
 import { echoSystem } from '@/native/echoSystem';
+import { nativeHttpCancel } from '@/native/echoHttp';
+import { getScopeRevision } from '@/services/providers/context';
+import type { Song } from '@/types/music';
 import { isDesktopRuntime } from '@/platform/runtime';
 import { useStatsStore } from '@/stores/stats';
 import type { EffectiveLocale } from '@/i18n';
-import { chat, cleanSettings, defaults, type AiSettings, type Feature } from './client';
+import { chat, cleanSettings, defaults, newSessionId, normalizeBase, providerFor, type AiSettings, type Feature, type MusicTool } from './client';
+import { loadCatalog } from './modelCatalog';
 import type { Direction } from './director';
 import type { Reading } from './reading';
 
 const CREDENTIAL = 'desktop.ai.service.v1';
 const ARCHIVE = 'desktop.ai.archive.v1';
+export interface MusicSource {
+  name: string;
+  songs: Song[];
+  playlistId?: string;
+  total?: number;
+}
 interface Archive {
   directions: Record<string, Direction>;
   issues: Record<string, Reading>;
@@ -24,6 +34,8 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
   const hasKey = ref(false);
   const archive = shallowRef(empty());
   const busy = ref<Partial<Record<Feature, boolean>>>({});
+  const assistant = shallowRef<{ feature: MusicTool; prompt: string; source?: MusicSource }>();
+  const pending = new Map<MusicTool, string>();
   const cacheSize = computed(() => Object.keys(archive.value.directions).length +
     Object.keys(archive.value.issues).length + Number(!!archive.value.echo));
   // Credentials stay out of Pinia state, diagnostics and settings exports.
@@ -33,7 +45,66 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
   let loading = Promise.resolve();
   const archiveKey = computed(() => ARCHIVE + stats.archiveScope);
 
+  // Reuse a random Go session for retries of the same track, period or test.
+  // No account IDs, listening keys or questions go into the header.
+  const sessions = new Map<Feature | 'test', { topic: string; id: string }>();
+  function session(config: AiSettings, feature: Feature | 'test', topic: string) {
+    if (providerFor(config.base) !== 'go') return;
+    const previous = sessions.get(feature);
+    if (previous?.topic === topic) return previous.id;
+    const id = newSessionId();
+    sessions.set(feature, { topic, id });
+    return id;
+  }
+
+  function cancelTool(feature: MusicTool) {
+    const id = pending.get(feature);
+    if (id) void nativeHttpCancel(id).catch(() => {});
+    pending.delete(feature);
+    sessions.delete(feature);
+    busy.value[feature] = false;
+  }
+
+  function closeAssistant() {
+    cancelTool('listen');
+    cancelTool('organizer');
+    assistant.value = undefined;
+  }
+
+  function openAssistant(feature: MusicTool, prompt = '', source?: MusicSource) {
+    if (!settings.value.enabled || !settings.value[feature]) return;
+    closeAssistant();
+    assistant.value = { feature, prompt, source };
+  }
+  watch(getScopeRevision, closeAssistant, { flush: 'sync' });
+
+  // Requests for the interactive tools stay ephemeral. Only an explicit save
+  // creates a playlist, never a copy of the prompt or the imported text.
+  async function ask(feature: MusicTool, locale: EffectiveLocale, task: string, input: unknown) {
+    if (!settings.value.enabled || !settings.value[feature] || busy.value[feature]) throw new Error('unavailable');
+    const id = newSessionId();
+    pending.set(feature, id);
+    busy.value[feature] = true;
+    const current = () => pending.get(feature) === id;
+    try {
+      const result = await chat(settings.value, secret, locale, task, input, session(settings.value, feature, ''), id);
+      if (!current()) throw new Error('cancelled');
+      return result;
+    } catch (error) {
+      // Native cancellation can surface as a network failure.
+      if (!current()) throw new Error('cancelled');
+      throw error;
+    } finally {
+      if (current()) {
+        pending.delete(feature);
+        busy.value[feature] = false;
+      }
+    }
+  }
+
   function configure(config: AiSettings, key: string) {
+    closeAssistant();
+    sessions.clear();
     secret = key;
     hasKey.value = !!secret;
     revision++;
@@ -49,6 +120,8 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
     ready.value = true;
   }
   watch([archiveKey, () => settings.value.enabled], ([key, enabled], _, onCleanup) => {
+    closeAssistant();
+    sessions.clear();
     revision++;
     busy.value = {};
     archive.value = empty();
@@ -62,12 +135,22 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
   }, { flush: 'sync' });
   void hydrate();
 
+  function keyFor(base: string, entered: string, remove: boolean) {
+    // Never forward a saved key to a newly entered endpoint.
+    const key = remove ? '' : entered.trim() || (settings.value.base === base ? secret : '');
+    if (/[\r\n]/.test(key)) throw new Error('key');
+    return key;
+  }
+
+  async function listModels(input: string, entered: string, remove: boolean, refresh = false) {
+    const base = normalizeBase(input);
+    const key = providerFor(base) === 'custom' ? keyFor(base, entered, remove) : '';
+    return loadCatalog(base, key, refresh);
+  }
+
   function credentials(draft: AiSettings, entered: string, remove = false) {
     const config = cleanSettings(draft);
-    // Never forward a saved key to a newly entered endpoint.
-    const key = remove ? '' : entered.trim() || (settings.value.base === config.base ? secret : '');
-    if (/[\r\n]/.test(key)) throw new Error('key');
-    return { config, key };
+    return { config, key: keyFor(config.base, entered, remove) };
   }
 
   async function save(draft: AiSettings, entered: string, remove = false) {
@@ -81,7 +164,8 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
 
   async function test(draft: AiSettings, entered: string, remove = false) {
     const { config, key } = credentials(draft, entered, remove);
-    const result = await chat(config, key, 'en', 'Return exactly {"ok":true} for a connection test.', {});
+    const result = await chat(config, key, 'en', 'Return exactly {"ok":true} for a connection test.', {},
+      session(config, 'test', config.model));
     if (result.ok !== true) throw new Error('format');
   }
 
@@ -94,6 +178,8 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
   }
 
   async function clear() {
+    closeAssistant();
+    sessions.clear();
     revision++;
     busy.value = {};
     await persist(empty());
@@ -102,12 +188,13 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
   async function generate(
     feature: Feature, locale: EffectiveLocale, task: string, input: unknown,
     apply: (current: Archive, output: Record<string, unknown>) => Archive,
+    topic = '',
   ) {
     if (busy.value[feature] || !settings.value.enabled || !settings.value[feature]) return;
     const request = revision;
     busy.value[feature] = true;
     try {
-      const result = await chat(settings.value, secret, locale, task, input);
+      const result = await chat(settings.value, secret, locale, task, input, session(settings.value, feature, topic));
       await loading;
       if (revision === request) await persist(apply(archive.value, result));
     } finally {
@@ -121,5 +208,6 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
     await persist({ ...archive.value, directions });
   }
 
-  return { settings, hasKey, ready, archive, busy, cacheSize, save, test, generate, removeDirection, clear };
+  return { settings, hasKey, ready, archive, busy, cacheSize, listModels, save, test, generate, removeDirection, clear,
+    assistant, openAssistant, closeAssistant, cancelTool, ask };
 });

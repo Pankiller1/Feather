@@ -73,7 +73,7 @@ describe('Desktop platform navigation', () => {
 
     activateMusicScope('netease', '');
     const pending = await render();
-    for (const label of ['网易云音乐', '主页', '本地音乐', '系统设置', 'data-desktop-search', '每日推荐', '资料库']) expect(pending).toContain(label);
+    for (const label of ['网易云音乐', '主页', '本地音乐', '偏好设置', 'data-desktop-search', '每日推荐', '资料库']) expect(pending).toContain(label);
     for (const label of ['私人 FM', 'data-sidebar-playlists-section', '排行榜', '酷狗音乐', '扩展插件']) {
       expect(pending).not.toContain(label);
     }

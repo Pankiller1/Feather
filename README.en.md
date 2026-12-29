@@ -48,8 +48,15 @@ The 1.2.1 installer is available for macOS only. Windows users can still downloa
 
 ### Optional AI features
 
-Open **Preferences → AI services**, enable AI, enter your [OpenCode](https://opencode.ai/docs/console/models/) API key, test the connection and save. You can also configure a Chat Completions compatible endpoint. AI is off by default. Connection tests and generation may incur charges. The desktop app encrypts your key locally.
+Open **Preferences → AI services**, enable AI, choose a provider, enter your API key, test the connection and save. AI is off by default. Tests and generation may consume your allowance or incur charges. The desktop app encrypts your key locally. Enter it again when changing endpoints.
 
+Select **[OpenCode Go](https://opencode.ai/docs/console/go/) · Subscription** and use a key from the subscribed workspace. Go is designed for coding agents and may restrict models by workspace or client. You can also use a custom Chat Completions provider.
+
+In 1.2.2, search the model list by name or ID. For example, type `1214` and select **DeepSeek V4.1 Flash 1214** to use `deepseek-v4.1-flash`. Click the refresh button to update the list. Feather caches the public Go list locally for six hours and keeps the last successful result if a refresh fails. Custom providers use their own `/models` endpoint and the list stays in memory while the page is open. You can enter an ID manually even without a list.
+
+- In Search, choose **Ask for a mix** and try “45 minutes of my favorites for a night drive.” Preview the results, then try “Keep the first five and make the rest calmer.” Feather uses known tracks and optional catalog searches. AI receives your request and filters, plus titles, artists and albums for up to 100 candidates when matching a style.
+- Open **Playlist organizer** in Smart Playlists or from a playlist page. Enter genres such as “C-Pop, K-Pop, Rock” or describe your own groups. Feather checks available KuGou track tags first. AI can resolve missing or conflicting tags in batches of up to 60 track descriptions. Turn that option off to use tags alone. Unresolved tracks go to Needs review. Move tracks, rename groups and save your selections as new local playlists. The original stays intact.
+- Duplicate checks, version checks and rediscovery use local data. **Import text** sends your pasted text to AI and matches the results against known tracks. You can also search the active catalog for missing tracks. Remove private information before submitting.
 - Click the sparkle button on the immersive stage to open **AI stage director**. Lighting follows playback and is saved per track and stage. Changing tracks keeps the selected mode. The director shares track details, your brief and lyric timing. Sharing lyric text requires a separate opt-in.
 - With KuGou selected, open **Echoes** from Home or Replay to ask about your listening history. Create weekly, monthly or yearly issues in Replay’s **Music magazine** and export the cover. Generation shares your question and listening summaries for up to 24 tracks.
 

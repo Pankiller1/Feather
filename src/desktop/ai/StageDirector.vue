@@ -29,7 +29,7 @@ async function direct() {
   try {
     await ai.generate('director', effectiveLocale.value, directorTask, input, (current, output) => ({
       ...current, directions: { ...current.directions, [id]: parseDirection(output, seconds) },
-    }));
+    }), id);
   } catch (err) { if (props.track === id) error.value = aiError(err, tr); }
 }
 async function restore() {

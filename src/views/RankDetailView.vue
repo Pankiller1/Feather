@@ -68,8 +68,7 @@ async function loadMore() {
 
 function shufflePlay() {
   if (!songs.value.length) return;
-  const idx = Math.floor(Math.random() * songs.value.length);
-  void player.playQueue(songs.value, idx, 'shuffle');
+  void player.playQueue(songs.value, undefined, 'shuffle');
 }
 
 onMounted(async () => {

@@ -86,7 +86,7 @@ export function buildSettingIndex({ locale, mac, shortcuts, options }: SettingSe
   row('lyrics', 'lyricsDualLine', '双行 下一句');
   row('lyrics', 'lyricsColor', '歌词颜色');
   add('ai', 'intelligence', { 'zh-CN': '智能服务', 'zh-TW': '智慧服務', en: 'AI services' },
-    'OpenCode API Key 大模型 智能 舞台导演 昨日回响 音乐杂志 stage director magazine');
+    'OpenCode API Key 大模型 智能 一句话听歌 AI 歌单整理师 曲风 舞台导演 昨日回响 音乐杂志 stage director magazine genre playlist organizer');
   row('storage', 'storageOverviewTitle');
   row('storage', 'audioCache', '清理缓存 打开缓存目录 cache folder clean');
   row('storage', 'cacheLimit', '上限');

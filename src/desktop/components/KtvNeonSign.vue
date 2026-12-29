@@ -34,14 +34,14 @@ const label = computed(() => props.variant === 'script' ? 'Feather' : 'Feather S
 }
 .sign:not(.preview) {
   position: absolute;
-  top: 30%;
+  top: 32%;
   left: 50%;
-  width: min(48cqw, 86cqh);
+  width: min(60cqw, 106cqh);
   height: auto;
   transform: translate(-50%, -50%) rotate(var(--tilt, 0deg));
 }
 .script { --tilt: -6deg; }
-.script:not(.preview) { width: min(36cqw, 63cqh); }
+.script:not(.preview) { width: min(45cqw, 79cqh); }
 .preview { width: 96px; height: 48px; transform: rotate(var(--tilt, 0deg)); }
 /* The colored tube stays visible while its white core and surrounding glow recede. */
 .breathing :deep(.gas) { --dim: .58; }
@@ -50,7 +50,7 @@ const label = computed(() => props.variant === 'script' ? 'Feather' : 'Feather S
 .breathing :deep(.gas),
 .breathing :deep(.halo),
 .breathing :deep(.core) {
-  animation: neon-breathe 5.8s ease-in-out infinite;
+  animation: neon-breathe 3.6s ease-in-out infinite;
 }
 @keyframes neon-breathe {
   0%, 100% { opacity: 1; }

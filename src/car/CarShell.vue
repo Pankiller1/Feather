@@ -395,8 +395,7 @@ function playAllTracks(list: Song[]) {
 function shufflePlayTracks(list: Song[]) {
   if (!list.length) return;
   echoSystem.haptic('medium');
-  const idx = Math.floor(Math.random() * list.length);
-  void player.playQueue(list, idx, 'shuffle');
+  void player.playQueue(list, undefined, 'shuffle');
 }
 
 function onCarFeedScroll(ev: Event) {

@@ -29,6 +29,7 @@ import { useAccountsStore } from '@/stores/accounts';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import PureToneMark from '@/components/PureToneMark.vue';
+import { useDesktopShortcutLabels } from './useDesktopShortcutLabels';
 import { useDesktopStore } from './desktopState';
 
 const DesktopNeteaseAccount = defineAsyncComponent(() => import('./components/DesktopNeteaseAccount.vue'));
@@ -38,6 +39,7 @@ const accounts = useAccountsStore();
 const ui = useUiStore();
 const desktop = useDesktopStore();
 const { t } = useI18n();
+const { withShortcut } = useDesktopShortcutLabels();
 
 const isDark = computed(() => settings.isDark);
 const accountPopoverOpen = ref(false);
@@ -137,7 +139,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="w-7.5 h-7.5 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
-          :title="t('desktop.titlebar.back')"
+          :title="withShortcut(t('desktop.titlebar.back'), 'historyBack')"
           @click="router.back()"
         >
           <Icon :icon="iconChevronLeft" class="w-[18px] h-[18px]" />
@@ -145,7 +147,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="w-7.5 h-7.5 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
-          :title="t('desktop.titlebar.forward')"
+          :title="withShortcut(t('desktop.titlebar.forward'), 'historyForward')"
           @click="router.forward()"
         >
           <Icon :icon="iconChevronRight" class="w-[18px] h-[18px]" />
@@ -163,7 +165,7 @@ onUnmounted(() => {
         v-if="settings.desktopShowTitlebarFullscreen"
         type="button"
         class="w-7.5 h-7.5 rounded-full border-0 bg-transparent hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
-        :title="t('desktop.settings.scFullscreen')"
+        :title="withShortcut(t('desktop.settings.scFullscreen'), 'toggleFullscreen')"
         @click="desktop.runWindowAction('toggleFullscreen')"
       >
         <Icon :icon="desktop.windowState.fullscreen ? iconMinimize : iconMaximize" class="w-4 h-4" />

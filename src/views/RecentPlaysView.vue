@@ -64,8 +64,7 @@ function playTrack(song: Song) {
 function shufflePlay() {
   const list = filteredSongs.value;
   if (!list.length) return;
-  const idx = Math.floor(Math.random() * list.length);
-  void player.playQueue(list, idx, 'shuffle');
+  void player.playQueue(list, undefined, 'shuffle');
 }
 
 function handleClearAll() {

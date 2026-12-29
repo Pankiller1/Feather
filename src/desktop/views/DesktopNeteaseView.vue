@@ -9,6 +9,7 @@ import iconNetease from '@iconify/icons-tabler/brand-netease-music';
 import iconPlay from '@iconify/icons-tabler/player-play-filled';
 import iconPlus from '@iconify/icons-tabler/plus';
 import iconShuffle from '@iconify/icons-tabler/arrows-shuffle';
+import iconSparkles from '@iconify/icons-tabler/sparkles';
 import iconLoader from '@iconify/icons-tabler/loader-2';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
@@ -20,6 +21,7 @@ import DesktopEmptyState from '../components/DesktopEmptyState.vue';
 import DesktopSegmentedGlider from '../components/DesktopSegmentedGlider.vue';
 import DesktopSmartImage from '../components/DesktopSmartImage.vue';
 import { useDesktopText } from '../desktopText';
+import { useIntelligence } from '../ai/service';
 import NeteaseDailyBanner from '../netease/NeteaseDailyBanner.vue';
 import NeteasePlaylistActions from '../netease/NeteasePlaylistActions.vue';
 import NeteaseTracks from '../netease/NeteaseTracks.vue';
@@ -31,6 +33,7 @@ const account = useNeteaseStore();
 const library = useNeteaseLibraryStore();
 const { t } = useI18n();
 const tr = useDesktopText();
+const ai = useIntelligence();
 
 // DesktopShell keys this view by both the full route and account revision.
 const request = browseRequest(useRoute());
@@ -231,6 +234,13 @@ function jumpToPage(event: Event) {
               @click="play(undefined, true)"
             >
               <Icon :icon="iconShuffle" class="size-4" />{{ t('desktop.hero.shuffle') }}
+            </button>
+            <button
+              v-if="name === 'playlist' && ai.settings.enabled && ai.settings.organizer" type="button"
+              class="play-action dt-spring-press bg-[var(--bg-subtle)] hover:bg-[var(--dt-selected-row)] am-accent-text"
+              @click="ai.openAssistant('organizer', '', { name: title, songs: result.songs, playlistId: request.id, total: result.total })"
+            >
+              <Icon :icon="iconSparkles" class="size-4" />{{ tr('AI 歌单整理师', 'AI 歌單整理師', 'AI playlist organizer') }}
             </button>
           </template>
           <NeteasePlaylistActions v-if="result.detail" :playlist="result.detail" :subscriptions="subscriptions"

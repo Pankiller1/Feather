@@ -15,6 +15,7 @@ import { getTrackKey } from '@/services/playback/trackUtils';
 import * as netease from '@/services/netease/bridge';
 import { useSettingsStore } from '@/stores/settings';
 import { usePlayerStore } from '@/stores/player';
+import { useStatsStore } from '@/stores/stats';
 import { useNeteaseStore } from '@/stores/netease';
 import { useNeteaseLibraryStore } from '@/stores/neteaseLibrary';
 import { useUiStore } from '@/stores/ui';
@@ -103,6 +104,22 @@ describe('desktop player scoped to platform and account', () => {
     expect(player.isPlaying).toBe(false);
     expect(echoPlayer.load).not.toHaveBeenCalled();
     expect(echoPlayer.onStateChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a previous account or provider archive while the new shuffle history loads', async () => {
+    await player.hydrate();
+    const stats = useStatsStore();
+    await stats.hydrate('A', 'kugou');
+    const tracks = [local(1), local(2)];
+    stats.recordSongPlay(tracks[1]);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    await player.playQueue(tracks, undefined, 'shuffle');
+    expect(player.currentIndex).toBe(0);
+    for (const [platform, user] of [['netease', 'A'], ['kugou', 'B']] as const) {
+      await switchTo(platform, user);
+      await player.playQueue(tracks, undefined, 'shuffle');
+      expect(player.currentIndex).toBe(1);
+    }
   });
 
   it('keeps KuGou keys compatible while rejecting foreign tracks with matching IDs and hashes', async () => {
