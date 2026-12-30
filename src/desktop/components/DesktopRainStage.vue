@@ -27,6 +27,7 @@ const text = computed<RainText | null>(() => line.value ? {
   translation: settings.showTranslation,
   romanization: settings.showRomanization,
   karaoke: props.motion && settings.lyricRenderMode === 'karaoke',
+  style: settings.rainLyricStyle,
 } : null);
 const intensity = computed(() => props.rain ?? settings.rainIntensity);
 const tint = computed(() => props.lightColor ?? (player.palette.hasCoverColor === false || !/^#[0-9a-f]{6}$/i.test(player.palette.accentDark)

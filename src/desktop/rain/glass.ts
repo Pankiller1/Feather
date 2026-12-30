@@ -1,5 +1,5 @@
 import { hexToRgb } from '@/services/playback/coverPalette';
-import { createRainLettering, type RainText } from './lettering';
+import { createRainLettering, paintLineLettering, type RainText } from './lettering';
 import type { RainField } from './water';
 import glassFragment from './glass.frag?raw';
 
@@ -75,7 +75,7 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
     return tex;
   }
 
-  function upload(source: HTMLImageElement) {
+  function upload(source: HTMLImageElement | HTMLCanvasElement) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -85,12 +85,17 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
     const points = program(pointVertex, pointFragment);
     const screen = program(screenVertex, glassFragment);
     const uniform = (name: string) => gl.getUniformLocation(screen, name);
+    const style = uniform('style');
+    const maskSize = uniform('maskSize');
+    const pen = uniform('pen');
     const trace = uniform('trace');
     const clock = uniform('clock');
     const opacity = uniform('opacity');
+    const lyricScale = uniform('lyricScale');
     const tint = uniform('tint');
     const letters = createRainLettering();
     cleanup.push(() => letters.dispose());
+    const lineMask = document.createElement('canvas');
     const buffer = gl.createBuffer();
     const surface = gl.createFramebuffer();
     cleanup.push(() => gl.deleteBuffer(buffer), () => gl.deleteFramebuffer(surface));
@@ -107,6 +112,23 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     let data = new Float32Array(0);
     let field: RainField;
+    let activeStyle: RainText['style'] | null = null;
+    let lineLettering: ReturnType<typeof paintLineLettering> | undefined;
+    let lineDirty = true;
+    let lineText: RainText['line'] | null | undefined;
+    let linePrev: RainText['previous'] | null | undefined;
+    let lineCaption = '';
+    function lineMetaChanged(text: RainText) {
+      const key = `${text.fontSize}|${text.translation}|${text.romanization}|${text.karaoke}`;
+      const changed = text.line !== lineText || (text.previous ?? null) !== (linePrev ?? null)
+        || key !== lineCaption;
+      if (changed) {
+        lineText = text.line;
+        linePrev = text.previous ?? null;
+        lineCaption = key;
+      }
+      return changed;
+    }
 
     function resize(w: number, h: number, next: RainField) {
       field = next;
@@ -132,6 +154,7 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
       const maskWidth = Math.max(320, Math.min(w, 1600));
       const maskHeight = Math.max(180, Math.round(maskWidth * h / w));
       letters.resize(maskWidth, maskHeight);
+      lineDirty = true;
     }
 
     function draw(text: RainText | null, ms: number, frame: { opacity: number; scale: number } | null, accent: string) {
@@ -162,14 +185,40 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.useProgram(screen);
-      const layer = letters.render(text, ms);
-      if (layer.changed && layer.width && layer.height) {
-        gl.activeTexture(gl.TEXTURE2);
-        gl.bindTexture(gl.TEXTURE_2D, letterTexture);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, layer.width, layer.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, layer.pixels);
-        gl.generateMipmap(gl.TEXTURE_2D);
+      const mode = text?.style ?? 'scatter';
+      const switched = mode !== activeStyle;
+      if (switched) activeStyle = mode;
+      let traceValue = 0;
+      let penValue: number[] = [2, 2, 0];
+      if (mode === 'line') {
+        const metaChanged = text ? lineMetaChanged(text) : false;
+        if (text && (switched || lineDirty || metaChanged)) {
+          lineLettering = paintLineLettering(lineMask, gl.canvas.width, gl.canvas.height, text);
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, letterTexture);
+          upload(lineMask);
+          gl.uniform2f(maskSize, lineLettering.width, lineLettering.height);
+          lineDirty = false;
+        }
+        if (!text) lineLettering = undefined;
+        if (text && lineLettering) {
+          penValue = lineLettering.pen(ms);
+          traceValue = lineLettering.trace(ms);
+        }
+      } else {
+        const layer = letters.render(text, ms);
+        if ((layer.changed || switched) && layer.width && layer.height) {
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, letterTexture);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, layer.width, layer.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, layer.pixels);
+          gl.generateMipmap(gl.TEXTURE_2D);
+        }
+        traceValue = layer.trace;
       }
-      gl.uniform1f(trace, layer.trace);
+      gl.uniform1f(style, mode === 'line' ? 1 : 0);
+      gl.uniform1f(trace, traceValue);
+      gl.uniform3fv(pen, penValue);
+      gl.uniform1f(lyricScale, frame?.scale ?? 1);
       gl.uniform1f(clock, field.elapsed);
       const { r, g, b } = hexToRgb(accent);
       gl.uniform3f(tint, r / 255, g / 255, b / 255);

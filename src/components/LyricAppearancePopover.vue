@@ -14,6 +14,7 @@ import {
   type LyricLineSpacing,
   type PoemStyle,
   type RainIntensity,
+  type RainLyricStyle,
 } from '@/stores/settings';
 import { echoSystem } from '@/native/echoSystem';
 import { useI18n, type I18nKey } from '@/i18n';
@@ -49,6 +50,11 @@ const rainOptions: Array<{ id: RainIntensity; label: I18nKey }> = [
   { id: 'light', label: 'desktop.stage.rainLight' },
   { id: 'steady', label: 'desktop.stage.rainSteady' },
   { id: 'heavy', label: 'desktop.stage.rainHeavy' },
+];
+
+const rainStyleOptions: Array<{ id: RainLyricStyle; label: I18nKey }> = [
+  { id: 'scatter', label: 'desktop.stage.rainStyleScatter' },
+  { id: 'line', label: 'desktop.stage.rainStyleLine' },
 ];
 
 const sizeOptions: Array<{ id: LyricFontSize; label: I18nKey }> = [
@@ -104,6 +110,7 @@ function resetAppearance() {
   settings.lyricFontSize = 'standard';
   if (props.rain) {
     settings.rainIntensity = 'steady';
+    settings.rainLyricStyle = 'scatter';
     return;
   }
   // Quill owns its typeface. Switching styles must preserve the shared font.
@@ -134,6 +141,7 @@ function resetAppearance() {
       :data-poem-appearance="props.poem ? settings.poemStyle : undefined"
       :data-ktv-appearance="props.ktv ? settings.ktvHighlight : undefined"
       :data-rain-appearance="props.rain ? settings.rainIntensity : undefined"
+      :data-rain-lyric-style="props.rain ? settings.rainLyricStyle : undefined"
       @click.stop
       @mousedown.stop
       @touchstart.stop
@@ -165,6 +173,23 @@ function resetAppearance() {
       </div>
 
       <div class="space-y-3">
+        <div v-if="props.rain" class="space-y-1.5" role="group" :aria-label="t('desktop.stage.rainLyricStyle')">
+          <div class="text-[11px] font-semibold text-white/70">{{ t('desktop.stage.rainLyricStyle') }}</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button
+              v-for="opt in rainStyleOptions"
+              :key="opt.id"
+              type="button"
+              class="h-8 rounded-xl border text-xs font-semibold cursor-pointer transition-colors am-tap"
+              :class="settings.rainLyricStyle === opt.id
+                ? 'border-white/35 bg-white text-[#10131e]'
+                : 'border-white/10 bg-white/8 text-white/82 hover:bg-white/14'"
+              :aria-pressed="settings.rainLyricStyle === opt.id"
+              :data-rain-lyric-style-opt="opt.id"
+              @click="pick((v) => (settings.rainLyricStyle = v), opt.id)"
+            >{{ t(opt.label) }}</button>
+          </div>
+        </div>
         <div v-if="props.rain" class="space-y-1.5" role="group" :aria-label="t('desktop.stage.rainIntensity')">
           <div class="text-[11px] font-semibold text-white/70">{{ t('desktop.stage.rainIntensity') }}</div>
           <div class="grid grid-cols-3 gap-1.5">

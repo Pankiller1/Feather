@@ -73,6 +73,7 @@ export const KTV_COLORS = { blue: '#2525bc', gold: '#ffd320', pink: '#ff488a' };
 export type KtvHighlight = keyof typeof KTV_COLORS;
 export type KtvSignStyle = 'retro' | 'script';
 export type RainIntensity = 'light' | 'steady' | 'heavy';
+export type RainLyricStyle = 'scatter' | 'line';
 export type TrackTransitionFadeMs = 0 | 1500 | 3000 | 5000;
 export type { OutputGainDb, TransitionModeId };
 export type DesktopLyricsColorPreset = 'dynamic' | 'white' | 'gold' | 'cyan';
@@ -101,6 +102,7 @@ export interface PersistedSettings {
   ktvHighlight?: KtvHighlight;
   ktvSignStyle?: KtvSignStyle;
   rainIntensity?: RainIntensity;
+  rainLyricStyle?: RainLyricStyle;
   quality: AudioQuality;
   songEffectId: SongEffectId;
   eqPreset: EqPresetId;
@@ -193,6 +195,7 @@ const DEFAULTS: PersistedSettings = {
   ktvHighlight: 'blue',
   ktvSignStyle: 'retro',
   rainIntensity: 'steady',
+  rainLyricStyle: 'scatter',
   quality: 'flac',
   songEffectId: 'off',
   eqPreset: 'flat',
@@ -431,6 +434,10 @@ function rainIntensityOf(raw: unknown): RainIntensity {
   return raw === 'light' || raw === 'heavy' ? raw : 'steady';
 }
 
+function rainLyricStyleOf(raw: unknown): RainLyricStyle {
+  return raw === 'line' ? 'line' : 'scatter';
+}
+
 export function sanitizeDefaultPlaylistSort(raw: unknown): PlaylistSortMode {
   if (raw === 'newest' || raw === 'oldest' || raw === 'title' || raw === 'artist' || raw === 'default') {
     return raw;
@@ -519,6 +526,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const ktvHighlight = ref(ktvHighlightOf(DEFAULTS.ktvHighlight));
   const ktvSignStyle = ref(ktvSignStyleOf(DEFAULTS.ktvSignStyle));
   const rainIntensity = ref(rainIntensityOf(DEFAULTS.rainIntensity));
+  const rainLyricStyle = ref<RainLyricStyle>(rainLyricStyleOf(DEFAULTS.rainLyricStyle));
   const quality = ref<AudioQuality>(DEFAULTS.quality);
   const songEffectId = ref<SongEffectId>(DEFAULTS.songEffectId);
   const eqPreset = ref<EqPresetId>(DEFAULTS.eqPreset);
@@ -909,6 +917,7 @@ export const useSettingsStore = defineStore('settings', () => {
     ktvHighlight.value = ktvHighlightOf(saved.ktvHighlight);
     ktvSignStyle.value = ktvSignStyleOf(saved.ktvSignStyle);
     rainIntensity.value = rainIntensityOf(saved.rainIntensity);
+    rainLyricStyle.value = rainLyricStyleOf(saved.rainLyricStyle);
     quality.value = sanitizeQuality(saved.quality);
     // Always cold-start in original vocal mix ('off') so a previous track's accompaniment session
     // never traps subsequent launches in track 0 accompaniment.
@@ -1093,6 +1102,7 @@ export const useSettingsStore = defineStore('settings', () => {
       ktvHighlight,
       ktvSignStyle,
       rainIntensity,
+      rainLyricStyle,
       quality,
       songEffectId,
       eqPreset,
@@ -1225,6 +1235,7 @@ export const useSettingsStore = defineStore('settings', () => {
       ktvHighlight: ktvHighlightOf(ktvHighlight.value),
       ktvSignStyle: ktvSignStyleOf(ktvSignStyle.value),
       rainIntensity: rainIntensityOf(rainIntensity.value),
+      rainLyricStyle: rainLyricStyleOf(rainLyricStyle.value),
       quality: quality.value,
       songEffectId: sanitizeSongEffectId(songEffectId.value),
       eqPreset: eqPreset.value,
@@ -1325,6 +1336,7 @@ export const useSettingsStore = defineStore('settings', () => {
     if (saved.ktvHighlight !== undefined) ktvHighlight.value = ktvHighlightOf(saved.ktvHighlight);
     if (saved.ktvSignStyle !== undefined) ktvSignStyle.value = ktvSignStyleOf(saved.ktvSignStyle);
     if (saved.rainIntensity !== undefined) rainIntensity.value = rainIntensityOf(saved.rainIntensity);
+    if (saved.rainLyricStyle !== undefined) rainLyricStyle.value = rainLyricStyleOf(saved.rainLyricStyle);
     if (saved.quality) quality.value = sanitizeQuality(saved.quality);
     if (saved.songEffectId !== undefined) songEffectId.value = sanitizeSongEffectId(saved.songEffectId);
     if (saved.eqPreset) eqPreset.value = sanitizeEqPreset(saved.eqPreset);
@@ -1653,6 +1665,7 @@ export const useSettingsStore = defineStore('settings', () => {
     ktvHighlight,
     ktvSignStyle,
     rainIntensity,
+    rainLyricStyle,
     quality,
     songEffectId,
     eqPreset,

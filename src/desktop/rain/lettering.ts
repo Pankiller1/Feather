@@ -1,6 +1,7 @@
 import { findActiveLyricIndex } from '@/utils/lyricClock';
+import { computeRowKaraokeSweepWidth, layoutLyricLines } from '@/utils/lyricCanvasEngine';
 import type { StageCue } from '@/utils/stageCues';
-import type { LyricFontSize } from '@/stores/settings';
+import type { LyricFontSize, RainLyricStyle } from '@/stores/settings';
 import type { LyricWord } from '@/types/music';
 import { POEM_SCRIPT } from '@/utils/poemQuill';
 
@@ -34,6 +35,7 @@ export interface RainText {
   translation: boolean;
   romanization: boolean;
   karaoke: boolean;
+  style: RainLyricStyle;
 }
 
 /**
@@ -176,6 +178,89 @@ export function rainGlyphLayout(
     if (complete) return glyphs;
   }
   return [];
+}
+
+/**
+ * Classic centered layout: the line scales up on entry while each character is
+ * swept in by the playback clock. Used by the "Centered reveal" rain style.
+ */
+export function paintLineLettering(canvas: HTMLCanvasElement, width: number, height: number, text: RainText) {
+  const ctx = canvas.getContext('2d', { alpha: false })!;
+  const scale = Math.min(width / 960, height / 570);
+  const pageWidth = width * .86 / scale;
+  const composed = rainWritingLine(text.line, text.karaoke);
+  const { lines: [line], metrics } = layoutLyricLines([composed], {
+    viewportWidth: pageWidth, viewportHeight: 570,
+    fontSize: text.fontSize, centered: true, poem: true, quill: true,
+    showTranslation: text.translation, showRomanization: text.romanization,
+  }, (str, font) => {
+    ctx.font = font;
+    return ctx.measureText(str).width;
+  });
+  const density = Math.min(scale, height * .62 / line.height);
+  const ghost = line.height * density < height * .45 ? text.previous : undefined;
+  const margin = ghost ? metrics.mainLineHeight : 16;
+  canvas.width = Math.ceil(pageWidth * density);
+  canvas.height = Math.ceil((line.height + margin * 2) * density);
+  ctx.scale(density, density);
+  ctx.textBaseline = 'middle';
+  if (ghost) {
+    // The top strip carries only a faint trace of the previous sentence.
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#00f';
+    ctx.font = metrics.mainFont;
+    ctx.save();
+    ctx.translate(pageWidth / 2, margin * .38);
+    ctx.scale(.66, .66);
+    ctx.fillText(ghost.text, 0, 0, pageWidth * 1.16);
+    ctx.restore();
+    ctx.textAlign = 'left';
+  }
+  ctx.fillStyle = '#f00';
+  for (const row of line.mainRows) {
+    for (const run of row.runs ?? []) {
+      ctx.font = run.font;
+      ctx.fillText(run.text, run.x, margin + row.y + row.lineHeight / 2);
+    }
+  }
+  let y = margin + line.mainRows.length * metrics.mainLineHeight;
+  for (const [rows, gap, size, color] of [
+    [line.romaRows, metrics.romaGap, metrics.romaFontSize, '#00c500'],
+    [line.transRows, metrics.transGap, metrics.transFontSize, '#00ea00'],
+  ] as const) {
+    if (!rows.length) continue;
+    y += gap;
+    ctx.font = '300 ' + size * .9 + 'px -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = color;
+    for (const row of rows) {
+      ctx.fillText(row.text, pageWidth / 2, y + row.lineHeight / 2, pageWidth - metrics.padX);
+      y += row.lineHeight;
+    }
+  }
+  const last = line.mainRows[line.mainRows.length - 1];
+  return {
+    width: canvas.width / width,
+    height: canvas.height / height,
+    trace(ms: number) {
+      return ghost ? Math.max(0, 1 - (ms - ghost.endMs) / MIST_MS) : 0;
+    },
+    // The third coordinate gives half a row's height in mask coordinates.
+    pen(ms: number) {
+      if (!line.hasWords || !text.karaoke) return [2, 2, 0];
+      const row = line.mainRows.find(r => {
+        const word = r.tokens[r.tokens.length - 1];
+        return ms < word.startMs + word.durationMs;
+      }) ?? last;
+      const x = row.x + computeRowKaraokeSweepWidth(row, ms);
+      const half = row.lineHeight * .5;
+      return [
+        x * density / canvas.width,
+        (margin + row.y + half) * density / canvas.height,
+        half * density / canvas.height,
+      ];
+    },
+  };
 }
 
 interface RainLayers {
