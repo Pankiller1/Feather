@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sanitizeDesktopImmersiveMode, useDesktopStore } from '@/desktop/desktopState';
 import DesktopImmersiveStage from '@/desktop/DesktopImmersiveStage.vue';
 import LyricAppearancePopover from '@/components/LyricAppearancePopover.vue';
-import { rainLineAt } from '@/desktop/rain/lettering';
+import { rainLineAt, rainWritingLine } from '@/desktop/rain/lettering';
 import { createRainField } from '@/desktop/rain/water';
 import { prepareStageCues } from '@/utils/stageCues';
 import { useSettingsStore, type RainIntensity } from '@/stores/settings';
@@ -67,6 +67,23 @@ describe('Endless Rain', () => {
     const cues = prepareStageCues([{ ...lines[1], text: '长长的雨声' }]);
     expect(cues[0].words).toHaveLength(0);
     expect(rainLineAt(cues, 5000, true)?.line.text).toBe('长长的雨声');
+  });
+
+  it('writes one character at a time, splitting KRC words and pacing LRC lines', () => {
+    const cues = prepareStageCues([
+      { text: '雨声', startMs: 1000, endMs: 5000, words: [{ text: '雨声', startMs: 1200, durationMs: 1000 }] },
+    ]);
+    const split = rainWritingLine(cues[0], true);
+    expect(split.words.map(w => w.text)).toEqual(['雨', '声']);
+    expect(split.words[0]).toMatchObject({ startMs: 1200, durationMs: 500 });
+    expect(split.words[1]).toMatchObject({ startMs: 1700, durationMs: 500 });
+    const lrc = prepareStageCues([{ text: '窗外', startMs: 1000, endMs: 5000 }])[0];
+    const paced = rainWritingLine(lrc, true);
+    expect(paced.words.map(w => w.text)).toEqual(['窗', '外']);
+    expect(paced.words[0].startMs).toBe(1000);
+    expect(paced.words[1].startMs).toBeGreaterThan(1000);
+    expect(paced.words[1].startMs + paced.words[1].durationMs).toBeLessThanOrEqual(5000);
+    expect(rainWritingLine(lrc, false)).toBe(lrc);
   });
 
   it('registers rain with shared playback, timing, caption preferences and no fluid backdrop', async () => {

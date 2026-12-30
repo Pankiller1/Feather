@@ -2,6 +2,7 @@ import { findActiveLyricIndex } from '@/utils/lyricClock';
 import { computeRowKaraokeSweepWidth, layoutLyricLines } from '@/utils/lyricCanvasEngine';
 import type { StageCue } from '@/utils/stageCues';
 import type { LyricFontSize } from '@/stores/settings';
+import type { LyricWord } from '@/types/music';
 
 const MIST_MS = 1500;
 const APPROACH_MS = 1100;
@@ -36,6 +37,41 @@ export interface RainText {
 }
 
 /**
+ * The rain pane writes one character at a time. KRC words can cover several
+ * characters, so split them and share their timing; lines with only LRC
+ * timestamps borrow the line span and reveal at a relaxed handwriting pace.
+ */
+export function rainWritingLine(line: StageCue, enabled: boolean): StageCue {
+  if (!enabled) return line;
+  const tokens: LyricWord[] = [];
+  if (line.words.length) {
+    for (const word of line.words) {
+      const chars = Array.from(word.text);
+      if (!chars.length) continue;
+      const slot = Math.max(1, word.durationMs / chars.length);
+      chars.forEach((text, i) => tokens.push({
+        text,
+        startMs: word.startMs + Math.round(i * slot),
+        durationMs: Math.max(1, Math.round(slot)),
+      }));
+    }
+  } else {
+    const chars = Array.from(line.text);
+    if (!chars.length) return line;
+    const duration = Number.isFinite(line.endMs) ? Math.max(0, line.endMs - line.startMs) : 0;
+    const paced = Math.max(360, chars.length * 190);
+    const available = duration > 0 ? Math.max(180, duration * .82) : paced;
+    const step = Math.min(paced, available) / chars.length;
+    chars.forEach((text, i) => tokens.push({
+      text,
+      startMs: line.startMs + Math.round(i * step),
+      durationMs: Math.max(1, Math.round(step)),
+    }));
+  }
+  return { ...line, words: tokens };
+}
+
+/**
  * Rasterize only when the line, viewport or typography changes. Red carries the
  * handwriting, green carries the smaller captions. The shader can then refract
  * both through the same drops and move the clearing edge without redrawing text.
@@ -44,7 +80,8 @@ export function paintLettering(canvas: HTMLCanvasElement, width: number, height:
   const ctx = canvas.getContext('2d', { alpha: false })!;
   const scale = Math.min(width / 960, height / 570);
   const pageWidth = width * .86 / scale;
-  const { lines: [line], metrics } = layoutLyricLines([text.line], {
+  const composed = rainWritingLine(text.line, text.karaoke);
+  const { lines: [line], metrics } = layoutLyricLines([composed], {
     viewportWidth: pageWidth, viewportHeight: 570,
     fontSize: text.fontSize, centered: true, poem: true, quill: true,
     showTranslation: text.translation, showRomanization: text.romanization,

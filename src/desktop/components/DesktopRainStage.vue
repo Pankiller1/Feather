@@ -26,7 +26,7 @@ const text = computed<RainText | null>(() => line.value ? {
   fontSize: settings.lyricFontSize,
   translation: settings.showTranslation,
   romanization: settings.showRomanization,
-  karaoke: props.motion && settings.lyricRenderMode === 'karaoke' && !!line.value.words.length,
+  karaoke: props.motion && settings.lyricRenderMode === 'karaoke',
 } : null);
 const intensity = computed(() => props.rain ?? settings.rainIntensity);
 const tint = computed(() => props.lightColor ?? (player.palette.hasCoverColor === false || !/^#[0-9a-f]{6}$/i.test(player.palette.accentDark)
@@ -139,7 +139,7 @@ watch([text, tint, () => props.motion, () => props.positionMs], ([cue, color, mo
       }"
     >
       <div :style="{ fontFamily: POEM_SCRIPT }">
-        <template v-if="!ready && text.karaoke">
+        <template v-if="!ready && text.karaoke && text.line.words.length">
           <span
             v-for="(word, i) in text.line.words"
             :key="i"
