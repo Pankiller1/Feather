@@ -14,12 +14,10 @@ Feather is an open-source music player for macOS and Windows. Click the album co
 
 ## Download Feather
 
-The 1.2.3 installer is available for macOS only. Windows users can still download 1.1.0.
-
 | Platform | Installer | How to install |
 | --- | --- | --- |
 | macOS 12 or later · Apple silicon | [DMG 1.2.3](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/Feather_1.2.3_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
-| Windows x64 | [EXE 1.1.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.1.0/Feather_1.1.0_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.1.0/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+| Windows x64 | [EXE 1.2.3](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/Feather_1.2.3_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
 
 [1.2.3 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.3) · [All releases](https://github.com/Pankiller1/Feather/releases)
 

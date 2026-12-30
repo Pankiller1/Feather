@@ -4,9 +4,9 @@
 
 网易云音乐的部分在线歌曲也能在沉浸舞台跟唱了。开启 K 歌时，音源和歌词会一起切换到酷狗，退出后从当前进度继续播放网易云原曲。悬浮播放栏更新了液态玻璃效果。
 
-从 1.2.1 升级还可以体验「一句话听歌」、AI 歌单整理和文字导入。本次仅发布 macOS Apple Silicon 安装包。
+从 1.2.1 升级还可以体验「一句话听歌」、AI 歌单整理和文字导入。本次提供 macOS Apple Silicon 和 Windows x64 安装包。
 
-[桌面端更新详情](CHANGELOG-DESKTOP.md#feather-v123--2026-12-30) · [下载 DMG 和校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.3)
+[桌面端更新详情](CHANGELOG-DESKTOP.md#feather-v123--2026-12-30) · [下载 DMG、EXE 和校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.3)
 
 ## feather-v1.2.2 · 2026-12-30
 

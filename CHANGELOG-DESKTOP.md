@@ -12,7 +12,7 @@
 - 悬浮播放栏会随背景变化更新玻璃折射效果。桌面端保留「关闭」「柔和磨砂」「液态玻璃」三种选项，原来的「晶莹折射」自动切换为「液态玻璃」。
 - `pnpm desktop:dmg` 校验镜像后将安装包放在仓库根目录，统一命名为 `Feather.dmg`。如果旧镜像正在使用且无法正常推出，脚本会保留旧包。
 
-[下载 1.2.3（macOS Apple Silicon）及 SHA-256 校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.3)
+[下载 1.2.3（macOS Apple Silicon 和 Windows x64）及 SHA-256 校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.3)
 
 ## feather-v1.2.2 · 2026-12-30
 

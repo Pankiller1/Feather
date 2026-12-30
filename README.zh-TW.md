@@ -14,12 +14,10 @@ Feather 是一款為 macOS 和 Windows 設計的開源音樂播放器。點一�
 
 ## 下載 Feather
 
-1.2.3 僅提供 macOS 安裝檔。Windows 使用者仍可下載 1.1.0。
-
 | 平台 | 安裝檔 | 安裝方式 |
 | --- | --- | --- |
 | macOS 12 或更新版本 · Apple Silicon | [DMG 1.2.3](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/Feather_1.2.3_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/SHA256SUMS.txt) | 開啟映像檔，將 Feather 拖入「應用程式」。應用程式採用臨時簽章，未經 Apple 公證。 |
-| Windows x64 | [EXE 1.1.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.1.0/Feather_1.1.0_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.1.0/SHA256SUMS.txt) | 按兩下安裝檔，依照指示完成安裝。安裝檔沒有數位簽章，Windows 可能會顯示發行者不明。 |
+| Windows x64 | [EXE 1.2.3](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/Feather_1.2.3_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/SHA256SUMS.txt) | 按兩下安裝檔，依照指示完成安裝。安裝檔沒有數位簽章，Windows 可能會顯示發行者不明。 |
 
 [1.2.3 版本說明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.3) · [所有版本](https://github.com/Pankiller1/Feather/releases)
 
