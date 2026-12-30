@@ -1,18 +1,32 @@
 <p align="center">
-  <img src="design/feather-air/line/Feather.png" width="88" alt="Feather">
+  <img src="design/feather-air/line/Feather.png" width="96" alt="Feather">
 </p>
 
 <h1 align="center">Feather</h1>
 
+<p align="center">A desktop player for KuGou and NetEase Cloud Music · word-by-word lyrics · karaoke · smart playlists</p>
+
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="README.zh-TW.md">繁體中文</a></p>
+
+<p align="center">
+  <a href="https://github.com/Pankiller1/Feather/releases/latest"><img src="https://img.shields.io/github/v/release/Pankiller1/Feather?style=flat-square&label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Pankiller1/Feather?style=flat-square" alt="GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/macOS-12%2B%20Apple%20Silicon-000000?style=flat-square&logo=apple" alt="macOS 12 or later on Apple silicon">
+  <img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square&logo=windows" alt="Windows x64">
+</p>
 
 Feather is an open-source music player for macOS and Windows. Click the album cover in the player bar to watch a record spin or sing along as the lyrics light up word by word.
 
 <p align="center">
-  <img src="docs/screenshots/feather/vinyl.jpg" width="100%" alt="Vinyl player with the sample album Afterlight">
+  <img src="docs/screenshots/feather/vinyl.jpg" width="100%" alt="Vinyl Stage with the sample album Afterlight">
 </p>
 
-## Download Feather
+## Download
+
+<p align="center">
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
+</p>
 
 | Platform | Installer | How to install |
 | --- | --- | --- |
@@ -21,23 +35,60 @@ Feather is an open-source music player for macOS and Windows. Click the album co
 
 [1.2.4 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.4) · [All releases](https://github.com/Pankiller1/Feather/releases)
 
-## Features
-
-| Feature | What you can do |
-| --- | --- |
-| **KuGou and NetEase Cloud Music** | Stay signed in to both services. Switch between them to explore daily picks, save favorites and manage playlists. |
-| **KuGou VIP** | When you sign in to KuGou, Feather tries to claim daily listening benefits and request an upgrade by default. KuGou determines eligibility. Search for **Automatically claim Kugou VIP** in settings to turn this off. |
-| **Immersive stage** | Arrange eight layouts in your preferred order, follow word-by-word lyrics and mix vocals and backing tracks for karaoke. |
-| **Desktop player** | Switch tracks in the iPod mini player or float lyrics over other windows. Choose frosted or liquid glass for the player bar. |
-| **Playback and sound** | Play live albums without gaps or crossfade a mix. Adjust loudness normalization and the ten-band equalizer. |
-| **Playlists** | Build playlists with rules such as play count. Optionally use AI to describe a mix, organize favorites or import a list from text. |
-| **Replay** | Revisit top artists and tracks by month, quarter or year. Play the full selection or export a poster. |
-| **Local music** | Drop in audio files to play them or scan a folder to browse by artist and album. |
+## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/feather/covers.jpg" width="49%" alt="Album cover gallery with synchronized lyrics">
+  <img src="docs/screenshots/feather/covers.jpg" width="49%" alt="Cover Gallery with synchronized lyrics">
   <img src="docs/screenshots/feather/ktv.jpg" width="49%" alt="Two lines of karaoke lyrics under a neon sign">
 </p>
+
+<p align="center"><sub>Left: Cover Gallery · Right: Musicman karaoke</sub></p>
+
+## Features
+
+### Two services, one player
+
+- Switch between KuGou and NetEase Cloud Music from the top of the sidebar. Stay signed in to both and keep your last choice after a restart.
+- NetEase supports QR sign-in, recommendations and radio, listening history, playlist management, and standard, high, lossless and Hi-Res quality.
+- When you sign in to KuGou, Feather tries to claim daily listening benefits and request an upgrade by default. KuGou determines eligibility. Search for **Automatically claim Kugou VIP** in settings to turn this off.
+
+### Immersive stage and karaoke
+
+- Arrange eight stages in your own order: Studio Split, Soft Glow, Vinyl Stage, Cover Gallery, Solo, Ink & Rouge, Musicman and Endless Rain.
+- Lyrics light up word by word with translations and romanization. Adjust the appearance, size and timing offset.
+- Turn on karaoke in Musicman to mix vocals and backing tracks separately. Hold `V` to hear the original vocals.
+
+### Desktop playback
+
+- iPod mini player: drag around the wheel to change the volume and double-click the screen to switch between cover and spectrum.
+- Floating desktop lyrics stay above other windows, and macOS also shows live lyrics in the menu bar.
+- Keep playing in the system tray after closing the window. Choose frosted or liquid glass for the player bar.
+
+### Playback and sound
+
+- Four transition modes for track changes: smart rhythm, soft crossfade, gapless and off.
+- Loudness normalization, a ten-band equalizer and 12 presets.
+
+### Smart playlists and AI
+
+- Build playlists from rules such as play count, favorites, night-time plays and what you played the same month last year, with custom rules and ordering.
+- Optional AI features: ask for a mix, organize favorites, import a list from text, stage director, yesterday's echoes and a music magazine.
+
+### Replay
+
+- Revisit top artists and tracks by month, quarter or year. Play the full selection or export a poster.
+- Pair two computers on the same network with a code to sync your Replay archive.
+
+### Local music and extensions
+
+- Drop in audio files to play them or scan a folder to browse by artist and album.
+- The extension store uses the [MELUNE catalog](https://github.com/HaydenXue/melune-plugins). Check the source and permissions before installing.
+
+## Get started in three steps
+
+1. Install and open Feather.
+2. Choose KuGou or NetEase Cloud Music at the top of the sidebar and sign in with a QR code.
+3. Play a song and click the cover in the player bar to enter the immersive stage.
 
 <details>
 <summary>Karaoke, AI and online services</summary>
@@ -53,6 +104,15 @@ AI is off by default. Feather encrypts your key on this device. Tests and genera
 The desktop client includes [ncm-api-rs](https://github.com/linyisu/ncm-api-rs) and requires no separate server. Feather is an independent third-party client with no affiliation to either service.
 
 The extension store uses the [MELUNE catalog](https://github.com/HaydenXue/melune-plugins). Check the source and permissions before installing. Developers can read the [plugin specification](docs/PLUGIN_SPEC.md).
+
+</details>
+
+<details>
+<summary>Before you use Feather</summary>
+
+- The installers are not notarized or digitally signed, so the system may warn about an unknown publisher on first launch.
+- NetEase only plays tracks your account can play in full. Feather does not switch sources for tracks that are preview-only or unavailable.
+- Download only music you have permission to save and follow the terms of the service you use.
 
 </details>
 
@@ -90,3 +150,5 @@ cargo test --manifest-path src-tauri/Cargo.toml
 Feather is based on [MELUNE](https://github.com/HaydenXue/puretone) 2.8.5 by Hayden Xue and contributors. It retains the [GPL-3.0-only license](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.md) for additional credits.
 
 Download only music you have permission to save and follow the terms of the service you use. See also the [upstream “Strict Prohibition on Resale” notice](https://github.com/Pankiller1/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.en.md).
+
+If Feather is useful to you, a star on the repository is welcome.
