@@ -1,8 +1,36 @@
+import type { MusicPlatform } from '@/services/providers/context';
+
 export const navSections = {
-  discover: ['home', 'daily', 'fm', 'rankings', 'new-songs'],
-  library: ['library', 'mixes', 'local', 'cloud', 'recent', 'replay'],
+  discover: ['home', 'daily', 'fm', 'roam', 'rankings', 'new-songs'],
+  library: ['library', 'mixes', 'local', 'cloud', 'recent', 'replay', 'record'],
 };
 export const defaultNavOrder = [...navSections.discover, ...navSections.library];
+const neteaseNav = ['home', 'daily', 'roam', 'new-songs', 'library', 'mixes', 'local', 'record'];
+
+export function sidebarItemAvailable(platform: MusicPlatform, id: string) {
+  return id === 'playlists' || (platform === 'netease' ? neteaseNav.includes(id) : !['roam', 'record'].includes(id) && defaultNavOrder.includes(id));
+}
+
+export function sidebarItemLocked(id: string) {
+  return id === 'home' || id === 'library';
+}
+
+export interface SidebarPreferences {
+  order: string[];
+  pinned: string[];
+  hidden: string[];
+}
+
+export function sidebarPreferences(platform: MusicPlatform, input: Partial<SidebarPreferences> = {}): SidebarPreferences {
+  const available = (id: string) => sidebarItemAvailable(platform, id);
+  const hidden = Array.isArray(input.hidden) ? input.hidden.map(id => String(id).trim()) : [];
+  return {
+    order: orderedNav(input.order).filter(available),
+    pinned: navIds(input.pinned).filter(available),
+    hidden: [...new Set(hidden.filter(id => available(id) && !sidebarItemLocked(id)))],
+  };
+}
+
 export function navIds(input: unknown): string[] {
   return Array.isArray(input) ? [...new Set(input.filter(id => defaultNavOrder.includes(id)))] : [];
 }

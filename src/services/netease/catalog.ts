@@ -224,3 +224,40 @@ export const neteaseCatalog: MusicCatalog = {
     return { songs, total };
   },
 };
+
+export const roamModes = ['default', 'familiar', 'explore', 'focus', 'relax', 'sleep', 'rain', 'coffee', 'commute'] as const;
+export type RoamMode = typeof roamModes[number];
+export type NeteaseRadio = { kind: 'roam'; mode: RoamMode } | { kind: 'heartbeat'; playlist: string };
+
+export function validRadio(value?: NeteaseRadio): value is NeteaseRadio {
+  return value?.kind === 'roam' ? roamModes.includes(value.mode)
+    : value?.kind === 'heartbeat' && typeof value.playlist === 'string' && !!idOf(value.playlist);
+}
+
+// Radio returns full songs. Heartbeat wraps each recommendation in songInfo.
+// Use the same metadata whitelist as daily picks, never playback URLs from a feed.
+export async function radioBatch(radio: NeteaseRadio, recent: readonly Song[]): Promise<Song[]> {
+  const scope = getMusicScope();
+  if (scope.platform !== 'netease' || !scope.userId || !validRadio(radio)) throw new Error('Invalid radio request');
+  let data: unknown;
+  if (radio.kind === 'roam') {
+    data = (await requestNetease('roam', { mode: radio.mode })).data;
+  } else {
+    const id = [...recent].reverse().find(item => item.platform === 'netease' && !!idOf(item.id))?.id;
+    if (!id) throw new Error('Invalid Heartbeat seed');
+    data = (await requestNetease('heartbeat', { id, playlist: radio.playlist })).data;
+  }
+  if (!Array.isArray(data)) throw new Error('Invalid radio response');
+  const seen = new Set(recent.map(item => item.id));
+  const tracks: Song[] = [];
+  for (const entry of rows(data)) {
+    const item = song(row(entry.songInfo ?? entry));
+    if (!item.id || !item.title || item.isGray || seen.has(item.id)) continue;
+    seen.add(item.id);
+    tracks.push(item);
+  }
+  return tracks;
+}
+
+// Shared response normalizers for NetEase discovery feeds.
+export { row, rows, text, idOf, song, playlist, cover };

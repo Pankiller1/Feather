@@ -10,6 +10,7 @@ import DesktopPlaybackOptionsPopover from '@/desktop/components/DesktopPlaybackO
 import { usePlatformsStore } from '@/stores/platforms';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import DesktopSidebar from '@/desktop/DesktopSidebar.vue';
+import DesktopSettingsView from '@/desktop/views/DesktopSettingsView.vue';
 import DesktopPlatformSwitcher from '@/desktop/components/DesktopPlatformSwitcher.vue';
 import DesktopLocalMusicView from '@/desktop/views/DesktopLocalMusicView.vue';
 import { useDesktopLocalLibraryStore } from '@/desktop/desktopLocalLibraryStore';
@@ -59,6 +60,21 @@ afterEach(() => {
 });
 
 describe('Desktop platform navigation', () => {
+  it('updates sidebar search terms when switching platforms with settings open', () => {
+    const view = mountSetup<{ searchQuery: string; searchResults: { id: string }[] }>(DesktopSettingsView);
+    const findsSidebar = (query: string) => {
+      view.searchQuery = query;
+      return view.searchResults.some(item => item.id === 'sidebar');
+    };
+    expect(findsSidebar('私人 FM')).toBe(true);
+    activateMusicScope('netease', '');
+    expect(findsSidebar('私人 FM')).toBe(false);
+    expect(findsSidebar('每日精选')).toBe(false);
+    expect(findsSidebar('每日推荐')).toBe(true);
+    activateMusicScope('kugou', '');
+    expect(findsSidebar('每日精选')).toBe(true);
+  });
+
   it('preserves KuGou navigation, keeping only supported routes visible in NetEase', async () => {
     const accounts = useAccountsStore();
     accounts.accounts = [{ userid: '1', nickname: 'Local test', token: 'dummy' } as AccountProfile];

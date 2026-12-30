@@ -1,4 +1,4 @@
-import { navIds, orderedNav } from '@/desktop/sidebarLayout';
+import { sidebarItemAvailable, sidebarItemLocked, sidebarPreferences, type SidebarPreferences } from '@/desktop/sidebarLayout';
 import { normalizeStageLayout, type StagePreference } from '@/desktop/stageLayout';
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
@@ -155,6 +155,7 @@ export interface PersistedSettings {
   desktopSidebarOrder?: string[];
   desktopPinnedNavIds?: string[];
   desktopHiddenSidebarItems?: string[];
+  desktopNeteaseSidebar?: SidebarPreferences;
   desktopPinnedPluginIds?: string[];
   desktopUnpinnedPluginIds?: string[];
   connectAllowControlled?: boolean;
@@ -563,9 +564,39 @@ export const useSettingsStore = defineStore('settings', () => {
   const desktopStageLayout = ref(normalizeStageLayout());
   const desktopCustomShortcuts = ref<Record<string, string>>({});
   const desktopRowDensity = ref<DesktopRowDensity>('standard');
-  const desktopSidebarOrder = ref<string[]>(orderedNav([]));
-  const desktopPinnedNavIds = ref<string[]>([]);
-  const desktopHiddenSidebarItems = ref<string[]>([]);
+  const desktopSidebars = ref({
+    kugou: sidebarPreferences('kugou'),
+    netease: sidebarPreferences('netease'),
+  });
+
+  function sidebarField(key: keyof SidebarPreferences) {
+    return computed({
+      get: () => desktopSidebars.value[getMusicScope().platform][key],
+      set: (ids: string[]) => {
+        const { platform } = getMusicScope();
+        desktopSidebars.value[platform][key] = sidebarPreferences(platform, { [key]: ids })[key];
+      },
+    });
+  }
+
+  const desktopSidebarOrder = sidebarField('order');
+  const desktopPinnedNavIds = sidebarField('pinned');
+  const desktopHiddenSidebarItems = sidebarField('hidden');
+
+  function restoreSidebars(saved: Partial<PersistedSettings>) {
+    // Legacy snapshots shared one layout. Keep its fields for KuGou and migrate
+    // only destinations supported by NetEase when no separate layout exists.
+    const legacy: Partial<SidebarPreferences> = {};
+    if (Array.isArray(saved.desktopSidebarOrder)) legacy.order = saved.desktopSidebarOrder;
+    if (Array.isArray(saved.desktopPinnedNavIds)) legacy.pinned = saved.desktopPinnedNavIds;
+    if (Array.isArray(saved.desktopHiddenSidebarItems)) legacy.hidden = saved.desktopHiddenSidebarItems;
+    const { kugou, netease } = desktopSidebars.value;
+    desktopSidebars.value = {
+      kugou: sidebarPreferences('kugou', { ...kugou, ...legacy }),
+      netease: sidebarPreferences('netease', { ...netease, ...(saved.desktopNeteaseSidebar ?? legacy) }),
+    };
+  }
+
   const desktopPinnedPluginIds = ref<string[]>([]);
   const desktopUnpinnedPluginIds = ref<string[]>([]);
   const defaultConnectAllowControlled = true;
@@ -953,17 +984,7 @@ export const useSettingsStore = defineStore('settings', () => {
           )
         : {};
     desktopRowDensity.value = rowDensity(saved.desktopRowDensity);
-    desktopSidebarOrder.value = orderedNav(saved.desktopSidebarOrder);
-    desktopPinnedNavIds.value = navIds(saved.desktopPinnedNavIds);
-    desktopHiddenSidebarItems.value = Array.isArray(saved.desktopHiddenSidebarItems)
-      ? Array.from(
-          new Set(
-            saved.desktopHiddenSidebarItems
-              .map((id) => String(id || '').trim())
-              .filter((id) => Boolean(id) && id !== 'home' && id !== 'library'),
-          ),
-        )
-      : [];
+    restoreSidebars(saved);
     desktopPinnedPluginIds.value = Array.isArray(saved.desktopPinnedPluginIds)
       ? Array.from(new Set(saved.desktopPinnedPluginIds.map((id) => String(id || '').trim()).filter(Boolean)))
       : [];
@@ -1111,9 +1132,7 @@ export const useSettingsStore = defineStore('settings', () => {
       macosMenuBarLyrics,
       desktopCustomShortcuts,
       desktopRowDensity,
-      desktopSidebarOrder,
-      desktopPinnedNavIds,
-      desktopHiddenSidebarItems,
+      desktopSidebars,
       desktopPinnedPluginIds,
       desktopUnpinnedPluginIds,
       connectAllowControlled,
@@ -1244,9 +1263,10 @@ export const useSettingsStore = defineStore('settings', () => {
       desktopStageLayout: desktopStageLayout.value.map(mode => ({ ...mode })),
       desktopCustomShortcuts: { ...desktopCustomShortcuts.value },
       desktopRowDensity: desktopRowDensity.value,
-      desktopSidebarOrder: [...desktopSidebarOrder.value],
-      desktopPinnedNavIds: [...desktopPinnedNavIds.value],
-      desktopHiddenSidebarItems: [...desktopHiddenSidebarItems.value],
+      desktopSidebarOrder: [...desktopSidebars.value.kugou.order],
+      desktopPinnedNavIds: [...desktopSidebars.value.kugou.pinned],
+      desktopHiddenSidebarItems: [...desktopSidebars.value.kugou.hidden],
+      desktopNeteaseSidebar: sidebarPreferences('netease', desktopSidebars.value.netease),
       desktopPinnedPluginIds: [...desktopPinnedPluginIds.value],
       desktopUnpinnedPluginIds: [...desktopUnpinnedPluginIds.value],
       connectAllowControlled: connectAllowControlled.value,
@@ -1395,17 +1415,7 @@ export const useSettingsStore = defineStore('settings', () => {
       );
     }
     if (saved.desktopRowDensity) desktopRowDensity.value = rowDensity(saved.desktopRowDensity);
-    if (saved.desktopSidebarOrder) desktopSidebarOrder.value = orderedNav(saved.desktopSidebarOrder);
-    if (saved.desktopPinnedNavIds) desktopPinnedNavIds.value = navIds(saved.desktopPinnedNavIds);
-    if (Array.isArray(saved.desktopHiddenSidebarItems)) {
-      desktopHiddenSidebarItems.value = Array.from(
-        new Set(
-          saved.desktopHiddenSidebarItems
-            .map((id) => String(id || '').trim())
-            .filter((id) => Boolean(id) && id !== 'home' && id !== 'library'),
-        ),
-      );
-    }
+    restoreSidebars(saved);
     if (Array.isArray(saved.desktopPinnedPluginIds)) {
       desktopPinnedPluginIds.value = Array.from(
         new Set(saved.desktopPinnedPluginIds.map((id) => String(id || '').trim()).filter(Boolean)),
@@ -1537,13 +1547,13 @@ export const useSettingsStore = defineStore('settings', () => {
 
   function isDesktopSidebarItemVisible(itemId: string): boolean {
     const clean = String(itemId || '').trim();
-    if (!clean || clean === 'home' || clean === 'library') return true;
-    return !desktopHiddenSidebarItems.value.includes(clean);
+    return sidebarItemAvailable(getMusicScope().platform, clean) &&
+      (sidebarItemLocked(clean) || !desktopHiddenSidebarItems.value.includes(clean));
   }
 
   function toggleDesktopSidebarItem(itemId: string) {
     const clean = String(itemId || '').trim();
-    if (!clean || clean === 'home' || clean === 'library') return;
+    if (!sidebarItemAvailable(getMusicScope().platform, clean) || sidebarItemLocked(clean)) return;
     if (desktopHiddenSidebarItems.value.includes(clean)) {
       desktopHiddenSidebarItems.value = desktopHiddenSidebarItems.value.filter((id) => id !== clean);
     } else {
@@ -1553,18 +1563,17 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   function setDesktopHiddenSidebarItems(ids: string[]) {
-    desktopHiddenSidebarItems.value = Array.from(
-      new Set(ids.map((id) => String(id || '').trim()).filter((id) => Boolean(id) && id !== 'home' && id !== 'library')),
-    );
+    desktopHiddenSidebarItems.value = ids;
     void echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
   }
 
   function resetDesktopSidebarItems() {
-    desktopSidebarOrder.value = orderedNav([]);
-    desktopPinnedNavIds.value = [];
-    desktopHiddenSidebarItems.value = [];
-    desktopPinnedPluginIds.value = [];
-    desktopUnpinnedPluginIds.value = [];
+    const { platform } = getMusicScope();
+    desktopSidebars.value[platform] = sidebarPreferences(platform);
+    if (platform === 'kugou') {
+      desktopPinnedPluginIds.value = [];
+      desktopUnpinnedPluginIds.value = [];
+    }
     void echoSystem.kvSetJson(STORAGE_KEY, exportSnapshot());
   }
 
@@ -1682,6 +1691,7 @@ export const useSettingsStore = defineStore('settings', () => {
     desktopStageLayout,
     desktopCustomShortcuts,
     desktopRowDensity,
+    desktopSidebars,
     desktopSidebarOrder,
     desktopPinnedNavIds,
     desktopHiddenSidebarItems,

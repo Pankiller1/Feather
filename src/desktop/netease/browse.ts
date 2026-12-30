@@ -1,4 +1,6 @@
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
+import { categorySongs, dailyPlaylists, listeningRecord, newSongs } from '@/services/netease/discovery';
+import { getScopeRevision } from '@/services/providers/context';
 import type { HotSearchItem, PlaylistSummary, Song } from '@/types/music';
 import {
   getPlaylistDetail, getPlaylistPage, getRecommendedPlaylists, neteaseCatalog, searchPlaylistPage,
@@ -16,7 +18,9 @@ export function browseRequest(route: Pick<RouteLocationNormalizedLoaded, 'name' 
     id: typeof params.id === 'string' ? params.id : '',
     page: paged && page > 0 && Number.isSafeInteger(page * size) && Number.isInteger(page) ? page : 1,
     tab: query.tab === 'playlists' ? 'playlists' : 'songs',
-    privatePage: name === 'daily' || name === 'library',
+    styled: name === 'daily' && query.tab === 'style',
+    weekly: query.period !== 'all',
+    privatePage: name === 'daily' || name === 'library' || name === 'desktop-replay',
   };
 }
 
@@ -25,6 +29,8 @@ export interface BrowseResult {
   playlists?: PlaylistSummary[];
   detail?: PlaylistSummary;
   songs?: Song[];
+  plays?: Record<string, number>;
+  personalized?: boolean;
   total?: number;
   hasMore?: boolean;
 }
@@ -37,12 +43,23 @@ export async function loadBrowsePage(
   const { name, id, page, size, tab, keywords } = request;
   if (request.privatePage && !loggedIn) return {};
   switch (name) {
-    case 'home':
+    case 'home': {
+      if (loggedIn) {
+        const scope = getScopeRevision();
+        const playlists = await dailyPlaylists().catch(() => []);
+        if (scope !== getScopeRevision()) throw new Error('NETEASE_STALE');
+        if (playlists.length) return { playlists, personalized: true };
+      }
       return { playlists: await getRecommendedPlaylists() };
+    }
+    case 'new-songs':
+      return { songs: await newSongs() };
+    case 'desktop-replay':
+      return listeningRecord(request.weekly);
     case 'library':
       return { playlists: await loadPlaylists() };
     case 'daily':
-      return { songs: await neteaseCatalog.getEverydayRecommend() };
+      return { songs: request.styled ? await categorySongs() : await neteaseCatalog.getEverydayRecommend() };
     case 'playlist': {
       const [detail, tracks] = await Promise.all([getPlaylistDetail(id), getPlaylistPage(id, page, size)]);
       return { detail, ...tracks };

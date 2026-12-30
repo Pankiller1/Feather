@@ -4,6 +4,7 @@ import { renderToString } from 'vue/server-renderer';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DesktopSidebar from '@/desktop/DesktopSidebar.vue';
+import DesktopSettingsView from '@/desktop/views/DesktopSettingsView.vue';
 import NeteaseSidebarPlaylists from '@/desktop/netease/NeteaseSidebarPlaylists.vue';
 import { useDesktopStore } from '@/desktop/desktopState';
 import { useNeteaseLibraryStore } from '@/stores/neteaseLibrary';
@@ -45,6 +46,31 @@ beforeEach(async () => {
 afterEach(() => {
   activateMusicScope('kugou', '');
   vi.restoreAllMocks();
+});
+
+it('offers only supported sidebar destinations in each platform’s appearance settings', async () => {
+  const renderSettings = () => renderToString(createSSRApp(DesktopSettingsView).use(pinia).use(router));
+  const netease = await renderSettings();
+  expect(netease).toContain('侧边栏布局与置顶 · 网易云音乐');
+  expect(netease).toContain('每日推荐');
+  expect(netease).toContain('私人漫游');
+  const sidebar = await render();
+  for (const label of ['私人漫游', '推荐新歌', '听歌档案']) {
+    expect(sidebar).toContain(label);
+    expect(netease).toContain(label);
+  }
+  expect(sidebar).not.toContain('最近播放');
+  expect(netease).not.toContain('每日精选');
+  expect(Array.from(netease.matchAll(/data-sidebar-toggle-item="([^"]+)"/g), m => m[1]))
+    .toEqual(['home', 'daily', 'roam', 'new-songs', 'library', 'mixes', 'local', 'record', 'playlists']);
+
+  activateMusicScope('kugou', '');
+  const kugou = await renderSettings();
+  expect(kugou).toContain('侧边栏布局与置顶 · 酷狗音乐');
+  expect(kugou).toContain('每日精选');
+  expect(kugou).toContain('data-sidebar-toggle-item="fm"');
+  expect(kugou).toContain('私人 FM');
+  expect(kugou).not.toContain('data-sidebar-toggle-item="roam"');
 });
 
 describe('NetEase sidebar playlists', () => {

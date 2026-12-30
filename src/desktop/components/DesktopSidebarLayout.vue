@@ -41,7 +41,12 @@ function pin(id: string) {
         <label>
           <input type="checkbox" :checked="settings.isDesktopSidebarItemVisible(item.id)" :disabled="item.locked"
             :data-sidebar-toggle-item="item.id" @change="settings.toggleDesktopSidebarItem(item.id)" />
-          <span class="truncate">{{ item.label }}</span>
+          <span class="min-w-0">
+            <span class="block truncate">{{ item.label }}</span>
+            <span v-if="item.id === 'playlists'" class="block text-[11.5px] text-[var(--text-secondary)]">
+              {{ tr('登录并展开侧边栏后显示', '登入並展開側邊欄後顯示', 'Sign in and expand the sidebar to see playlists.') }}
+            </span>
+          </span>
         </label>
         <template v-if="item.id !== 'playlists'">
           <button type="button" :disabled="!i" :title="tr('上移','上移','Move up')+' · '+item.label"

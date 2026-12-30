@@ -31,6 +31,7 @@ import { canUseKugou, getScopeRevision } from '@/services/providers/context';
 import { formatCommentTime, parseFloorReplyContent, replaceKugouEmoticons } from '@/utils/commentFormat';
 import { openAlbumFromSong, openArtistProfileFromSong } from '@/services/playback/artistNavigation';
 import { useAccountsStore } from '@/stores/accounts';
+import NeteaseFirstListen from './netease/NeteaseFirstListen.vue';
 import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
@@ -849,6 +850,11 @@ onUnmounted(() => {
           </button>
         </div>
       </div>
+
+      <NeteaseFirstListen
+        v-if="!online && desktop.inspectorTab === 'lyrics' && neteaseTrack && player.currentSong"
+        :key="getScopeRevision() + ':' + player.currentSong.id" :id="player.currentSong.id"
+      />
 
       <!-- Tab 1: Live Synced Lyrics (Clean bottom space since Dock stays inside Center Stage!) -->
       <div v-if="desktop.inspectorTab === 'lyrics'" class="flex-1 min-h-0 flex flex-col relative">

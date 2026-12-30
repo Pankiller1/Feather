@@ -59,6 +59,7 @@ import {
   parsePureToneBackupJson,
   restoreLocalBackupJson,
 } from '@/services/backup/backupService';
+import { useDesktopNavItems } from '../useDesktopNavItems';
 import DesktopSidebarLayout from '../components/DesktopSidebarLayout.vue';
 import DesktopStageLayout from '../components/DesktopStageLayout.vue';
 import { useDesktopText } from '../desktopText';
@@ -241,19 +242,10 @@ const liquidGlassOptions = computed(() => [
   { id: 'liquid', label: layoutText('液态玻璃', '液態玻璃', 'Liquid Glass') },
 ]);
 
+const navItems = useDesktopNavItems();
 const sidebarCustomizableItems = computed(() => [
-  { id: 'home', label: t('desktop.nav.home'), group: '发现音乐', locked: true },
-  { id: 'daily', label: t('desktop.nav.daily'), group: '发现音乐', locked: false },
-  { id: 'fm', label: t('desktop.nav.fm'), group: '发现音乐', locked: false },
-  { id: 'rankings', label: t('desktop.nav.rankings'), group: '发现音乐', locked: false },
-  { id: 'new-songs', label: t('desktop.nav.newSongs'), group: '发现音乐', locked: false },
-  { id: 'library', label: t('desktop.nav.library'), group: '我的音乐', locked: true },
-  { id: 'mixes', label: layoutText('智能歌单','智慧型播放列表','Smart Playlists'), group: '我的音乐', locked: false },
-  { id: 'local', label: t('desktop.nav.local'), group: '我的音乐', locked: false },
-  { id: 'cloud', label: t('desktop.nav.cloud'), group: '我的音乐', locked: false },
-  { id: 'recent', label: t('desktop.nav.recent'), group: '我的音乐', locked: false },
-  { id: 'replay', label: t('desktop.nav.replay'), group: '我的音乐', locked: false },
-  { id: 'playlists', label: t('desktop.nav.playlists'), group: '歌单区域', locked: false },
+  ...navItems.value,
+  { id: 'playlists', label: t('desktop.nav.playlists'), locked: false },
 ]);
 
 const accentOptions = computed(() => [
@@ -428,7 +420,10 @@ const settingIndex = computed(() => buildSettingIndex({
     accentColor: accentOptions.value.map((option) => option.label),
     language: localeOptions.value.map((option) => option.label),
     glass: liquidGlassOptions.value.map((option) => option.label),
-    sidebar: sidebarCustomizableItems.value.map((item) => item.label),
+    sidebar: [
+      ...sidebarCustomizableItems.value.map(item => item.label),
+      ...(canUseKugou() ? [t('desktop.nav.pinnedPlugins')] : []),
+    ],
     fontFamily: fontOptions.value.map((option) => option.label),
     qualityTitle: [
       canUseKugou() ? t('desktop.settings.qualityTitle') : preferenceLabel.value,
@@ -453,12 +448,20 @@ const searchResults = computed<SettingTarget[]>(() => {
   const q = normalizedSearch.value;
   if (!q) return [];
   const results = findSettingTargets(settingIndex.value, q)
-    .filter(item => canUseKugou() || !['sources', 'songEffectsQuick'].includes(item.id))
+    .filter(item => canUseKugou() ? item.id !== 'neteaseReporting' : !['sources', 'songEffectsQuick'].includes(item.id))
     .map(item => !canUseKugou() && item.id === 'qualityTitle' ? { ...item, label: preferenceLabel.value } : item);
   if (results.length) return results;
   return categories.value.filter((c) => c.label.toLowerCase().includes(q) || c.keywords.includes(q))
     .map((c) => ({ category: c.id, id: '', label: c.label, keywords: '' }));
 });
+
+async function toggleReporting() {
+  try {
+    await player.toggleNeteaseReporting();
+  } catch {
+    ui.showToast(layoutText('无法保存播放记录上报设置，请重试', '無法儲存播放紀錄回報設定，請重試', 'Could not save the reporting preference. Try again.'));
+  }
+}
 
 async function revealSetting(result: SettingTarget) {
   searchQuery.value = '';
@@ -1126,13 +1129,16 @@ function bandHeightPct(db: number): number {
             <!-- Sidebar Visibility & Pinned Extensions Customizer -->
             <div class="space-y-2.5" data-settings-sidebar-customizer>
               <div class="flex items-center justify-between gap-2">
-                <div class="dt-settings-outer-label">{{ layoutText('侧边栏布局与置顶','側邊欄配置與置頂','Sidebar layout and pins') }}</div>
+                <div class="dt-settings-outer-label">
+                  {{ layoutText('侧边栏布局与置顶','側邊欄配置與置頂','Sidebar layout and pins') }}
+                  · {{ t(canUseKugou() ? 'platforms.kugou' : 'platforms.netease') }}
+                </div>
                 <button
                   type="button"
                   class="dt-ghost-btn !h-7 !px-2.5 !rounded-full !text-[11.5px]"
                   @click="settings.resetDesktopSidebarItems()"
                 >
-                  恢复默认
+                  {{ layoutText('恢复默认', '恢復預設', 'Restore defaults') }}
                 </button>
               </div>
               <div class="dt-settings-group p-4 space-y-4">
@@ -1374,6 +1380,24 @@ function bandHeightPct(db: number): number {
                     :options="qualityOptions"
                     @update:model-value="(val) => setPreferredQuality(val as AudioQuality)"
                   />
+                </div>
+
+                <div v-if="!canUseKugou()" class="dt-settings-row" data-setting="neteaseReporting">
+                  <div>
+                    <div id="netease-report-label" class="text-[13.5px] font-medium text-[var(--text-primary)]">
+                      {{ layoutText('上报播放记录到网易云', '回報播放紀錄到網易雲', 'Report plays to NetEase') }}
+                    </div>
+                    <div id="netease-report-description" class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">
+                      {{ layoutText('仅对当前账号生效。开启后会发送歌曲 ID 和收听时长，更新网易云的最近播放和听歌排行。',
+                        '僅對目前帳號生效。開啟後會傳送歌曲 ID 和收聽時長，更新網易雲的最近播放和聽歌排行。',
+                        'For this account only. Sends track IDs and listening time to update your recent plays and top songs on NetEase.') }}
+                    </div>
+                  </div>
+                  <button type="button" role="switch" aria-labelledby="netease-report-label" aria-describedby="netease-report-description"
+                    :aria-checked="player.neteaseReporting" :disabled="player.neteaseReportingSaving"
+                    class="dt-switch shrink-0" :class="{ 'is-on': player.neteaseReporting }" @click="toggleReporting">
+                    <span class="dt-switch-thumb" />
+                  </button>
                 </div>
 
                 <div v-if="canUseKugou()" data-setting="sources">

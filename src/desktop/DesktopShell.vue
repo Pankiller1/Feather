@@ -66,6 +66,7 @@ const { t } = useI18n();
 const platforms = usePlatformsStore();
 const readyForConnect = computed(() => canUseKugou() && !platforms.switching && plugins.hasDeviceConnectCapability);
 const sharedPage = (name: unknown) => name === 'desktop-local' || name === 'desktop-settings' || name === 'desktop-mixes';
+const DesktopNeteaseRoam = defineAsyncComponent(() => import('./netease/NeteaseRoam.vue'));
 const DesktopNeteaseView = defineAsyncComponent(() => import('./views/DesktopNeteaseView.vue'));
 const DesktopNeteaseLibraryDialog = defineAsyncComponent(() => import('./components/DesktopNeteaseLibraryDialog.vue'));
 const netease = useNeteaseStore();
@@ -74,7 +75,7 @@ const neteaseLibrary = useNeteaseLibraryStore();
 watch(() => netease.loginOpen || !!neteaseLibrary.dialog, open => {
   if (open && desktop.miniPlayerMode) void desktop.setMiniMode(null);
 });
-const neteasePages = new Set(['home', 'daily', 'search', 'library', 'playlist']);
+const neteasePages = new Set(['home', 'daily', 'fm', 'new-songs', 'desktop-replay', 'search', 'library', 'playlist']);
 const neteaseView = computed(() => !canUseKugou() && neteasePages.has(String(route.name)));
 const showSharedOrKugou = computed(() => canUseKugou() || sharedPage(route.name));
 
@@ -1065,8 +1066,13 @@ onUnmounted(() => {
             :dock="dockFrame"
           />
           <div ref="browsingSurface" class="flex-1 min-h-0 relative overflow-hidden" data-dock-backdrop>
+            <DesktopNeteaseRoam
+              v-if="neteaseView && route.name === 'fm' && !platforms.switching"
+              :key="getScopeRevision()"
+              class="w-full h-full dt-route-enter"
+            />
             <DesktopNeteaseView
-              v-if="neteaseView && !platforms.switching"
+              v-else-if="neteaseView && !platforms.switching"
               :key="getScopeRevision() + ':' + route.fullPath"
               class="w-full h-full dt-route-enter"
             />

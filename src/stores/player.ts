@@ -1,7 +1,11 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, toRaw, watch } from 'vue';
 import { isDesktopRuntime, isDesktopUiMode } from '@/platform/runtime';
-import { canUseKugou, getMusicScope, scopedKey } from '@/services/providers/context';
+import { useDesktopText } from '@/desktop/desktopText';
+import { useNeteaseStore } from './netease';
+import { createNeteaseReporter } from '@/services/netease/reporting';
+import { radioBatch, validRadio, type NeteaseRadio, type RoamMode } from '@/services/netease/catalog';
+import { canUseKugou, getMusicScope, getScopeRevision, scopedKey } from '@/services/providers/context';
 import { readScopedValue } from '@/services/providers/storage';
 import { buildShuffleOrder, movedQueueIndex } from '@/utils/queueOrder';
 import type { AudioQuality, CoverPalette, ParsedLyrics, PlayMode, SleepTimerMode, Song, SongClimaxRange, UnblockCandidate } from '@/types/music';
@@ -119,6 +123,7 @@ interface PersistedFmConfig {
 }
 
 export interface PersistedQueue {
+  radio?: NeteaseRadio;
   queue: Song[];
   currentIndex: number;
   playMode: PlayMode;
@@ -220,6 +225,9 @@ export const usePlayerStore = defineStore('player', () => {
   const queue = ref<Song[]>([]);
   const currentIndex = ref<number>(-1);
   const playMode = ref<PlayMode>('sequence');
+  const radioStation = shallowRef<NeteaseRadio | null>(null);
+  const neteaseRadio = computed(() => !canUseKugou() && queue.value.length && playMode.value === 'fm' ? radioStation.value : null);
+  const radioLoading = ref(false);
   const fmMode = ref<PersonalFmMode>('normal');
   const fmPoolId = ref<PersonalFmPoolId>(0);
   const fmStation = ref<FmStationSelection | null>(null);
@@ -472,6 +480,7 @@ export const usePlayerStore = defineStore('player', () => {
   let lastLiveLyricSent = '';
   let lastDesktopLyricKey = '';
   const listeningClock = createListeningClock();
+  const neteaseReporter = createNeteaseReporter();
   let activeTrackCacheKey = '';
   let activeTrackIsUnblocked = false;
   let activeSongEffectUrl = '';
@@ -557,6 +566,7 @@ export const usePlayerStore = defineStore('player', () => {
     if (playMode.value === 'shuffle') {
       return queue.value[shuffleBag.value[0]] || null;
     }
+    if (neteaseRadio.value) return queue.value[currentIndex.value + 1] || null;
     return queue.value[(currentIndex.value + 1) % len] || null;
   });
 
@@ -602,6 +612,85 @@ export const usePlayerStore = defineStore('player', () => {
     if (partial.poolId !== undefined) fmPoolId.value = partial.poolId;
     if (partial.station !== undefined) fmStation.value = partial.station;
     void persistFmConfig();
+  }
+
+  const radioText = useDesktopText();
+
+  async function startNeteaseRadio(input: { kind: 'roam'; mode: RoamMode } |
+    { kind: 'heartbeat'; seed: Song; favoriteId?: string }) {
+    if (sessionSuspended || canUseKugou()) return;
+    const account = useNeteaseStore();
+    if (!account.loggedIn || !getMusicScope().userId) return account.openLogin();
+    const ui = useUiStore();
+    const revision = getScopeRevision();
+    const seq = trackSeq;
+    const token = ++fmSwitchSeq;
+    const current = () => revision === getScopeRevision() && seq === trackSeq && token === fmSwitchSeq && !sessionSuspended;
+    radioLoading.value = true;
+    try {
+      let station: NeteaseRadio;
+      const initial: Song[] = [];
+      if (input.kind === 'heartbeat') {
+        if (!acceptsTrack(input.seed) || isLocalTrackSong(input.seed) || input.seed.isGray) return;
+        // Intelligence requires a supported source collection even when the
+        // listener chose the seed from search or a different playlist.
+        const playlist = input.favoriteId ||
+          (await useNeteaseLibraryStore().loadPlaylists()).find(list => list.isFavorite)?.id;
+        if (!current()) return;
+        if (!playlist) {
+          ui.showToast(radioText('未找到「我喜欢的音乐」，暂时无法开启心动模式', '找不到「我喜歡的音樂」，暫時無法開啟心動模式', 'Liked Songs is required for Heartbeat.'));
+          return;
+        }
+        station = { kind: 'heartbeat', playlist };
+        initial.push(input.seed);
+      } else {
+        station = { kind: 'roam', mode: input.mode };
+      }
+      const batch = await radioBatch(station, initial);
+      if (!current() || !account.loggedIn) return;
+      if (!batch.length) {
+        ui.showToast(radioText('暂无可播放的推荐，请稍后重试', '暫無可播放的推薦，請稍後重試', 'No playable recommendations. Try again later.'));
+        return;
+      }
+      radioStation.value = station;
+      await playQueue([...initial, ...batch], 0, 'fm');
+      if (station.kind === 'heartbeat' && neteaseRadio.value === station && isPlaying.value) {
+        ui.showToast(radioText('已开启心动模式', '已開啟心動模式', 'Heartbeat is on'));
+      }
+    } catch {
+      if (current()) {
+        if (account.expired) account.openLogin();
+        else ui.showToast(radioText('加载网易云推荐失败，请重试', '載入網易雲推薦失敗，請重試', 'Couldn’t load recommendations. Try again.'));
+      }
+    } finally {
+      if (token === fmSwitchSeq) radioLoading.value = false;
+    }
+  }
+
+  // A manual skip at the boundary and gapless prefetch can need the same batch.
+  let refill: { station: NeteaseRadio; queue: Song[]; done: Promise<void> } | undefined;
+  function extendNeteaseRadio() {
+    const station = neteaseRadio.value;
+    const target = queue.value;
+    if (!station || sessionSuspended || !useNeteaseStore().loggedIn) return;
+    if (refill?.station === station && refill.queue === target) return refill.done;
+    const revision = getScopeRevision();
+    const done = radioBatch(station, target.slice(-100)).then(batch => {
+      if (revision !== getScopeRevision() || sessionSuspended || queue.value !== target ||
+          neteaseRadio.value !== station || stopAfterCurrent.value || !useNeteaseStore().loggedIn) return;
+      const seen = new Set(target.slice(-100).map(item => item.id));
+      const more = batch.filter(item => !seen.has(item.id));
+      if (more.length) {
+        target.push(...more);
+        void persistQueue();
+      }
+    }).catch(() => {
+      // A background miss is retried at the boundary, without interrupting audio.
+    }).finally(() => {
+      if (refill?.done === done) refill = undefined;
+    });
+    refill = { station, queue: target, done };
+    return done;
   }
 
   async function fetchFmBatch(action: 'play' | 'garbage' = 'play'): Promise<Song[]> {
@@ -1228,6 +1317,7 @@ export const usePlayerStore = defineStore('player', () => {
     const withinWindow = (indices: number[]) => indices
       .filter(i => i >= start && i < start + snapshot.queue.length)
       .map(i => i - start);
+    if (neteaseRadio.value) snapshot.radio = { ...neteaseRadio.value };
     if (stopAfterCurrent.value) snapshot.stopAfterCurrent = true;
     if (playMode.value === 'shuffle') snapshot.shufflePending = withinWindow(shuffleBag.value);
     if (pinnedQueueIndices.value.length) snapshot.pinnedIndices = withinWindow(pinnedQueueIndices.value);
@@ -1441,6 +1531,10 @@ export const usePlayerStore = defineStore('player', () => {
 
   function pickUpcomingIndices(count = 3): number[] {
     if (queue.value.length <= 1 || playMode.value === 'repeat-one') return [];
+    if (neteaseRadio.value) {
+      const remaining = Math.max(0, queue.value.length - currentIndex.value - 1);
+      return Array.from({ length: Math.min(count, remaining) }, (_, i) => currentIndex.value + i + 1);
+    }
     const maxItems = Math.min(count, queue.value.length - 1);
     if (playMode.value === 'shuffle') {
       ensureShuffleBag();
@@ -1465,7 +1559,12 @@ export const usePlayerStore = defineStore('player', () => {
     }
 
     // If FM queue is near the end, fetch more tracks proactively (<= 6 remaining) with resilient backoff
-    if (playMode.value === 'fm' && queue.value.length - currentIndex.value <= 6) {
+    if (neteaseRadio.value && queue.value.length - currentIndex.value <= 3) {
+      // Do not delay staging an existing next track on a slow recommendation request.
+      const pending = extendNeteaseRadio();
+      if (currentIndex.value + 1 >= queue.value.length) await pending;
+      if (!isCurrent()) return;
+    } else if (canUseKugou() && playMode.value === 'fm' && queue.value.length - currentIndex.value <= 6) {
       const more = await fetchFmBatchResilient('play', 2);
       if (!isCurrent()) return;
       if (more.length > 0) {
@@ -1646,6 +1745,7 @@ export const usePlayerStore = defineStore('player', () => {
         if (sample && song) {
           if (sample.started) pushRecent(song);
           if (sample.qualified) statsStore.recordSongPlay(song);
+          if (song.platform === 'netease' && karaoke.value.status !== 'active') neteaseReporter.sample(song, sample);
           statsStore.addListeningDeltaSec(sample.seconds);
           if (playMode.value === 'repeat-one') lastHandledEndedSeq = -1;
         }
@@ -2051,6 +2151,8 @@ export const usePlayerStore = defineStore('player', () => {
     sessionSuspended = true;
     sessionVersion++;
     fmSwitchSeq++;
+    radioLoading.value = false;
+    refill = undefined;
     songEffectOpSeq++;
     climaxSeq++;
     if (persistQueueTimer) clearTimeout(persistQueueTimer);
@@ -2071,7 +2173,7 @@ export const usePlayerStore = defineStore('player', () => {
     lyricsLoading.value = false;
     try {
       // Keep complete queues on explicit switches, bounded windows for checkpoints.
-      await Promise.all([flushPersistQueueNow(true), echoPlayer.stop(), qualityWrite]);
+      await Promise.all([flushPersistQueueNow(true), echoPlayer.stop(), qualityWrite, neteaseReporter.flush()]);
     } catch (error) {
       // Keep the old in-memory queue and position available for manual resume.
       sessionSuspended = false;
@@ -2086,6 +2188,7 @@ export const usePlayerStore = defineStore('player', () => {
     resetCloudFavorites();
     recentPlays.value = [];
     playMode.value = 'sequence';
+    radioStation.value = null;
     fmMode.value = 'normal';
     fmPoolId.value = 0;
     fmStation.value = null;
@@ -2116,6 +2219,7 @@ export const usePlayerStore = defineStore('player', () => {
       readSession<PersistedFmConfig | null>(FM_CONFIG_KEY, null),
       echoSystem.kvGetJson<Song[]>(LOCAL_FAVORITES_KEY, []),
       canUseKugou() ? null : readSession<AudioQuality>('player.quality.v1', '320'),
+      neteaseReporter.restore(),
     ]);
     if (version !== sessionVersion) return;
     sessionSuspended = false;
@@ -2168,7 +2272,10 @@ export const usePlayerStore = defineStore('player', () => {
     shuffleBag.value = savedQueue.playMode === 'shuffle' ? pending(savedQueue.shufflePending) : [];
     playMode.value = savedQueue.playMode || 'sequence';
     ensureShuffleBag();
-    if (playMode.value === 'fm' && queue.value.length > 0) {
+    radioStation.value = !canUseKugou() && playMode.value === 'fm' && validRadio(savedQueue.radio)
+      ? savedQueue.radio : null;
+    if (!canUseKugou() && playMode.value === 'fm' && !radioStation.value) playMode.value = 'sequence';
+    if (canUseKugou() && playMode.value === 'fm' && queue.value.length > 0) {
       activeFmMode.value = fmMode.value;
       activeFmPoolId.value = fmPoolId.value;
       activeFmStationId.value = fmMode.value === 'radio' ? fmStation.value?.fmid || '' : '';
@@ -2200,7 +2307,7 @@ export const usePlayerStore = defineStore('player', () => {
       if (nextId !== prevId) {
         pluginRuntime.notifyTrackChange(currentSong.value);
       }
-      if (mode === 'fm' && currentSong.value?.coverUrl) {
+      if (canUseKugou() && mode === 'fm' && currentSong.value?.coverUrl) {
         recordLastFmSong(currentSong.value);
       }
     },
@@ -2905,6 +3012,22 @@ export const usePlayerStore = defineStore('player', () => {
       return;
     }
 
+    if (neteaseRadio.value && currentIndex.value + 1 >= queue.value.length) {
+      const seq = trackSeq;
+      const station = neteaseRadio.value;
+      await extendNeteaseRadio();
+      if (seq !== trackSeq || station !== neteaseRadio.value || stopAfterCurrent.value) return;
+      if (currentIndex.value + 1 >= queue.value.length) {
+        if (isAutoAdvance) {
+          atQueueEnd = true;
+          isPlaying.value = false;
+          currentTimeMs.value = 0;
+        }
+        if (useNeteaseStore().expired) useNeteaseStore().openLogin();
+        else useUiStore().showToast(radioText('暂无新推荐，请稍后再试', '暫無新推薦，請稍後再試', 'No new tracks. Try again later.'));
+        return;
+      }
+    }
     if (currentIndex.value + 1 < queue.value.length) {
       rememberDeparture(currentIndex.value + 1);
       currentIndex.value += 1;
@@ -2998,7 +3121,7 @@ export const usePlayerStore = defineStore('player', () => {
       activeFmStationId.value = '';
     }
     const step = direction === 'reverse' ? -1 : 1;
-    playMode.value = order[(idx + step + order.length) % order.length];
+    playMode.value = neteaseRadio.value ? 'sequence' : order[(idx + step + order.length) % order.length];
     setShuffleNextIndex(-1);
     void echoPlayer.setRepeatOne(playMode.value === 'repeat-one');
     void persistQueue();
@@ -3791,6 +3914,9 @@ export const usePlayerStore = defineStore('player', () => {
     availableQualities,
     activeStreamQuality,
     preferredQuality,
+    neteaseReporting: neteaseReporter.enabled,
+    neteaseReportingSaving: neteaseReporter.saving,
+    toggleNeteaseReporting: neteaseReporter.toggle,
     qualityCapReason,
     selectQualityForCurrentTrack,
     activeSongEffectId,
@@ -3831,6 +3957,9 @@ export const usePlayerStore = defineStore('player', () => {
     playQueue,
     playQueueIndex,
     applyHandoffState,
+    neteaseRadio,
+    radioLoading,
+    startNeteaseRadio,
     playPersonalFm,
     setPersonalFmPreferences,
     dislikeCurrentFmTrack,

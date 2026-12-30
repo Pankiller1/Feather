@@ -50,7 +50,7 @@ pub enum Mutation {
 
 // The SDK accepts comma-separated IDs in several parameters, including delete.
 // Never let a single selection turn into a batch operation.
-fn id_number(id: &str) -> Result<i64> {
+pub(super) fn id_number(id: &str) -> Result<i64> {
     id.parse::<i64>()
         .ok()
         .filter(|n| *n > 0 && n.to_string() == id)

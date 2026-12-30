@@ -378,3 +378,25 @@ async fn account_live() {
 }
 
 mod temporary_playlist;
+
+#[tokio::test]
+async fn radio_requires_a_matching_session_and_bounded_inputs() {
+    let state = NeteaseState::default();
+    let store = test_storage();
+    let roam = |mode: &str| CatalogRequest::Roam { mode: mode.into() };
+    let heart = |id: &str, playlist: &str| CatalogRequest::Heartbeat {
+        id: id.into(),
+        playlist: playlist.into(),
+    };
+    for req in [roam("default"), heart("42", "123")] {
+        assert_eq!(state.catalog(&store, "", req).await, Err(AUTH));
+    }
+    let session = authorized().authorized.unwrap();
+    store
+        .kv_set(SESSION_KEY, &serde_json::to_string(&session).unwrap())
+        .unwrap();
+    assert_eq!(state.catalog(&store, "8", roam("focus")).await, Err(STALE));
+    for req in [roam("unknown"), heart("1,2", "123"), heart("4", "0")] {
+        assert_eq!(state.catalog(&store, "7", req).await, Err(INVALID));
+    }
+}

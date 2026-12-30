@@ -47,7 +47,7 @@ export function buildSettingIndex({ locale, mac, shortcuts, options }: SettingSe
   if (mac) row('appearance', 'immersiveKeepAwake', '常亮 不休眠 sleep');
   add('appearance', 'glass', { 'zh-CN': '液态玻璃材质强度', 'zh-TW': '液態玻璃材質強度', en: 'Liquid Glass' }, '柔和磨砂 折射 frosted soft frost refraction');
   row('appearance', 'searchHotwords');
-  add('appearance', 'sidebar', { 'zh-CN': '侧边栏布局与置顶', 'zh-TW': '側邊欄配置與置頂', en: 'Sidebar layout and pins' }, '侧栏 导航 固定 扩展 sidebar pinned');
+  add('appearance', 'sidebar', { 'zh-CN': '侧边栏布局与置顶', 'zh-TW': '側邊欄配置與置頂', en: 'Sidebar layout and pins' }, '侧栏 导航 固定 sidebar pinned');
   row('appearance', 'fontFamily', 'typography 排版');
   row('window', 'closeToTray', 'tray minimize 后台');
   if (mac) add('window', 'menubar', { 'zh-CN': 'macOS 顶部菜单栏实时歌词', 'zh-TW': 'macOS 選單列即時歌詞', en: 'Menu bar lyrics' });
@@ -65,6 +65,7 @@ export function buildSettingIndex({ locale, mac, shortcuts, options }: SettingSe
     });
   }
   row('playback', 'qualityTitle', 'flac 320 hi-res 无损');
+  add('playback', 'neteaseReporting', { 'zh-CN': '上报播放记录到网易云', 'zh-TW': '回報播放紀錄到網易雲', en: 'Report plays to NetEase' }, 'scrobble 听歌排行');
   add('playback', 'sources', { 'zh-CN': '多音源优先级', 'zh-TW': '多音源優先順序', en: 'Audio source priority' }, '音源排序');
   row('playback', 'doubleClickAction', '双击 插播 double click');
   row('playback', 'transitionMode', '无缝衔接 智能衔接 淡入淡出 gapless fade crossfade');

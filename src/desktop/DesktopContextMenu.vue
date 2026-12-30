@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
 import iconPlayerTrackNext from '@iconify/icons-tabler/player-track-next';
+import iconHeartbeat from '@iconify/icons-tabler/heartbeat';
 import iconHeart from '@iconify/icons-tabler/heart';
 import iconHeartFilled from '@iconify/icons-tabler/heart-filled';
 import iconPlaylistAdd from '@iconify/icons-tabler/playlist-add';
@@ -28,6 +29,7 @@ import { canUseKugou } from '@/services/providers/context';
 import { usePlaylistsStore } from '@/stores/playlists';
 import { usePluginsStore } from '@/stores/plugins';
 import { useUiStore } from '@/stores/ui';
+import { useDesktopText } from './desktopText';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import { useDesktopStore } from './desktopState';
@@ -43,6 +45,7 @@ const desktop = useDesktopStore();
 const desktopDownloads = useDesktopDownloadStore();
 const connect = useConnectStore();
 const { t } = useI18n();
+const tr = useDesktopText();
 
 const canPushNextToRemote = computed(
   () => Boolean(!isBatch.value && plugins.hasDeviceConnectCapability && connect.isHostOnline && connect.activeRemoteHost),
@@ -108,7 +111,7 @@ const menuStyle = computed(() => {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
   const menuW = 224;
-  const estimatedH = !online.value ? (isBatch.value ? 80 : 240) : isBatch.value ? 186 : canRemoveFromPlaylist.value ? 444 : 406;
+  const estimatedH = !online.value ? (isBatch.value ? 80 : desktop.contextMenu.onDailyDislike ? 300 : 264) : isBatch.value ? 186 : canRemoveFromPlaylist.value ? 444 : 406;
   const left = Math.max(12, Math.min(desktop.contextMenu.x, vw - menuW - 12));
   const top = Math.max(12, Math.min(desktop.contextMenu.y, vh - estimatedH - 12));
   return { left: `${left}px`, top: `${top}px`, width: `${menuW}px` };
@@ -227,8 +230,10 @@ function triggerDownload() {
 function dislikeDailySong() {
   const target = song.value;
   const ctx = playlistCtx.value;
+  const feedback = neteaseTrack.value && desktop.contextMenu.onDailyDislike;
   close();
-  if (!target || !ctx?.isDailyRecommend || !ctx.onDislike) return;
+  if (target && feedback) return feedback(target);
+  if (!target || !online.value || !ctx?.isDailyRecommend || !ctx.onDislike) return;
   ctx.onDislike(target);
 }
 
@@ -297,6 +302,16 @@ onUnmounted(() => {
       >
         <Icon :icon="iconPlayerTrackNext" class="w-4 h-4 text-[var(--text-secondary)]" />
         <span>{{ t('desktop.ctx.playNext') }}</span>
+      </button>
+
+      <button
+        v-if="neteaseTrack && !playDisabled" type="button" data-netease-start-heartbeat
+        class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer"
+        :disabled="player.radioLoading"
+        @click="player.startNeteaseRadio({ kind: 'heartbeat', seed: song }); close()"
+      >
+        <Icon :icon="iconHeartbeat" class="size-4 am-accent-text" />
+        <span>{{ t('desktop.netease.startHeartbeat') }}</span>
       </button>
 
       <button
@@ -440,14 +455,14 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="online && canDislikeDaily"
+        v-if="(online && canDislikeDaily) || (neteaseTrack && desktop.contextMenu.onDailyDislike)"
         type="button"
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[#ff9500]/12 flex items-center gap-2.5 text-[12.5px] font-medium text-[#e08200] cursor-pointer transition-colors mt-0.5"
         data-desktop-ctx-dislike
         @click="dislikeDailySong"
       >
         <Icon :icon="iconThumbDown" class="w-4 h-4" />
-        <span>不感兴趣（减少推荐）</span>
+        <span>{{ tr('不感兴趣（减少推荐）', '不感興趣（減少推薦）', 'Not interested') }}</span>
       </button>
 
       <button

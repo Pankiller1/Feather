@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use tauri::State;
 use tokio::sync::Mutex;
 
+mod discovery;
 mod library;
 mod playback;
 #[cfg(test)]
@@ -91,6 +92,13 @@ pub enum CatalogRequest {
         offset: usize,
     },
     Daily,
+    Roam {
+        mode: String,
+    },
+    Heartbeat {
+        id: String,
+        playlist: String,
+    },
     UserPlaylists {
         limit: usize,
         offset: usize,
@@ -107,6 +115,8 @@ pub enum CatalogRequest {
         offset: usize,
     },
     LikedIds,
+    #[serde(untagged)]
+    Discovery(discovery::Request),
     // Library writes use the same operation tag but have their own strict schema.
     #[serde(untagged)]
     Mutation(library::Mutation),
@@ -444,7 +454,46 @@ impl NeteaseState {
                 }
                 Ok(out)
             }
-            Daily | UserPlaylists { .. } | LikedIds | Mutation(_) if uid.is_empty() => Err(AUTH),
+            Daily
+            | Roam { .. }
+            | Heartbeat { .. }
+            | UserPlaylists { .. }
+            | LikedIds
+            | Mutation(_)
+                if uid.is_empty() =>
+            {
+                Err(AUTH)
+            }
+            Roam { mode } => {
+                let (mode, scene) = match mode.as_str() {
+                    "default" => ("DEFAULT", ""),
+                    "familiar" => ("FAMILIAR", ""),
+                    "explore" => ("EXPLORE", ""),
+                    "focus" => ("SCENE_RCMD", "FOCUS"),
+                    "relax" => ("SCENE_RCMD", "RELAX"),
+                    "sleep" => ("SCENE_RCMD", "SLEEP_HELP"),
+                    "rain" => ("SCENE_RCMD", "RAINY"),
+                    "coffee" => ("SCENE_RCMD", "COFFEE_SHOP"),
+                    "commute" => ("SCENE_RCMD", "COMMUTE"),
+                    _ => return Err(INVALID),
+                };
+                let q = q
+                    .param("mode", mode)
+                    .param("submode", scene)
+                    .param("limit", "6");
+                body(self.api().personal_fm_mode(&q)).await
+            }
+            Heartbeat { id, playlist } => {
+                library::id_number(&id)?;
+                library::id_number(&playlist)?;
+                let q = q
+                    .param("id", &id)
+                    .param("pid", &playlist)
+                    .param("sid", &id)
+                    .param("count", "12");
+                body(self.api().playmode_intelligence_list(&q)).await
+            }
+            Discovery(request) => request.run(self, store, uid, q).await,
             LikedIds => library::liked_ids(self.api(), q, uid).await,
             Mutation(edit) => self.update_library(store, uid, q, edit).await,
             Daily => body(self.api().recommend_songs(&q)).await,

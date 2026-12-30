@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import { navGroups } from './sidebarLayout';
+import { useDesktopNavItems } from './useDesktopNavItems';
 import DesktopSearchPopover from './DesktopSearchPopover.vue';
 import DesktopPlatformSwitcher from './components/DesktopPlatformSwitcher.vue';
 import NeteaseSidebarPlaylists from './netease/NeteaseSidebarPlaylists.vue';
@@ -139,31 +140,27 @@ const playlistMenu = ref<{
   playlist: PlaylistSummary | null;
 }>({ open: false, x: 0, y: 0, playlist: null });
 
-const discoverNav = computed(() =>
-  [
-    { id: 'home', path: '/home', label: t('desktop.nav.home'), icon: iconHome },
-    { id: 'daily', path: '/daily', label: kugouActive.value ? t('desktop.nav.daily') : t('library.daily'), icon: iconSparkles },
-    { id: 'fm', path: '/fm', label: t('desktop.nav.fm'), icon: iconRadio },
-    { id: 'rankings', path: '/rankings', label: t('desktop.nav.rankings'), icon: iconTrophy },
-    { id: 'new-songs', path: '/new-songs', label: t('desktop.nav.newSongs'), icon: iconDisc },
-  ].filter((item) => settings.isDesktopSidebarItemVisible(item.id)),
-);
-
-const libraryNav = computed(() =>
-  [
-    { id: 'library', path: '/library', label: t('desktop.nav.library'), icon: iconBooks },
-    { id: 'mixes', path: '/desktop/mixes', label: tr('智能歌单', '智慧型播放列表', 'Smart Playlists'), icon: iconWand },
-    { id: 'local', path: '/desktop/local', label: t('desktop.nav.local'), icon: iconFileMusic },
-    { id: 'cloud', path: '/desktop/cloud', label: t('desktop.nav.cloud'), icon: iconCloud },
-    { id: 'recent', path: '/recent', label: t('desktop.nav.recent'), icon: iconClock },
-    { id: 'replay', path: '/desktop/replay', label: t('desktop.nav.replay'), icon: iconChartBar },
-  ].filter((item) => settings.isDesktopSidebarItemVisible(item.id)),
-);
+const navItems = useDesktopNavItems();
+const destinations = {
+  home: { path: '/home', icon: iconHome },
+  daily: { path: '/daily', icon: iconSparkles },
+  roam: { path: '/fm', icon: iconRadio },
+  fm: { path: '/fm', icon: iconRadio },
+  rankings: { path: '/rankings', icon: iconTrophy },
+  'new-songs': { path: '/new-songs', icon: iconDisc },
+  library: { path: '/library', icon: iconBooks },
+  mixes: { path: '/desktop/mixes', icon: iconWand },
+  local: { path: '/desktop/local', icon: iconFileMusic },
+  cloud: { path: '/desktop/cloud', icon: iconCloud },
+  recent: { path: '/recent', icon: iconClock },
+  record: { path: '/desktop/replay', icon: iconChartBar },
+  replay: { path: '/desktop/replay', icon: iconChartBar },
+};
 
 const sections = computed(() => {
   const groups = navGroups(settings.desktopSidebarOrder, settings.desktopPinnedNavIds);
-  const visible = [...discoverNav.value, ...libraryNav.value]
-    .filter(item => kugouActive.value || ['home', 'daily', 'library', 'local', 'mixes'].includes(item.id));
+  const visible = navItems.value.filter(item => settings.isDesktopSidebarItemVisible(item.id))
+    .map(item => ({ ...item, ...destinations[item.id] }));
   const items = (group: string[]) => group.flatMap(id => visible.filter(item => item.id === id));
   return [
     { id: 'pinned', label: tr('置顶','置頂','Pinned'), items: items(groups.pinned) },

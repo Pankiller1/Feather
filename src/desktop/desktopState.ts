@@ -35,6 +35,7 @@ export interface DesktopContextMenuState {
   song: Song | null;
   songs: Song[];
   playlistContext: PlaylistActionContext | null;
+  onDailyDislike?: (song: Song) => void;
 }
 
 export const useDesktopStore = defineStore('desktop', () => {
@@ -237,6 +238,7 @@ export const useDesktopStore = defineStore('desktop', () => {
     song: Song;
     songs?: Song[];
     playlistContext?: PlaylistActionContext | null;
+    onDailyDislike?: (song: Song) => void;
   }) {
     const songs = payload.songs && payload.songs.length > 0 ? payload.songs : [payload.song];
     contextMenu.value = {
@@ -246,6 +248,7 @@ export const useDesktopStore = defineStore('desktop', () => {
       song: payload.song,
       songs,
       playlistContext: payload.playlistContext ?? null,
+      onDailyDislike: payload.onDailyDislike,
     };
   }
 
@@ -253,6 +256,7 @@ export const useDesktopStore = defineStore('desktop', () => {
     if (contextMenu.value.open) {
       contextMenu.value = {
         ...contextMenu.value,
+        onDailyDislike: undefined,
         open: false,
       };
     }

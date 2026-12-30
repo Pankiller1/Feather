@@ -1,6 +1,10 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import type { Router } from 'vue-router';
 import { getScopeRevision } from '@/services/providers/context';
+import { dislikeDaily } from '@/services/netease/discovery';
+import { useUiStore } from '@/stores/ui';
+import type { Song } from '@/types/music';
+import { useDesktopText } from '../desktopText';
 import { useNeteaseStore } from '@/stores/netease';
 import { useNeteaseLibraryStore } from '@/stores/neteaseLibrary';
 import { loadBrowsePage, type browseRequest, type BrowseResult } from './browse';
@@ -9,6 +13,8 @@ import { useNeteasePlayback } from './useNeteasePlayback';
 export function useNeteaseBrowsePage(request: ReturnType<typeof browseRequest>, router: Router) {
   const { name, id, size, page } = request;
   const account = useNeteaseStore();
+  const ui = useUiStore();
+  const tr = useDesktopText();
   const library = useNeteaseLibraryStore();
   const scope = getScopeRevision();
   const needsLogin = computed(() => request.privatePage && !account.loggedIn);
@@ -22,7 +28,31 @@ export function useNeteaseBrowsePage(request: ReturnType<typeof browseRequest>, 
   const failed = ref(false);
   const subscriptions = ref<'loading' | 'failed' | 'ready'>('loading');
   let generation = 0;
-  onScopeDispose(() => { generation++; });
+  let disposed = false;
+  onScopeDispose(() => { generation++; disposed = true; });
+
+  const pendingDislikes = new Set<string>();
+  async function dislike(song: Song) {
+    if (name !== 'daily' || disposed || !account.loggedIn || busy.value || scope !== getScopeRevision() ||
+        song.platform !== 'netease' || pendingDislikes.has(song.id) ||
+        !pageData.value.songs?.some(item => item.id === song.id)) return;
+    const token = generation;
+    pendingDislikes.add(song.id);
+    try {
+      const replacement = await dislikeDaily(song.id);
+      if (token !== generation || scope !== getScopeRevision()) return;
+      const list = pageData.value.songs ?? [];
+      const insert = replacement && !replacement.isGray && !list.some(s => s.id === replacement.id) ? [replacement] : [];
+      pageData.value = { songs: list.flatMap(s => s.id === song.id ? insert : [s]) };
+      ui.showToast(tr('已向网易云反馈不感兴趣', '已向網易雲回報不感興趣', 'Feedback sent to NetEase.'));
+    } catch {
+      if (token === generation && scope === getScopeRevision()) {
+        ui.showToast(tr('反馈失败，请重试', '回報失敗，請重試', 'Couldn’t send feedback. Try again.'));
+      }
+    } finally {
+      pendingDislikes.delete(song.id);
+    }
+  }
 
   // A public playlist is still playable if the private subscription lookup fails.
   async function loadSubscriptions(force = false) {
@@ -90,5 +120,5 @@ export function useNeteaseBrowsePage(request: ReturnType<typeof browseRequest>, 
     }
   }, { flush: 'sync' });
 
-  return { ...playback, result, needsLogin, load, busy, failed, subscriptions, loadSubscriptions };
+  return { ...playback, dislike, result, needsLogin, load, busy, failed, subscriptions, loadSubscriptions };
 }

@@ -8,12 +8,14 @@ import iconChevronRight from '@iconify/icons-tabler/chevron-right';
 import iconNetease from '@iconify/icons-tabler/brand-netease-music';
 import iconPlay from '@iconify/icons-tabler/player-play-filled';
 import iconPlus from '@iconify/icons-tabler/plus';
+import iconHeartbeat from '@iconify/icons-tabler/heartbeat';
 import iconShuffle from '@iconify/icons-tabler/arrows-shuffle';
 import iconSparkles from '@iconify/icons-tabler/sparkles';
 import iconLoader from '@iconify/icons-tabler/loader-2';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import { getScopeRevision, scopedKey } from '@/services/providers/context';
+import { usePlayerStore } from '@/stores/player';
 import { useNeteaseStore } from '@/stores/netease';
 import { useNeteaseLibraryStore } from '@/stores/neteaseLibrary';
 import DesktopCoverCard from '../components/DesktopCoverCard.vue';
@@ -22,6 +24,8 @@ import DesktopSegmentedGlider from '../components/DesktopSegmentedGlider.vue';
 import DesktopSmartImage from '../components/DesktopSmartImage.vue';
 import { useDesktopText } from '../desktopText';
 import { useIntelligence } from '../ai/service';
+import { stylePreferences } from '@/services/netease/discovery';
+import NeteaseDailyPreferences from '../netease/NeteaseDailyPreferences.vue';
 import NeteaseDailyBanner from '../netease/NeteaseDailyBanner.vue';
 import NeteasePlaylistActions from '../netease/NeteasePlaylistActions.vue';
 import NeteaseTracks from '../netease/NeteaseTracks.vue';
@@ -30,6 +34,7 @@ import { useNeteaseBrowsePage } from '../netease/useNeteaseBrowsePage';
 
 const router = useRouter();
 const account = useNeteaseStore();
+const player = usePlayerStore();
 const library = useNeteaseLibraryStore();
 const { t } = useI18n();
 const tr = useDesktopText();
@@ -40,9 +45,25 @@ const request = browseRequest(useRoute());
 const { name, keywords, page, size, tab } = request;
 const revision = getScopeRevision();
 const {
-  result, needsLogin, busy, failed, load, subscriptions, loadSubscriptions,
+  result, needsLogin, busy, failed, load, dislike, subscriptions, loadSubscriptions,
   activeIndex, progress, play, enqueue, cancel,
 } = useNeteaseBrowsePage(request, router);
+const heartbeatSeed = computed(() => {
+  const songs = result.value.songs;
+  if (name !== 'playlist' || !songs) return;
+  const current = songs[activeIndex.value];
+  return current && !current.isGray ? current : songs.find(song => !song.isGray);
+});
+
+function startHeartbeat() {
+  if (!heartbeatSeed.value) return;
+  cancel();
+  void player.startNeteaseRadio({
+    kind: 'heartbeat', seed: heartbeatSeed.value,
+    favoriteId: result.value.detail?.isFavorite ? request.id : undefined,
+  });
+}
+
 const pageCount = computed(() => Math.max(page, Math.ceil((result.value.total ?? 0) / size)));
 const refreshCount = ref(0);
 const filter = ref('');
@@ -56,6 +77,8 @@ const title = computed(() => {
     }
     case 'library': return t('library.title');
     case 'daily': return t('library.daily');
+    case 'new-songs': return tr('推荐新歌', '推薦新歌', 'New releases');
+    case 'desktop-replay': return tr('听歌档案', '聽歌檔案', 'Listening history');
     case 'search': return keywords || t('search.hotTitle');
     case 'playlist': return result.value.detail?.name || t('playlist.defaultName');
     default: return t('platforms.netease');
@@ -72,7 +95,8 @@ const groups = computed(() => {
     ].filter(group => group.items.length);
   }
   return playlists.length ? [{
-    title: name === 'home' ? tr('推荐歌单', '推薦歌單', 'Recommended playlists') : '',
+    title: result.value.personalized ? tr('为你推荐的歌单', '為你推薦的歌單', 'Playlists for you') :
+      name === 'home' ? tr('推荐歌单', '推薦歌單', 'Recommended playlists') : '',
     items: playlists,
   }] : [];
 });
@@ -86,12 +110,24 @@ const countLabel = computed(() => {
 const emptyLabel = computed(() => {
   if (name === 'library' && !filter.value.trim()) return t('library.emptyPlaylists');
   if (name === 'playlist') return t('playlist.empty');
-  if (name === 'daily') return t('desktop.table.empty');
+  if (name === 'desktop-replay') return tr('这段时间还没有听歌记录', '這段時間還沒有聽歌紀錄', 'No plays for this period yet.');
+  if (name === 'daily' || name === 'new-songs') return t('desktop.table.empty');
   if (name === 'home') return tr('暂时没有推荐歌单', '暫時沒有推薦歌單', 'No playlist recommendations yet');
   return t('search.noResults');
 });
 
-onMounted(() => load());
+const tastes = ref<Awaited<ReturnType<typeof stylePreferences>>>([]);
+let tasteRequest = 0;
+function refresh(force = false) {
+  void load(force);
+  if (name === 'home' && account.loggedIn) {
+    const token = ++tasteRequest;
+    void stylePreferences().then(items => {
+      if (token === tasteRequest && revision === getScopeRevision()) tastes.value = items.slice(0, 8);
+    }).catch(() => { /* A missing preference profile doesn't block recommendations. */ });
+  }
+}
+onMounted(() => refresh());
 
 function changeTab(next: string) {
   if (tab === next) return;
@@ -168,13 +204,31 @@ function jumpToPage(event: Event) {
           :title="t('library.syncNow')"
           :aria-label="t('library.syncNow')"
           :disabled="busy"
-          @click="refreshCount++; load(true)"
+          @click="refreshCount++; refresh(true)"
         >
           <Icon :icon="iconRefresh" class="size-4" :class="{ 'animate-spin': busy }" />
         </button>
       </header>
 
       <NeteaseDailyBanner v-if="name === 'home'" :key="refreshCount" />
+      <div v-if="name === 'home' && account.loggedIn && tastes.length" class="flex flex-wrap gap-2 mb-6 items-center" data-netease-styles>
+        <span class="font-semibold text-[13px] mr-1">{{ tr('你的曲风偏好', '你的曲風偏好', 'Your favorite genres') }}</span>
+        <span v-for="taste in tastes" :key="taste.name" class="rounded-full bg-[var(--dt-selected-row)] am-accent-text px-3 py-1.5 text-[12px] font-medium">
+          {{ taste.name }} {{ taste.ratio }}
+        </span>
+      </div>
+      <template v-if="name === 'daily' && !needsLogin">
+        <DesktopSegmentedGlider class="mb-4" :model-value="request.styled ? 'style' : 'daily'"
+          :options="[{ id: 'daily', label: t('library.daily') }, { id: 'style', label: tr('风格推荐', '風格推薦', 'By style') }]"
+          @update:model-value="value => router.replace({ name: 'daily', query: value === 'style' ? { tab: 'style' } : {} })" />
+        <NeteaseDailyPreferences v-if="request.styled" @saved="load(true)" />
+      </template>
+      <div v-if="name === 'desktop-replay' && !needsLogin" class="mb-5 flex flex-wrap items-center gap-3 justify-between">
+        <h2 class="dt-apple-section-title">{{ tr('我的听歌排行', '我的聽歌排行', 'My top songs') }}</h2>
+        <DesktopSegmentedGlider :model-value="request.weekly ? 'week' : 'all'"
+          :options="[{ id: 'week', label: tr('最近一周', '最近一週', 'This week') }, { id: 'all', label: tr('所有时间', '所有時間', 'All time') }]"
+          @update:model-value="value => router.replace({ name: 'desktop-replay', query: { period: value } })" />
+      </div>
       <div v-if="name === 'search' && keywords" class="mb-4 flex items-center justify-between gap-3 flex-wrap">
         <DesktopSegmentedGlider
           :model-value="tab"
@@ -192,7 +246,8 @@ function jumpToPage(event: Event) {
         v-if="needsLogin"
         :icon="iconNetease"
         :title="account.expired ? tr('登录已过期', '登入已過期', 'Your session expired') : tr('登录网易云音乐', '登入網易雲音樂', 'Sign in to NetEase Music')"
-        :description="tr('扫码后即可查看每日推荐和你的歌单。', '掃碼後即可查看每日推薦和你的歌單。', 'Scan to see your daily picks and playlists.')"
+        :description="name === 'desktop-replay' ? tr('扫码登录查看你的听歌排行。', '掃碼登入查看你的聽歌排行。', 'Sign in to see your top songs.') :
+            tr('扫码后即可查看每日推荐和你的歌单。', '掃碼後即可查看每日推薦和你的歌單。', 'Scan to see your daily picks and playlists.')"
       >
         <template #actions>
           <button type="button" class="dt-accent-btn h-8 px-4 rounded-full text-[13px] border-0 cursor-pointer"
@@ -236,6 +291,15 @@ function jumpToPage(event: Event) {
               <Icon :icon="iconShuffle" class="size-4" />{{ t('desktop.hero.shuffle') }}
             </button>
             <button
+              v-if="heartbeatSeed" type="button" data-netease-heartbeat
+              class="play-action dt-spring-press bg-[var(--bg-subtle)] hover:bg-[var(--dt-selected-row)] am-accent-text"
+              :disabled="player.radioLoading" :title="t('desktop.netease.startHeartbeat') + ' · ' + heartbeatSeed.title"
+              @click="startHeartbeat"
+            >
+              <Icon :icon="player.radioLoading ? iconLoader : iconHeartbeat" class="size-4" :class="{ 'animate-spin': player.radioLoading }" />
+              {{ t('desktop.netease.heartbeat') }}
+            </button>
+            <button
               v-if="name === 'playlist' && ai.settings.enabled && ai.settings.organizer" type="button"
               class="play-action dt-spring-press bg-[var(--bg-subtle)] hover:bg-[var(--dt-selected-row)] am-accent-text"
               @click="ai.openAssistant('organizer', '', { name: title, songs: result.songs, playlistId: request.id, total: result.total })"
@@ -260,6 +324,7 @@ function jumpToPage(event: Event) {
           </button>
         </div>
         <NeteaseTracks v-else-if="result.songs?.length" :songs="result.songs" :playlist="result.detail"
+                       :plays="result.plays" :on-daily-dislike="name === 'daily' ? dislike : undefined"
                        :offset="(page - 1) * size" :active-index="activeIndex" @play="play" @enqueue="enqueue" />
         <template v-else-if="groups.length">
           <section v-for="group in groups" :key="group.title" class="mb-7">

@@ -20,7 +20,15 @@ import DesktopSmartImage from '../components/DesktopSmartImage.vue';
 import { useDesktopStore } from '../desktopState';
 import { useDesktopText } from '../desktopText';
 
-const props = defineProps<{ songs: Song[]; offset: number; activeIndex: number; playlist?: PlaylistSummary }>();
+const props = defineProps<{
+  songs: Song[];
+  offset: number;
+  activeIndex: number;
+  queued?: boolean;
+  plays?: Record<string, number>;
+  onDailyDislike?: (song: Song) => void;
+  playlist?: PlaylistSummary;
+}>();
 const emit = defineEmits<{ play: [index: number]; enqueue: [index: number, next: boolean] }>();
 const desktop = useDesktopStore();
 const account = useNeteaseStore();
@@ -82,7 +90,7 @@ function navigate(event: KeyboardEvent, direction: number) {
         :class="{ 'opacity-55': song.isGray }"
         :aria-current="activeIndex === i ? 'true' : undefined"
         @dblclick="!song.isGray && emit('play', i)"
-        @contextmenu.stop.prevent="desktop.openContextMenu({ x: $event.clientX, y: $event.clientY, song })"
+        @contextmenu.stop.prevent="desktop.openContextMenu({ x: $event.clientX, y: $event.clientY, song, onDailyDislike })"
       >
         <td class="text-center text-[12px] tabular-nums">
           <button
@@ -109,6 +117,9 @@ function navigate(event: KeyboardEvent, direction: number) {
             <div class="min-w-0">
               <div class="flex gap-1.5 items-center">
                 <span class="truncate font-medium" :class="activeIndex === i ? 'am-accent-text' : 'text-[var(--text-primary)]'" :title="song.title">{{ song.title }}</span>
+                <span v-if="plays?.[song.id]" class="shrink-0 tabular-nums text-[11px] text-[var(--text-secondary)]">
+                  {{ plays[song.id] }} {{ tr('次', '次', 'plays') }}
+                </span>
                 <span v-if="song.isVip" class="vip shrink-0 am-accent-text">VIP</span>
               </div>
               <div class="inline-artist truncate text-[12px]" :title="song.artist">{{ song.artist }}</div>
@@ -131,7 +142,7 @@ function navigate(event: KeyboardEvent, direction: number) {
               @click.stop="emit('enqueue', i, true)"
             ><Icon :icon="iconTrackNext" class="size-4" /></button>
             <button
-              v-if="!song.isGray"
+              v-if="!song.isGray && !queued"
               type="button" data-netease-enqueue class="row-button"
               :title="tr('加入播放队列', '加入播放佇列', 'Add to queue')"
               :aria-label="tr('加入播放队列', '加入播放佇列', 'Add to queue') + ' · ' + song.title"
