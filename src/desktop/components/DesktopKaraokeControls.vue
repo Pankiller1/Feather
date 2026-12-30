@@ -16,10 +16,14 @@ const player = usePlayerStore();
 const ui = useUiStore();
 const tr = useDesktopText();
 const mix = computed(() => player.karaoke);
+const netease = computed(() => player.currentSong?.platform === 'netease');
 const active = computed(() => mix.value.status === 'active');
 const loading = computed(() => mix.value.status === 'loading');
 const title = computed(() => tr('K 歌', 'K 歌', 'Karaoke'));
 const failureHint = computed(() => {
+  if (netease.value && (mix.value.failure === 'source' || mix.value.failure === 'version')) {
+    return tr('该歌曲暂不支持', '此歌曲暫不支援', 'Karaoke unavailable for this song');
+  }
   switch (mix.value.failure) {
     case 'access': return tr('暂无此曲伴奏的播放权限', '暫無此曲伴奏的播放權限', 'No access to this backing track');
     case 'version': return tr('伴奏与当前歌曲版本不符', '伴奏與目前歌曲版本不符', 'Backing track version mismatch');
@@ -103,7 +107,7 @@ onBeforeUnmount(() => {
     >
       <div class="panel-top">
         <strong>{{ title }}</strong>
-        <span>{{ tr('酷狗双音轨', '酷狗雙音軌', 'KuGou dual audio') }}</span>
+        <span>{{ netease ? tr('酷狗双音轨与逐字歌词', '酷狗雙音軌與逐字歌詞', 'KuGou audio & lyrics') : tr('酷狗双音轨', '酷狗雙音軌', 'KuGou dual audio') }}</span>
         <button v-if="active || loading" type="button" data-karaoke-exit @click="player.exitKaraoke()">
           {{ loading ? tr('取消', '取消', 'Cancel') : tr('退出 K 歌', '退出 K 歌', 'Exit karaoke') }}
         </button>

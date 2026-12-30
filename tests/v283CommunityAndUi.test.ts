@@ -378,7 +378,10 @@ describe('MELUNE v2.8.3-beta.2 — Issues #14/#19, Discussion #17, glisse Optica
 
     // Optical profiles active in crystal & liquid, disabled in frosted & off
     expect(getOpticalProfile('crystal', 'capsule')?.dispersion).toBeGreaterThan(0.5);
-    expect(getOpticalProfile('liquid', 'dock')?.preBlur).toBeGreaterThan(2);
+    const dock = getOpticalProfile('liquid', 'dock')!;
+    expect(dock.dispersion).toBe(0);
+    expect(dock.maxBevelPx * dock.strength / 2).toBeGreaterThan(0);
+    expect(dock.maxBevelPx * dock.strength / 2).toBeLessThanOrEqual(4);
     expect(getOpticalProfile('frosted', 'capsule')).toBeNull();
     expect(getOpticalProfile('off', 'capsule')).toBeNull();
 
@@ -396,12 +399,13 @@ describe('MELUNE v2.8.3-beta.2 — Issues #14/#19, Discussion #17, glisse Optica
     // Guard against W3C Backdrop Root trigger (`will-change: ... opacity`) severing backdrop-filter on .mini-pill / .lg-tabbar
     expect(appShellSrc).not.toContain('will-change: transform, opacity');
     expect(read('src/components/MiniPlayerPill.vue')).toContain('useOpticalGlassLens');
-    expect(read('src/desktop/DesktopPlayerDock.vue')).toContain('useOpticalGlassLens');
+    expect(read('src/desktop/DesktopShell.vue')).toContain('<DesktopDockLens');
+    expect(read('src/desktop/components/DesktopDockLens.vue')).toContain('<feDisplacementMap');
     const appleCss = read('src/styles/apple-music.css');
     expect(appleCss).toContain('.lg-optical-lens[data-optical-lens="1"]');
     // Guard against Tailwind v4 LightningCSS stripping unprefixed backdrop-filter when written before -webkit-backdrop-filter
     expect(appleCss).not.toMatch(/^\s*backdrop-filter:.*\r?\n\s*-webkit-backdrop-filter:/m);
-    expect(read('src/desktop/desktop-glass.css')).toContain('.dt-player-dock[data-optical-lens="1"]');
+    expect(read('src/desktop/desktop-glass.css')).toContain('url(#dt-dock-refraction)');
 
     // Zero-white-screen cold start (AndroidX SplashScreen + day/night styles + eager HomeView + first-frame signal)
     expect(read('android/app/src/main/res/values/styles.xml')).toContain('#FFFFFF');

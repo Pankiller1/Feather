@@ -44,7 +44,8 @@ import { useIntelligence } from './ai/service';
 import { useDesktopShortcuts } from './useDesktopShortcuts';
 import { useDesktopOverlayScrollbars } from './useDesktopOverlayScrollbars';
 import { importDroppedAudioFiles } from './localAudioHelper';
-import { ensureDesktopLiquidGlassSvgFilter } from '@/utils/liquidGlassLens';
+import { generateTpdfDitherDataUrl } from '@/utils/liquidGlassLens';
+import DesktopDockLens from './components/DesktopDockLens.vue';
 import './desktop-glass.css';
 
 const route = useRoute();
@@ -56,6 +57,8 @@ const settings = useSettingsStore();
 const stats = useStatsStore();
 const ui = useUiStore();
 const desktop = useDesktopStore();
+const browsingSurface = ref<HTMLElement | null>(null);
+const dockFrame = ref<HTMLElement | null>(null);
 const ai = useIntelligence();
 const MusicAssistant = defineAsyncComponent(() => import('./ai/MusicAssistant.vue'));
 const connect = useConnectStore();
@@ -849,7 +852,8 @@ onMounted(async () => {
   if (!showSharedOrKugou.value && !neteaseView.value) void router.replace({ name: 'home' });
   if (typeof document !== 'undefined') {
     document.body.classList.add('is-desktop-mode');
-    ensureDesktopLiquidGlassSvgFilter();
+    const dither = generateTpdfDitherDataUrl();
+    if (dither) document.documentElement.style.setProperty('--ml-tpdf-dither', `url("${dither}")`);
   }
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', onWindowResize);
@@ -1055,7 +1059,12 @@ onUnmounted(() => {
           class="dt-content-stage dt-canvas-panel flex-1 min-w-0 h-full relative overflow-hidden flex flex-col"
           data-desktop-rounded-canvas
         >
-          <div class="flex-1 min-h-0 relative overflow-hidden">
+          <DesktopDockLens
+            v-if="settings.liquidGlassPreset === 'liquid' && !desktop.immersiveOpen && browsingSurface && dockFrame"
+            :surface="browsingSurface"
+            :dock="dockFrame"
+          />
+          <div ref="browsingSurface" class="flex-1 min-h-0 relative overflow-hidden" data-dock-backdrop>
             <DesktopNeteaseView
               v-if="neteaseView && !platforms.switching"
               :key="getScopeRevision() + ':' + route.fullPath"
@@ -1166,7 +1175,6 @@ onUnmounted(() => {
             </div>
           </Transition>
 
-          <!-- Smooth Apple Music Bottom Edge Veil so scrolling cards never bleed through the floating dock -->
           <div class="dt-dock-bottom-veil" aria-hidden="true" />
 
           <!-- Compact Floating Liquid Glass Player Dock Capsule — strictly centered inside center stage (never touches sidebar/inspector!) -->
@@ -1174,7 +1182,7 @@ onUnmounted(() => {
             class="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-3"
             data-desktop-centered-dock-host
           >
-            <div class="pointer-events-auto w-full max-w-[780px] 2xl:max-w-[860px]">
+            <div ref="dockFrame" class="pointer-events-auto w-full max-w-[780px] 2xl:max-w-[860px]">
               <DesktopPlayerDock />
             </div>
           </div>

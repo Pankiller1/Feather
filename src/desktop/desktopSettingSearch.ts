@@ -45,7 +45,7 @@ export function buildSettingIndex({ locale, mac, shortcuts, options }: SettingSe
     ...Object.values(MESSAGES).flatMap(dict => Object.values(stageModeLabels).map(key => dict[key])),
   ].join(' '));
   if (mac) row('appearance', 'immersiveKeepAwake', '常亮 不休眠 sleep');
-  add('appearance', 'glass', { 'zh-CN': '液态玻璃材质强度', 'zh-TW': '液態玻璃材質強度', en: 'Liquid Glass' }, 'frosted crystal');
+  add('appearance', 'glass', { 'zh-CN': '液态玻璃材质强度', 'zh-TW': '液態玻璃材質強度', en: 'Liquid Glass' }, '柔和磨砂 折射 frosted soft frost refraction');
   row('appearance', 'searchHotwords');
   add('appearance', 'sidebar', { 'zh-CN': '侧边栏布局与置顶', 'zh-TW': '側邊欄配置與置頂', en: 'Sidebar layout and pins' }, '侧栏 导航 固定 扩展 sidebar pinned');
   row('appearance', 'fontFamily', 'typography 排版');

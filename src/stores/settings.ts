@@ -496,8 +496,13 @@ export function sanitizeWetMix(raw: unknown): number {
 export const useSettingsStore = defineStore('settings', () => {
   const appearance = ref<AppearanceMode>(DEFAULTS.appearance);
   const accentMode = ref<AccentThemeMode>(DEFAULTS.accentMode);
-  const liquidGlassPreset = ref<LiquidGlassPreset>(DEFAULTS.liquidGlassPreset);
-  const liquidGlassIntensity = ref<number>(DEFAULTS.liquidGlassIntensity);
+  const desktopGlass = isDesktopUiMode();
+  function resolveGlassPreset(raw: unknown): LiquidGlassPreset {
+    const preset = sanitizeLiquidGlassPreset(raw);
+    return desktopGlass && preset === 'crystal' ? 'liquid' : preset;
+  }
+  const liquidGlassPreset = ref<LiquidGlassPreset>(resolveGlassPreset(DEFAULTS.liquidGlassPreset));
+  const liquidGlassIntensity = ref(presetToLegacyIntensity(liquidGlassPreset.value));
   const locale = ref<AppLocale>(DEFAULTS.locale);
   const lyricFontSize = ref<LyricFontSize>(DEFAULTS.lyricFontSize);
   const lyricFontFamily = ref<LyricFontFamily>(DEFAULTS.lyricFontFamily ?? 'system');
@@ -661,7 +666,7 @@ export const useSettingsStore = defineStore('settings', () => {
   watch(
     [isDark, liquidGlassPreset],
     () => {
-      const cleanPreset = sanitizeLiquidGlassPreset(liquidGlassPreset.value);
+      const cleanPreset = resolveGlassPreset(liquidGlassPreset.value);
       if (cleanPreset !== liquidGlassPreset.value) {
         liquidGlassPreset.value = cleanPreset;
       }
@@ -845,19 +850,16 @@ export const useSettingsStore = defineStore('settings', () => {
     const saved = await echoSystem.kvGetJson<Partial<PersistedSettings>>(STORAGE_KEY, {});
     appearance.value = saved.appearance ?? DEFAULTS.appearance;
     accentMode.value = sanitizeAccentThemeMode(saved.accentMode ?? DEFAULTS.accentMode);
-    let resolvedGlass = sanitizeLiquidGlassPreset(
+    const savedGlass = sanitizeLiquidGlassPreset(
       saved.liquidGlassPreset !== undefined ? saved.liquidGlassPreset : saved.liquidGlassIntensity,
     );
     const alreadyMigrated = saved.liquidGlassCrystalMigratedV1 === true;
     const shouldMigrateLegacyDefault =
-      !alreadyMigrated &&
+      !desktopGlass && !alreadyMigrated &&
       (saved.liquidGlassPreset === undefined || saved.liquidGlassPreset === 'liquid') &&
       (saved.liquidGlassIntensity === undefined || Number(saved.liquidGlassIntensity) === 65);
-    if (shouldMigrateLegacyDefault) {
-      resolvedGlass = 'crystal';
-    }
     liquidGlassCrystalMigratedV1 = true;
-    liquidGlassPreset.value = resolvedGlass;
+    liquidGlassPreset.value = shouldMigrateLegacyDefault ? 'crystal' : resolveGlassPreset(savedGlass);
     liquidGlassIntensity.value = presetToLegacyIntensity(liquidGlassPreset.value);
     locale.value = saved.locale ?? DEFAULTS.locale;
     lyricFontSize.value = saved.lyricFontSize ?? DEFAULTS.lyricFontSize;
@@ -1002,7 +1004,7 @@ export const useSettingsStore = defineStore('settings', () => {
       void tauriSystemBridge.setCloseToTray(desktopCloseToTray.value).catch(() => {});
     }
     hydrated = true;
-    if (shouldMigrateLegacyDefault || !alreadyMigrated || !alreadyMigratedPhoneHostV285) {
+    if (savedGlass !== liquidGlassPreset.value || !alreadyMigrated || !alreadyMigratedPhoneHostV285) {
       void persist();
     }
     applyThemeClass();
@@ -1177,8 +1179,8 @@ export const useSettingsStore = defineStore('settings', () => {
   return {
       appearance: appearance.value,
       accentMode: accentMode.value,
-      liquidGlassPreset: sanitizeLiquidGlassPreset(liquidGlassPreset.value),
-      liquidGlassIntensity: presetToLegacyIntensity(sanitizeLiquidGlassPreset(liquidGlassPreset.value)),
+      liquidGlassPreset: resolveGlassPreset(liquidGlassPreset.value),
+      liquidGlassIntensity: presetToLegacyIntensity(resolveGlassPreset(liquidGlassPreset.value)),
       liquidGlassCrystalMigratedV1,
       locale: locale.value,
       lyricFontSize: lyricFontSize.value,
@@ -1267,10 +1269,10 @@ export const useSettingsStore = defineStore('settings', () => {
     if (saved.appearance) appearance.value = saved.appearance;
     if (saved.accentMode) accentMode.value = sanitizeAccentThemeMode(saved.accentMode);
     if (saved.liquidGlassPreset !== undefined) {
-      liquidGlassPreset.value = sanitizeLiquidGlassPreset(saved.liquidGlassPreset);
+      liquidGlassPreset.value = resolveGlassPreset(saved.liquidGlassPreset);
       liquidGlassIntensity.value = presetToLegacyIntensity(liquidGlassPreset.value);
     } else if (saved.liquidGlassIntensity !== undefined) {
-      liquidGlassPreset.value = sanitizeLiquidGlassPreset(saved.liquidGlassIntensity);
+      liquidGlassPreset.value = resolveGlassPreset(saved.liquidGlassIntensity);
       liquidGlassIntensity.value = presetToLegacyIntensity(liquidGlassPreset.value);
     }
     if (saved.locale) locale.value = saved.locale;

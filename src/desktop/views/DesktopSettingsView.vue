@@ -174,7 +174,7 @@ const categories = computed<
     icon: iconPalette,
     gradient: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
     keywords:
-      'theme dark light glass liquid frosted crystal sidebar pin accent indigo red scale zoom language ambient hotwords font family pingfang source han harmony lxgw 主题 浅色 深色 液态玻璃 侧边栏 固定 强调色 语言 缩放 热搜 字体 排版 苹方 思源 鸿蒙',
+      'theme dark light glass liquid frosted sidebar pin accent indigo red scale zoom language ambient hotwords font family pingfang source han harmony lxgw 主题 浅色 深色 液态玻璃 侧边栏 固定 强调色 语言 缩放 热搜 字体 排版 苹方 思源 鸿蒙',
   },
   {
     id: 'window',
@@ -234,14 +234,13 @@ const themeOptions = computed(() => [
   { id: 'dark' as AppearanceMode, label: t('desktop.settings.themeDark') },
 ]);
 
+const layoutText = useDesktopText();
 const liquidGlassOptions = computed(() => [
-  { id: 'off' as LiquidGlassPreset, label: '关闭' },
-  { id: 'frosted' as LiquidGlassPreset, label: '柔和磨砂' },
-  { id: 'liquid' as LiquidGlassPreset, label: '液态玻璃' },
-  { id: 'crystal' as LiquidGlassPreset, label: '晶莹折射' },
+  { id: 'off', label: t('settings.glassPresetOff') },
+  { id: 'frosted', label: layoutText('柔和磨砂', '柔和磨砂', 'Soft Frost') },
+  { id: 'liquid', label: layoutText('液态玻璃', '液態玻璃', 'Liquid Glass') },
 ]);
 
-const layoutText = useDesktopText();
 const sidebarCustomizableItems = computed(() => [
   { id: 'home', label: t('desktop.nav.home'), group: '发现音乐', locked: true },
   { id: 'daily', label: t('desktop.nav.daily'), group: '发现音乐', locked: false },

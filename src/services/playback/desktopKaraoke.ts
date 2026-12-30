@@ -1,11 +1,14 @@
-import { computed, reactive } from 'vue';
+import { computed, reactive, shallowRef, watch } from 'vue';
 import { isDesktopRuntime } from '@/platform/runtime';
 import { tauriPlayerBridge } from '@/platform/tauriBridges';
-import { canUseKugou } from '@/services/providers/context';
+import { canUseKugou, getScopeRevision } from '@/services/providers/context';
 import { canRequestKaraoke, KaraokeSourceError, kugouApi } from '@/services/kugou/kugouEngine';
-import type { Song } from '@/types/music';
+import type { ParsedLyrics, Song } from '@/types/music';
+import { canSupplementKtvLyrics, createNeteaseKtv, isNeteaseKtvSong } from './neteaseKtv';
 
+type KtvTrack = ReturnType<typeof createNeteaseKtv>;
 interface Session {
+  track?: KtvTrack;
   seq: number;
   id: number;
   native: boolean;
@@ -34,6 +37,7 @@ export function createDesktopKaraoke(
   currentSong: () => Song | null,
   currentSequence: () => number,
   hasDecoder: () => boolean,
+  currentLyrics: () => ParsedLyrics | null = () => null,
 ) {
   const state = reactive({
     status: 'off' as KaraokeStatus,
@@ -42,21 +46,56 @@ export function createDesktopKaraoke(
   });
   let counter = 0;
   let session: Session | undefined;
+  const ktv = shallowRef<KtvTrack>();
+  const supplement = shallowRef<ParsedLyrics | null>(null);
+  const singing = shallowRef<ParsedLyrics | null>(null);
+  const ktvLyrics = computed(() => ktv.value && ktv.value.song === currentSong()
+    ? singing.value ?? supplement.value : null);
+
+  // Only DesktopKtvStage subscribes. Other lyric consumers (including the
+  // desktop overlay) continue to read the player's original lyrics.
+  function enterKtvStage() {
+    return watch([currentSong, getScopeRevision], ([song, revision], _, cleanup) => {
+      if (!isDesktopRuntime() || canUseKugou() || !song || !isNeteaseKtvSong(song)) return;
+      const live = (): boolean => ktv.value === track && currentSong() === song && getScopeRevision() === revision;
+      const track = createNeteaseKtv(song, live);
+      ktv.value = track;
+      const stop = watch([currentLyrics, hasDecoder], ([original, ready], previous, cancel) => {
+        if (original !== previous[0]) supplement.value = null;
+        if (!ready || !original || !canSupplementKtvLyrics(original) || supplement.value) return;
+        let cancelled = false;
+        cancel(() => { cancelled = true; });
+        void track.supplement(original).then(lyrics => {
+          if (!cancelled && live() && currentLyrics() === original) supplement.value = lyrics;
+        }).catch(() => { /* Keep the original lyrics on lookup failure. */ });
+      }, { immediate: true });
+      cleanup(() => {
+        stop();
+        if (ktv.value !== track) return;
+        ktv.value = undefined;
+        supplement.value = null;
+        void exitKaraoke();
+      });
+    }, { immediate: true });
+  }
 
   const karaoke = computed(() => {
     const song = currentSong();
-    const available = !!song && isDesktopRuntime() && canRequestKaraoke(song) &&
+    const available = !!song && isDesktopRuntime() &&
+      (canRequestKaraoke(song) || (!canUseKugou() && ktv.value?.song === song)) &&
       (session !== undefined || hasDecoder());
     return { ...state, available };
   });
 
   function current(s: Session) {
-    return session === s && currentSequence() === s.seq && canUseKugou();
+    return session === s && currentSequence() === s.seq &&
+      (s.track ? ktv.value === s.track && currentSong() === s.track.song && !canUseKugou() : canUseKugou());
   }
 
   function finish(status: 'off' | 'unavailable', failure: Failure | '' = '') {
     const old = session;
     session = undefined;
+    singing.value = null;
     state.holding = false;
     state.failure = failure;
     state.status = status;
@@ -98,21 +137,23 @@ export function createDesktopKaraoke(
   async function prepare(s: Session, song: Song) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const source = await Promise.race([
-        kugouApi.resolveKaraokeSource(song),
+      const prepared = await Promise.race([
+        s.track ? s.track.prepare(() => current(s))
+          : kugouApi.resolveKaraokeSource(song).then(source => source && { source, lyrics: null }),
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 12000); }),
       ]);
       clearTimeout(timer);
       if (!current(s)) return;
-      if (!source) return karaokeFailed(s.id, 'source');
+      if (!prepared) return karaokeFailed(s.id, 'source');
       s.native = true;
       const revision = s.revision;
-      await tauriPlayerBridge.startKaraoke(s.seq, s.id, source, state.vocal / 100, state.accompaniment / 100);
+      await tauriPlayerBridge.startKaraoke(s.seq, s.id, prepared.source, state.vocal / 100, state.accompaniment / 100);
       if (!current(s)) {
         // A close may have raced the async command before native registration.
         await tauriPlayerBridge.exitKaraoke(s.seq, s.id);
         return;
       }
+      singing.value = prepared.lyrics;
       state.status = 'active';
       if (revision !== s.revision) await send(s);
     } catch (error) {
@@ -130,7 +171,7 @@ export function createDesktopKaraoke(
     state.accompaniment = percent(accompaniment);
     if (!session) {
       if (!hasDecoder()) return;
-      session = { seq: currentSequence(), id: ++counter, native: false, sending: false, revision: 0 };
+      session = { seq: currentSequence(), id: ++counter, native: false, sending: false, revision: 0, track: ktv.value };
       state.failure = '';
       state.status = 'loading';
       return prepare(session, song);
@@ -146,5 +187,5 @@ export function createDesktopKaraoke(
     return send(session);
   }
 
-  return { karaoke, setKaraokeMix, holdKaraokeOriginal, exitKaraoke, karaokeFailed };
+  return { karaoke, ktvLyrics, enterKtvStage, setKaraokeMix, holdKaraokeOriginal, exitKaraoke, karaokeFailed };
 }

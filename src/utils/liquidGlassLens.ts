@@ -150,7 +150,7 @@ export function computeBevelDisplacementVector(
   const py = (v - 0.5) * safeH;
   const dist = sdRoundedBox(px, py, halfW, halfH, radius);
 
-  if (dist <= -bevel) {
+  if (dist > 0 || dist <= -bevel) {
     return { dx: 0, dy: 0, curve: 0 };
   }
 
@@ -204,9 +204,8 @@ export function getOpticalProfile(
       : { bevelRatio: 0.38, maxBevelPx: 20, strength: 0, dispersion: 0, preBlur: 0, rimIntensity: 0.85 };
   }
   if (variant === 'dock') {
-    return isCrystal
-      ? { bevelRatio: 0.42, maxBevelPx: 26, strength: 2.05, dispersion: 0.92, preBlur: 3.5, rimIntensity: 0.96 }
-      : { bevelRatio: 0.34, maxBevelPx: 22, strength: 1.35, dispersion: 0.55, preBlur: 7.0, rimIntensity: 0.80 };
+    // SVG displacement is ±scale/2. Limit the dock edge to 4px with no RGB separation.
+    return { bevelRatio: 0.28, maxBevelPx: 20, strength: 0.4, dispersion: 0, preBlur: 1.4, rimIntensity: 0.6 };
   }
   if (variant === 'pill') {
     return isCrystal
@@ -454,17 +453,13 @@ export function generateOpticalLensMaps(
   }
 }
 
-/**
- * Legacy helper retained for unit-test & external compatibility.
- */
-let cachedDisplacementUrl: string | null = null;
+/** A single red/green displacement map for the desktop dock, neutral outside its corners. */
 export function generateSdfDisplacementMapDataUrl(
   width = 360,
   height = 70,
   radius = 22,
   bevelWidth = 14,
 ): string {
-  if (cachedDisplacementUrl) return cachedDisplacementUrl;
   if (typeof document === 'undefined') return '';
   try {
     const canvas = document.createElement('canvas');
@@ -488,8 +483,7 @@ export function generateSdfDisplacementMapDataUrl(
       }
     }
     ctx.putImageData(img, 0, 0);
-    cachedDisplacementUrl = canvas.toDataURL('image/png');
-    return cachedDisplacementUrl;
+    return canvas.toDataURL('image/png');
   } catch {
     return '';
   }
@@ -871,31 +865,4 @@ export function attachOpticalGlassLens(
       clearElement();
     },
   };
-}
-
-/**
- * Initializes shared TPDF anti-banding dither and legacy `#ml-glass-refract` fallback filter.
- */
-export function ensureDesktopLiquidGlassSvgFilter(): boolean {
-  if (typeof document === 'undefined') return false;
-
-  const ditherUrl = generateTpdfDitherDataUrl(64);
-  if (ditherUrl) {
-    document.documentElement.style.setProperty('--ml-tpdf-dither', `url("${ditherUrl}")`);
-  }
-
-  const defs = ensureSvgDefsHost();
-  if (!defs) return false;
-
-  if (!document.getElementById('ml-glass-refract')) {
-    const profile = getOpticalProfile('crystal', 'dock');
-    const maps = profile ? generateOpticalLensMaps(360, 70, 22, profile, false) : null;
-    if (maps && profile) {
-      const legacy = buildGlisseSvgFilterElement('ml-glass-refract', 360, 70, maps, profile);
-      defs.appendChild(legacy);
-    }
-  }
-
-  document.documentElement.setAttribute('data-glass-lens-ready', '1');
-  return true;
 }

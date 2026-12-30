@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 describe('Desktop karaoke', () => {
-  it('only offers the microphone for eligible KuGou tracks on the KTV stage', async () => {
+  it('only offers the microphone on the KTV stage with an eligible track', async () => {
     vi.useFakeTimers();
     const { pinia, mix } = fixture();
     const desktop = useDesktopStore(pinia);
@@ -42,6 +42,31 @@ describe('Desktop karaoke', () => {
     activateMusicScope('netease', '');
     expect(await stage()).not.toContain('data-karaoke-trigger');
     activateMusicScope('kugou', '');
+    desktop.immersiveMode = 'rain';
+    expect(await stage()).not.toContain('data-karaoke-trigger');
+  });
+
+  it('isolates the KuGou mix and its offset from the NetEase song and other stages', async () => {
+    vi.useFakeTimers();
+    activateMusicScope('netease', 'fixture');
+    const { pinia, mix } = fixture();
+    const player = usePlayerStore(pinia);
+    player.queue = [{
+      id: '123', platform: 'netease', hash: '', title: 'Fixture', artist: 'Test', duration: 120, album: '', coverUrl: '',
+    }];
+    player.currentIndex = 0;
+    useSettingsStore(pinia).adjustLyricOffset('123', 1500);
+    const desktop = useDesktopStore(pinia);
+    const stage = () => renderToString(createSSRApp(DesktopImmersiveStage).use(pinia));
+    desktop.openImmersive('ktv');
+    const active = await stage();
+    expect(active).toContain('data-karaoke-trigger');
+    expect(active).not.toContain('+1.5s');
+    Object.assign(mix, { status: 'unavailable', failure: 'source' });
+    const panel = await renderToString(createSSRApp(DesktopKaraokeControls, { open: true }).use(pinia));
+    expect(panel).toContain('酷狗双音轨与逐字歌词');
+    expect(panel).toContain('该歌曲暂不支持');
+    expect(await stage()).toContain('+1.5s');
     desktop.immersiveMode = 'rain';
     expect(await stage()).not.toContain('data-karaoke-trigger');
   });

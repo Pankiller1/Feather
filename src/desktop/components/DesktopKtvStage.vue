@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { usePlayerStore } from '@/stores/player';
 import { KTV_COLORS, useSettingsStore } from '@/stores/settings';
 import { ktvFrame, prepareKtvLyrics } from '@/utils/ktvLyrics';
@@ -11,6 +11,9 @@ import KtvNeonSign from './KtvNeonSign.vue';
 
 const props = defineProps<{ positionMs: number; motion: boolean; lightColor?: string }>();
 const player = usePlayerStore();
+let leaveKtvStage: (() => void) | undefined;
+onMounted(() => { leaveKtvStage = player.enterKtvStage(); });
+onBeforeUnmount(() => leaveKtvStage?.());
 const settings = useSettingsStore();
 const font = computed(() => resolveLyricFontStack(settings.lyricFontFamily));
 const size = computed(() => ({ standard: 0.8, large: 0.9, xlarge: 1 })[settings.lyricFontSize]);
@@ -26,7 +29,7 @@ const measure = computed(() => {
 });
 // At 4.65cqw per em, 10.5em spans just under half the stage. Leave room for the stagger.
 const cues = computed(() => prepareKtvLyrics(
-  player.lyrics.lines, player.currentSong?.title, player.currentSong?.artist, measure.value, 10.5 / size.value,
+  (player.ktvLyrics ?? player.lyrics).lines, player.currentSong?.title, player.currentSong?.artist, measure.value, 10.5 / size.value,
 ));
 const frame = computed(() => ktvFrame(cues.value, props.positionMs));
 const colors = computed(() => flowColors(props.lightColor ? {

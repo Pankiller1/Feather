@@ -538,12 +538,13 @@ export const usePlayerStore = defineStore('player', () => {
     return queue.value[currentIndex.value] || null;
   });
 
-  const { karaoke, setKaraokeMix, holdKaraokeOriginal, exitKaraoke, karaokeFailed } =
+  const { karaoke, ktvLyrics, enterKtvStage, setKaraokeMix, holdKaraokeOriginal, exitKaraoke, karaokeFailed } =
     createDesktopKaraoke(
       () => currentSong.value,
       () => trackSeq,
       () => !isResolving.value && !isBuffering.value && !songEffectSwitching.value &&
         !playbackStalledReason.value && !sessionSuspended && trackSeq !== idleSeq && !activeTrackIsUnblocked,
+      () => lyricsLoading.value ? null : lyrics.value,
     );
 
   /** Exact next track that `next()` will advance to (honors Shuffle cache, Repeat-One, and Sequence). */
@@ -3795,6 +3796,8 @@ export const usePlayerStore = defineStore('player', () => {
     activeSongEffectId,
     activeSongEffectLabel,
     karaoke,
+    ktvLyrics,
+    enterKtvStage,
     setKaraokeMix,
     holdKaraokeOriginal,
     exitKaraoke,

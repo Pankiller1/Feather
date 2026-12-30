@@ -24,7 +24,4 @@ if [[ ${#fresh[@]} != 1 ]]; then
   echo "无法唯一确认新生成的 Feather DMG，跳过清理。" >&2
   exit 1
 fi
-keep=${fresh[0]}
-hdiutil verify "$keep"
-find "$target" -type f -iname 'Feather_[0-9]*.dmg' ! -path "$keep" -print -delete
-echo "已保留 $keep"
+node scripts/publish-dmg.mjs "${fresh[0]}"

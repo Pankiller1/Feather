@@ -98,7 +98,8 @@ watch([stageAudioFxOpen, stageModeMenuOpen, stageLyricAppearanceOpen, directorOp
 const vinylLyricsOpen = ref(false);
 const isRain = computed(() => desktop.immersiveMode === 'rain');
 const isKtv = computed(() => desktop.immersiveMode === 'ktv');
-const showKaraoke = computed(() => desktop.immersiveOpen && isKtv.value && online.value && player.karaoke.available);
+const showKaraoke = computed(() => desktop.immersiveOpen && isKtv.value &&
+  (online.value || player.currentSong?.platform === 'netease') && player.karaoke.available);
 watch(showKaraoke, visible => {
   if (!visible) karaokeOpen.value = false;
 });
@@ -402,9 +403,14 @@ const currentTrackOffsetKey = computed(() => {
   return s ? (s.hash ? s.hash.toLowerCase() : s.id) : '';
 });
 
-const currentLyricOffsetMs = computed(() =>
-  currentTrackOffsetKey.value ? settings.getLyricOffset(currentTrackOffsetKey.value) : 0,
-);
+// The KuGou recording has its own time base. Keep nudges for this mix
+// separate from the saved NetEase offset, even when returning to the same song.
+const guestMix = computed(() => isKtv.value && player.currentSong?.platform === 'netease' &&
+  player.karaoke.status === 'active');
+const guestOffsetMs = ref(0);
+watch(guestMix, () => { guestOffsetMs.value = 0; });
+const currentLyricOffsetMs = computed(() => guestMix.value
+  ? guestOffsetMs.value : settings.getLyricOffset(currentTrackOffsetKey.value));
 
 const currentLyricOffsetLabel = computed(() => {
   const sec = currentLyricOffsetMs.value / 1000;
@@ -414,13 +420,15 @@ const currentLyricOffsetLabel = computed(() => {
 
 function nudgeLyricOffset(deltaMs: number) {
   if (!currentTrackOffsetKey.value) return;
-  const next = settings.adjustLyricOffset(currentTrackOffsetKey.value, deltaMs);
+  if (guestMix.value) guestOffsetMs.value = Math.max(-10000, Math.min(10000, guestOffsetMs.value + deltaMs));
+  const next = guestMix.value ? guestOffsetMs.value : settings.adjustLyricOffset(currentTrackOffsetKey.value, deltaMs);
   ui.showToast(`歌词偏移已调整为 ${next >= 0 ? '+' : ''}${(next / 1000).toFixed(1)}s`);
 }
 
 function resetCurrentLyricOffset() {
   if (!currentTrackOffsetKey.value) return;
-  settings.resetLyricOffset(currentTrackOffsetKey.value);
+  if (guestMix.value) guestOffsetMs.value = 0;
+  else settings.resetLyricOffset(currentTrackOffsetKey.value);
   ui.showToast('已重置本曲歌词偏移');
 }
 

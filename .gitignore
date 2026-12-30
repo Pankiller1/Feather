@@ -17,4 +17,5 @@ android/app/release/
 *.apk
 *.aab
 src-tauri/target/
+/Feather.dmg
 src-tauri/gen/schemas/

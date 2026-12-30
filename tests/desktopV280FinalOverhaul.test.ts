@@ -113,7 +113,8 @@ describe('MELUNE v2.8.0 Final 8-Pillar Master Overhaul', () => {
     const glassCss = read('src/desktop/desktop-glass.css');
     expect(glassCss).toContain('@keyframes dtRouteEnter');
     expect(glassCss).toContain('.dt-icon-morph-enter-active');
-    expect(glassCss).toContain('html[data-liquid-glass="crystal"]');
+    expect(glassCss).toContain('html[data-liquid-glass="liquid"]');
+    expect(glassCss).not.toContain('html[data-liquid-glass="crystal"]');
     expect(glassCss).toContain('@media (max-height: 700px)');
     expect(glassCss).toContain('@media (prefers-reduced-motion: reduce)');
 
