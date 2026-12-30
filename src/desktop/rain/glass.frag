@@ -103,11 +103,10 @@ void main() {
         vec2 ink = textureLod(letters, m, defocus).rg;
         float sung = 1. - smoothstep(pen.x - .014, pen.x + .014, m.x + (noise - .5) * .005);
         if (abs(m.y - pen.y) > pen.z) sung = step(m.y, pen.y);
-        float wetInk = ink.r * sung;
+        float wetInk = ink.r * mix(.47, 1., sung);
         vec2 haze = textureLod(letters, m, 3.).rg;
-        float mainHaze = haze.r * sung;
-        scene *= 1. - min(.54, (mainHaze * 1.5 + haze.g * 2.1) * opacity);
-        scene += mainHaze * light * .19 * opacity;
+        scene *= 1. - min(.54, (haze.r * 1.5 + haze.g * 2.1) * opacity);
+        scene += haze.r * light * .19 * opacity;
         scene = mix(scene, light, max(wetInk, ink.g) * reveal * (1. - .06 * drop));
       }
     } else {

@@ -188,8 +188,7 @@ export function paintLineLettering(canvas: HTMLCanvasElement, width: number, hei
   const ctx = canvas.getContext('2d', { alpha: false })!;
   const scale = Math.min(width / 960, height / 570);
   const pageWidth = width * .86 / scale;
-  const composed = rainWritingLine(text.line, text.karaoke);
-  const { lines: [line], metrics } = layoutLyricLines([composed], {
+  const { lines: [line], metrics } = layoutLyricLines([text.line], {
     viewportWidth: pageWidth, viewportHeight: 570,
     fontSize: text.fontSize, centered: true, poem: true, quill: true,
     showTranslation: text.translation, showRomanization: text.romanization,
