@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sanitizeDesktopImmersiveMode, useDesktopStore } from '@/desktop/desktopState';
 import DesktopImmersiveStage from '@/desktop/DesktopImmersiveStage.vue';
 import LyricAppearancePopover from '@/components/LyricAppearancePopover.vue';
-import { rainGlyphLayout, rainLineAt, rainWritingLine } from '@/desktop/rain/lettering';
+import { rainGlyphFont, rainGlyphLayout, rainLineAt, rainWritingLine } from '@/desktop/rain/lettering';
 import { createRainField } from '@/desktop/rain/water';
 import { prepareStageCues } from '@/utils/stageCues';
 import { useSettingsStore, type RainIntensity, type RainLyricStyle } from '@/stores/settings';
@@ -112,6 +112,8 @@ describe('Endless Rain', () => {
     }
     expect(rainGlyphLayout(cue, 1600, 900, 'standard', true)).toEqual(first);
     expect(rainGlyphLayout(cue, 1600, 900, 'standard', false).every(g => g.startMs === 1000)).toBe(true);
+    expect(rainGlyphFont('晚', 100)).toContain('300 100px');
+    expect(rainGlyphFont('A', 100)).toContain('italic 400 100px');
   });
 
   it('registers rain with shared playback, timing, caption preferences and no fluid backdrop', async () => {

@@ -3,7 +3,7 @@ import { computeRowKaraokeSweepWidth, layoutLyricLines } from '@/utils/lyricCanv
 import type { StageCue } from '@/utils/stageCues';
 import type { LyricFontSize, RainLyricStyle } from '@/stores/settings';
 import type { LyricWord } from '@/types/music';
-import { POEM_SCRIPT } from '@/utils/poemQuill';
+import { POEM_MINCHO, POEM_SCRIPT, POEM_SERIF } from '@/utils/poemQuill';
 
 const MIST_MS = 1500;
 const APPROACH_MS = 1100;
@@ -71,6 +71,17 @@ export function rainWritingLine(line: StageCue, enabled: boolean): StageCue {
     }));
   }
   return { ...line, words: tokens };
+}
+
+const LATIN_GLYPH = /^[\x20-\x7e\u00c0-\u024f\u0300-\u036f\u1e00-\u1eff’‘“”–—…]+$/u;
+
+// Match the centered style's poem typesetting: Xingkai/Kaiti at light weight
+// for CJK and italic serif for Latin runs.
+export function rainGlyphFont(text: string, size: number): string {
+  const native = /[\u3040-\u30ff]/u.test(text) ? POEM_MINCHO : POEM_SCRIPT;
+  return LATIN_GLYPH.test(text)
+    ? `italic 400 ${size}px ${POEM_SERIF}`
+    : `300 ${size}px ${native}`;
 }
 
 export interface RainGlyph {
@@ -309,7 +320,7 @@ export function createRainLettering() {
       ctx.save();
       ctx.translate(glyph.x, glyph.y);
       ctx.rotate(glyph.angle);
-      ctx.font = `400 ${glyph.size}px ${POEM_SCRIPT}`;
+      ctx.font = rainGlyphFont(glyph.text, glyph.size);
       ctx.fillText(glyph.text, 0, 0);
       ctx.restore();
     }
