@@ -24,7 +24,7 @@ describe('MELUNE v2.8.5-beta.1 Flagship macOS & iOS Architecture', () => {
     const gradle = readText('android/app/build.gradle');
     const pbxproj = readText('ios/App/App.xcodeproj/project.pbxproj');
 
-    expect(pkg.version).toBe('1.2.3');
+    expect(pkg.version).toBe('1.2.4');
     expect(tauriConf.version).toBe(pkg.version);
     expect(FALLBACK_APP_VERSION).toBe(pkg.version);
     expect(cargoToml).toContain(`version = "${pkg.version}"`);

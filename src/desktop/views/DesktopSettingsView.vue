@@ -448,7 +448,7 @@ const searchResults = computed<SettingTarget[]>(() => {
   const q = normalizedSearch.value;
   if (!q) return [];
   const results = findSettingTargets(settingIndex.value, q)
-    .filter(item => canUseKugou() ? item.id !== 'neteaseReporting' : !['sources', 'songEffectsQuick'].includes(item.id))
+    .filter(item => canUseKugou() ? item.id !== 'neteaseReporting' : !['sources', 'songEffectsQuick', 'autoKugouVip'].includes(item.id))
     .map(item => !canUseKugou() && item.id === 'qualityTitle' ? { ...item, label: preferenceLabel.value } : item);
   if (results.length) return results;
   return categories.value.filter((c) => c.label.toLowerCase().includes(q) || c.keywords.includes(q))
@@ -1398,6 +1398,24 @@ function bandHeightPct(db: number): number {
                     :options="qualityOptions"
                     @update:model-value="(val) => setPreferredQuality(val as AudioQuality)"
                   />
+                </div>
+
+                <div v-if="canUseKugou()" class="dt-settings-row" data-setting="autoKugouVip">
+                  <div>
+                    <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('vip.autoClaim') }}</div>
+                    <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('vip.autoClaimSub') }}</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    :aria-checked="settings.autoKugouVip"
+                    class="dt-switch"
+                    :class="settings.autoKugouVip ? 'is-on' : ''"
+                    :aria-label="t('vip.autoClaim')"
+                    @click="settings.autoKugouVip = !settings.autoKugouVip"
+                  >
+                    <span class="dt-switch-thumb" />
+                  </button>
                 </div>
 
                 <div v-if="!canUseKugou()" class="dt-settings-row" data-setting="neteaseReporting">

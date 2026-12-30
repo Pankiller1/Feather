@@ -163,6 +163,7 @@ export interface PersistedSettings {
   connectPhoneHostMigratedV285?: boolean;
   connectExclusivePlayback?: boolean;
   connectContinuePromptEnabled?: boolean;
+  autoKugouVip?: boolean;
   enableSplashAnimation?: boolean;
   mobileHiddenTabs?: string[];
   uiFormFactorMode?: UiFormFactorOverride;
@@ -245,6 +246,7 @@ const DEFAULTS: PersistedSettings = {
   desktopHiddenSidebarItems: [],
   desktopPinnedPluginIds: [],
   desktopUnpinnedPluginIds: [],
+  autoKugouVip: true,
   enableSplashAnimation: false,
   mobileHiddenTabs: [],
   uiFormFactorMode: 'auto',
@@ -607,6 +609,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const connectPhoneHostMigratedV285 = ref<boolean>(true);
   const connectExclusivePlayback = ref<boolean>(true);
   const connectContinuePromptEnabled = ref<boolean>(true);
+  const autoKugouVip = ref<boolean>(DEFAULTS.autoKugouVip ?? true);
   const enableSplashAnimation = ref<boolean>(DEFAULTS.enableSplashAnimation ?? false);
   const mobileHiddenTabs = ref<string[]>([]);
   const uiFormFactorMode = ref<UiFormFactorOverride>(DEFAULTS.uiFormFactorMode ?? 'auto');
@@ -1007,6 +1010,10 @@ export const useSettingsStore = defineStore('settings', () => {
       typeof saved.connectExclusivePlayback === 'boolean' ? saved.connectExclusivePlayback : true;
     connectContinuePromptEnabled.value =
       typeof saved.connectContinuePromptEnabled === 'boolean' ? saved.connectContinuePromptEnabled : true;
+    autoKugouVip.value =
+      typeof saved.autoKugouVip === 'boolean'
+        ? saved.autoKugouVip
+        : (DEFAULTS.autoKugouVip ?? true);
     enableSplashAnimation.value =
       typeof saved.enableSplashAnimation === 'boolean'
         ? saved.enableSplashAnimation
@@ -1143,6 +1150,7 @@ export const useSettingsStore = defineStore('settings', () => {
       connectAllowControlled,
       connectExclusivePlayback,
       connectContinuePromptEnabled,
+      autoKugouVip,
       enableSplashAnimation,
       mobileHiddenTabs,
       uiFormFactorMode,
@@ -1279,6 +1287,7 @@ export const useSettingsStore = defineStore('settings', () => {
       connectPhoneHostMigratedV285: connectPhoneHostMigratedV285.value,
       connectExclusivePlayback: connectExclusivePlayback.value,
       connectContinuePromptEnabled: connectContinuePromptEnabled.value,
+      autoKugouVip: autoKugouVip.value,
       enableSplashAnimation: enableSplashAnimation.value,
       mobileHiddenTabs: [],
       uiFormFactorMode: sanitizeUiFormFactorMode(uiFormFactorMode.value),
@@ -1450,6 +1459,9 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     if (typeof saved.connectContinuePromptEnabled === 'boolean') {
       connectContinuePromptEnabled.value = saved.connectContinuePromptEnabled;
+    }
+    if (typeof saved.autoKugouVip === 'boolean') {
+      autoKugouVip.value = saved.autoKugouVip;
     }
     if (typeof saved.enableSplashAnimation === 'boolean') {
       enableSplashAnimation.value = saved.enableSplashAnimation;
@@ -1710,6 +1722,7 @@ export const useSettingsStore = defineStore('settings', () => {
     connectAllowControlled,
     connectExclusivePlayback,
     connectContinuePromptEnabled,
+    autoKugouVip,
     enableSplashAnimation,
     mobileHiddenTabs,
     uiFormFactorMode,

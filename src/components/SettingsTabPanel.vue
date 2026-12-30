@@ -790,6 +790,28 @@ async function handleRestoreBackup() {
         />
       </label>
 
+      <label class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer" data-auto-kugou-vip-setting>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="st-badge st-tone-indigo">
+            <Icon :icon="iconSparkles" class="w-4 h-4" />
+          </span>
+          <div class="min-w-0">
+            <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+              {{ t('vip.autoClaim') }}
+            </div>
+            <div class="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
+              {{ t('vip.autoClaimSub') }}
+            </div>
+          </div>
+        </div>
+        <input
+          v-model="settings.autoKugouVip"
+          type="checkbox"
+          class="ios-switch shrink-0"
+          data-auto-kugou-vip-toggle
+        />
+      </label>
+
       <!-- Single-APK Multi-Platform Form-Factor Selector (Android only — iOS auto-adapts iPhone/iPad) -->
       <div v-if="!isIos" class="px-4 py-3.5 space-y-2.5" data-form-factor-setting>
         <div class="flex items-center gap-2.5 min-w-0">

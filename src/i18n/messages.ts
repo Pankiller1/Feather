@@ -348,8 +348,8 @@ export const zhCN = {
   'vip.calendarMeta': '{month} 打卡日历 · 本月 {claimed}/{total} 天',
   'vip.expand': '展开',
   'vip.collapse': '收起',
-  'vip.autoClaim': '打开 App 自动静默签到',
-  'vip.autoClaimSub': '实验性功能（默认关闭）：按需手动开启每日自动续期',
+  'vip.autoClaim': '自动领取酷狗 VIP',
+  'vip.autoClaimSub': '每天为当前登录的酷狗账号领取畅听 VIP，并尝试升级特权。',
 
   // Listening Stats Chart
   'stats.title': '听歌洞察',
@@ -1878,8 +1878,8 @@ export const zhTW: Record<I18nKey, string> = {
   'vip.calendarMeta': '{month} 打卡日曆 · 本月 {claimed}/{total} 天',
   'vip.expand': '展開',
   'vip.collapse': '收起',
-  'vip.autoClaim': '開啟 App 自動靜默簽到',
-  'vip.autoClaimSub': '實驗性功能（預設關閉）：按需手動開啟每日自動續期',
+  'vip.autoClaim': '自動領取酷狗 VIP',
+  'vip.autoClaimSub': '每天為目前登入的酷狗帳號領取暢聽 VIP，並嘗試升級特權。',
 
   'stats.title': '聽歌洞察',
   'stats.mode7d': '近 7 天',
@@ -3397,8 +3397,8 @@ export const enUS: Record<I18nKey, string> = {
   'vip.calendarMeta': '{month} Check-in · {claimed}/{total} days',
   'vip.expand': 'Show',
   'vip.collapse': 'Hide',
-  'vip.autoClaim': 'Auto Check-in on Launch',
-  'vip.autoClaimSub': 'Experimental (off by default): enable to renew daily check-in automatically',
+  'vip.autoClaim': 'Automatically claim Kugou VIP',
+  'vip.autoClaimSub': 'Claim daily listening VIP and request a privilege upgrade for the active Kugou account.',
 
   'stats.title': 'Listening Insights',
   'stats.mode7d': '7 Days',

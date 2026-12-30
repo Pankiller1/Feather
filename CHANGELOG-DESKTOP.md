@@ -1,5 +1,26 @@
 # Feather 桌面端更新日志
 
+## feather-v1.2.4 · 2026-12-30
+
+### 酷狗每日畅听 VIP
+
+登录酷狗后，Feather 在前台联网时会尝试领取当天的畅听 VIP，并申请升级特权。领取状态按账号记录，当天已领取就不会重复申请。实际权益以酷狗返回结果为准。
+
+**这项功能默认开启。** 如需关闭，切换到酷狗，在偏好设置中搜索「自动领取酷狗 VIP」。
+
+### 网易云音乐与桌面播放
+
+- 在网易云音乐中探索更多推荐和电台，查看「我的听歌排行」。可以自行选择是否向网易云同步播放记录。
+- 酷狗和网易云音乐分别保存侧栏布局。重新打开 Feather 时，保留上次的音量和 iPod 迷你播放器置顶设置。
+- 插件商店会刷新过期的扩展目录，并在安装前核对下载的文件是否与审核版本一致。
+
+### 下载与安装
+
+- [macOS 12 及以上 · Apple Silicon DMG](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_aarch64.dmg)　打开镜像，将 Feather 拖入「应用程序」。应用采用临时签名，未经 Apple 公证。
+- [Windows x64 EXE](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_x64-setup.exe)　双击安装包并按向导操作。安装包未签名，Windows 可能提示发布者未知。
+
+[SHA-256 校验文件](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/SHA256SUMS.txt) · [对比 1.2.3 与 1.2.4](https://github.com/Pankiller1/Feather/compare/feather-v1.2.3...feather-v1.2.4)
+
 ## feather-v1.2.3 · 2026-12-30
 
 ### 网易云音乐跟唱

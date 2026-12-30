@@ -16,16 +16,17 @@ Feather is an open-source music player for macOS and Windows. Click the album co
 
 | Platform | Installer | How to install |
 | --- | --- | --- |
-| macOS 12 or later · Apple silicon | [DMG 1.2.3](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/Feather_1.2.3_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
-| Windows x64 | [EXE 1.2.3](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/Feather_1.2.3_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+| macOS 12 or later · Apple silicon | [DMG 1.2.4](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows x64 | [EXE 1.2.4](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
 
-[1.2.3 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.3) · [All releases](https://github.com/Pankiller1/Feather/releases)
+[1.2.4 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.4) · [All releases](https://github.com/Pankiller1/Feather/releases)
 
 ## Features
 
 | Feature | What you can do |
 | --- | --- |
 | **KuGou and NetEase Cloud Music** | Stay signed in to both services. Switch between them to explore daily picks, save favorites and manage playlists. |
+| **KuGou VIP** | When you sign in to KuGou, Feather tries to claim daily listening benefits and request an upgrade by default. KuGou determines eligibility. Search for **Automatically claim Kugou VIP** in settings to turn this off. |
 | **Immersive stage** | Arrange eight layouts in your preferred order, follow word-by-word lyrics and mix vocals and backing tracks for karaoke. |
 | **Desktop player** | Switch tracks in the iPod mini player or float lyrics over other windows. Choose frosted or liquid glass for the player bar. |
 | **Playback and sound** | Play live albums without gaps or crossfade a mix. Adjust loudness normalization and the ten-band equalizer. |

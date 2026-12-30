@@ -16,16 +16,17 @@ Feather 是一款面向 macOS 和 Windows 的开源音乐播放器。点击播�
 
 | 平台 | 安装包 | 安装方法 |
 | --- | --- | --- |
-| macOS 12 及以上 · Apple Silicon | [DMG 1.2.3](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/Feather_1.2.3_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/SHA256SUMS.txt) | 打开镜像，将 Feather 拖入「应用程序」。应用采用临时签名，未经 Apple 公证。 |
-| Windows x64 | [EXE 1.2.3](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/Feather_1.2.3_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.3/SHA256SUMS.txt) | 双击安装包，按向导完成安装。安装包未经数字签名，Windows 可能会提示发布者未知。 |
+| macOS 12 及以上 · Apple Silicon | [DMG 1.2.4](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/SHA256SUMS.txt) | 打开镜像，将 Feather 拖入「应用程序」。应用采用临时签名，未经 Apple 公证。 |
+| Windows x64 | [EXE 1.2.4](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/SHA256SUMS.txt) | 双击安装包，按向导完成安装。安装包未经数字签名，Windows 可能会提示发布者未知。 |
 
-[1.2.3 发行说明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.3) · [全部版本](https://github.com/Pankiller1/Feather/releases)
+[1.2.4 发行说明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.4) · [全部版本](https://github.com/Pankiller1/Feather/releases)
 
 ## 主要功能
 
 | 功能 | 可以做什么 |
 | --- | --- |
 | **双平台** | 在酷狗和网易云音乐之间切换，听每日推荐、收藏歌曲、管理歌单。两个账号可以同时登录。 |
+| **酷狗畅听 VIP** | 登录酷狗后，Feather 默认每天尝试领取畅听 VIP 并升级特权。实际权益以酷狗返回结果为准。可在偏好设置中搜索并关闭「自动领取酷狗 VIP」。 |
 | **沉浸舞台** | 八种布局可自由排序，支持逐字歌词和 K 歌。跟唱时可以单独调节人声和伴奏。 |
 | **桌面播放** | 用 iPod 迷你播放器切歌，或把歌词悬浮在其他窗口上方。播放栏可选柔和磨砂或液态玻璃效果。 |
 | **播放与音效** | 听现场专辑时开启无缝播放，混播时让歌曲淡入淡出。支持响度均衡和十段均衡器。 |

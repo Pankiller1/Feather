@@ -24,6 +24,7 @@ import { useNeteaseStore } from '@/stores/netease';
 import { useNeteaseLibraryStore } from '@/stores/neteaseLibrary';
 import { useDesktopDownloadStore } from '@/desktop/desktopDownloadStore';
 import { usePlaylistsStore } from '@/stores/playlists';
+import { claimDailyVip } from '@/services/kugou/dailyVip';
 import { useAccountsStore } from '@/stores/accounts';
 import { usePluginsStore } from '@/stores/plugins';
 import { usePlayerStore } from '@/stores/player';
@@ -532,9 +533,29 @@ watch(() => ui.loginModalOpen, open => {
  * Strictly gated behind explicit user acceptance of ComplianceDisclaimerModal:
  * ZERO external network requests or plugin launch hooks fire before the user agrees!
  */
+function checkDailyVip() {
+  const account = accounts.activeAccount;
+  if (!onlineServicesStarted || !settings.autoKugouVip || !accounts.isLoggedIn || !account ||
+      !network.isOnline || document.hidden || accounts.refreshing) return;
+  const { userid, token } = account;
+  const revision = getScopeRevision();
+  const current = () => settings.autoKugouVip && accounts.isLoggedIn && revision === getScopeRevision()
+    && accounts.activeAccount?.userid === userid && accounts.activeAccount.token === token;
+  void claimDailyVip({ userid, token }, current).then(done => {
+    if (done && current()) return accounts.refreshAccountProfile(userid);
+  }).catch(() => { /* Background check-in must not interrupt playback. */ });
+}
+
+watch(() => [settings.autoKugouVip, accounts.isLoggedIn, accounts.activeAccount?.userid,
+  accounts.activeAccount?.token, accounts.refreshing, network.isOnline], checkDailyVip);
+let vipTimer: ReturnType<typeof setInterval> | undefined;
+
 function startOnlineServicesOnce() {
   if (onlineServicesStarted) return;
   onlineServicesStarted = true;
+  document.addEventListener('visibilitychange', checkDailyVip);
+  vipTimer = setInterval(checkDailyVip, 60_000);
+  checkDailyVip();
   complianceReady.value = true;
 
   // Stage 2 staggered background init: keep first 1.2s completely free for buttery 120fps touch/scroll!
@@ -775,6 +796,8 @@ function handleMobileConnectVisibility() {
 }
 
 onUnmounted(() => {
+  clearInterval(vipTimer);
+  document.removeEventListener('visibilitychange', checkDailyVip);
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', syncViewportMetrics);
     window.removeEventListener('orientationchange', syncViewportMetrics);
