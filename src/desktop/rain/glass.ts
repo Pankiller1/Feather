@@ -1,5 +1,5 @@
 import { hexToRgb } from '@/services/playback/coverPalette';
-import { paintLettering, type RainText } from './lettering';
+import { createRainLettering, type RainText } from './lettering';
 import type { RainField } from './water';
 import glassFragment from './glass.frag?raw';
 
@@ -62,34 +62,35 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
     return result;
   }
 
-  function texture(unit: number, source?: HTMLImageElement | HTMLCanvasElement) {
+  function texture(unit: number, source?: HTMLImageElement) {
     const tex = gl.createTexture();
     cleanup.push(() => gl.deleteTexture(tex));
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, source ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     if (source) upload(source);
     return tex;
   }
 
-  function upload(source: HTMLImageElement | HTMLCanvasElement) {
+  function upload(source: HTMLImageElement) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   }
 
   try {
     const points = program(pointVertex, pointFragment);
     const screen = program(screenVertex, glassFragment);
     const uniform = (name: string) => gl.getUniformLocation(screen, name);
-    const pen = uniform('pen');
     const trace = uniform('trace');
     const clock = uniform('clock');
     const opacity = uniform('opacity');
-    const lyricScale = uniform('lyricScale');
     const tint = uniform('tint');
-    const mask = document.createElement('canvas');
+    const letters = createRainLettering();
+    cleanup.push(() => letters.dispose());
     const buffer = gl.createBuffer();
     const surface = gl.createFramebuffer();
     cleanup.push(() => gl.deleteBuffer(buffer), () => gl.deleteFramebuffer(surface));
@@ -102,10 +103,9 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
     gl.uniform1i(uniform('letters'), 2);
     texture(0, city);
     const water = texture(1);
-    texture(2, mask);
+    const letterTexture = texture(2);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     let data = new Float32Array(0);
-    let lettering: ReturnType<typeof paintLettering> | undefined;
-    let current: RainText | null = null;
     let field: RainField;
 
     function resize(w: number, h: number, next: RainField) {
@@ -115,6 +115,7 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
       gl.canvas.height = h;
       gl.viewport(0, 0, w, h);
       gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, water);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, surface);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, water, 0);
@@ -128,7 +129,9 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
       const ratio = (w / h) / (city.naturalWidth / city.naturalHeight);
       gl.uniform2f(uniform('cover'), Math.min(1, ratio), Math.min(1, 1 / ratio));
       gl.uniform1f(uniform('density'), density);
-      current = null;
+      const maskWidth = Math.max(320, Math.min(w, 1600));
+      const maskHeight = Math.max(180, Math.round(maskWidth * h / w));
+      letters.resize(maskWidth, maskHeight);
     }
 
     function draw(text: RainText | null, ms: number, frame: { opacity: number; scale: number } | null, accent: string) {
@@ -159,22 +162,18 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.useProgram(screen);
-      if (text && text !== current) {
-        lettering = paintLettering(mask, gl.canvas.width, gl.canvas.height, text);
+      const layer = letters.render(text, ms);
+      if (layer.changed && layer.width && layer.height) {
         gl.activeTexture(gl.TEXTURE2);
-        upload(mask);
-        gl.uniform2f(uniform('maskSize'), lettering.width, lettering.height);
+        gl.bindTexture(gl.TEXTURE_2D, letterTexture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, layer.width, layer.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, layer.pixels);
+        gl.generateMipmap(gl.TEXTURE_2D);
       }
-      current = text;
-      if (text && lettering) {
-        gl.uniform3fv(pen, lettering.pen(ms));
-        gl.uniform1f(trace, lettering.trace(ms));
-      }
+      gl.uniform1f(trace, layer.trace);
       gl.uniform1f(clock, field.elapsed);
       const { r, g, b } = hexToRgb(accent);
       gl.uniform3f(tint, r / 255, g / 255, b / 255);
       gl.uniform1f(opacity, frame?.opacity ?? 0);
-      gl.uniform1f(lyricScale, frame?.scale ?? 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     return { resize, draw, dispose };

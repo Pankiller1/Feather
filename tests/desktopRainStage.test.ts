@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sanitizeDesktopImmersiveMode, useDesktopStore } from '@/desktop/desktopState';
 import DesktopImmersiveStage from '@/desktop/DesktopImmersiveStage.vue';
 import LyricAppearancePopover from '@/components/LyricAppearancePopover.vue';
-import { rainLineAt, rainWritingLine } from '@/desktop/rain/lettering';
+import { rainGlyphLayout, rainLineAt, rainWritingLine } from '@/desktop/rain/lettering';
 import { createRainField } from '@/desktop/rain/water';
 import { prepareStageCues } from '@/utils/stageCues';
 import { useSettingsStore, type RainIntensity } from '@/stores/settings';
@@ -84,6 +84,34 @@ describe('Endless Rain', () => {
     expect(paced.words[1].startMs).toBeGreaterThan(1000);
     expect(paced.words[1].startMs + paced.words[1].durationMs).toBeLessThanOrEqual(5000);
     expect(rainWritingLine(lrc, false)).toBe(lrc);
+  });
+
+  it('scatters complete glyphs at stable random positions without overlapping', () => {
+    const cue = prepareStageCues([
+      { text: '晚霞寄来一封信', startMs: 1000, endMs: 5200,
+        words: [{ text: '晚霞寄来一封信', startMs: 1000, durationMs: 4200 }] },
+    ])[0];
+    const first = rainGlyphLayout(cue, 1600, 900, 'standard', true);
+    expect(first.map(g => g.text)).toEqual(Array.from('晚霞寄来一封信'));
+    expect(first.map(g => g.startMs)).toEqual([1000, 1600, 2200, 2800, 3400, 4000, 4600]);
+    expect(new Set(first.map(g => `${Math.round(g.x)},${Math.round(g.y)}`)).size).toBe(7);
+    expect(new Set(first.map(g => Math.round(g.y))).size).toBeGreaterThan(4);
+    for (const glyph of first) {
+      expect(glyph.x).toBeGreaterThan(0);
+      expect(glyph.x).toBeLessThan(1600);
+      expect(glyph.y).toBeGreaterThan(0);
+      expect(glyph.y).toBeLessThan(900);
+      expect(Math.abs(glyph.angle)).toBeLessThanOrEqual(.115);
+      expect(glyph.size).toBeGreaterThan(0);
+    }
+    for (let i = 0; i < first.length; i += 1) {
+      for (let j = i + 1; j < first.length; j += 1) {
+        const gap = (first[i].size + first[j].size) * .55;
+        expect(Math.hypot(first[i].x - first[j].x, first[i].y - first[j].y)).toBeGreaterThanOrEqual(gap * 1.1);
+      }
+    }
+    expect(rainGlyphLayout(cue, 1600, 900, 'standard', true)).toEqual(first);
+    expect(rainGlyphLayout(cue, 1600, 900, 'standard', false).every(g => g.startMs === 1000)).toBe(true);
   });
 
   it('registers rain with shared playback, timing, caption preferences and no fluid backdrop', async () => {

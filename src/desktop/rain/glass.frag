@@ -6,10 +6,7 @@ uniform sampler2D water;
 uniform sampler2D letters;
 uniform vec3 tint;
 uniform vec2 cover;
-uniform vec2 maskSize;
-uniform vec3 pen;
 uniform float opacity;
-uniform float lyricScale;
 uniform float trace;
 uniform float clock;
 uniform float density;
@@ -63,9 +60,9 @@ void main() {
     beam += .47 * reflected * smoothstep(0., radius * 1.8, road.y);
     scene += vec3(.92, .80, .64) * beam * smoothstep(0., .12, t) * (1. - smoothstep(.52, 1., t)) * .52;
   }
-  vec3 steam = mix(vec3(.33, .45, .54), tint, .53);
+  vec3 steam = mix(vec3(.56, .67, .75), tint, .32);
   scene = scene * (.91 + tint * .17) + tint * .034;
-  scene = mix(scene, steam, fog * (.21 + .18 * cloud));
+  scene = mix(scene, steam, fog * (.36 + .22 * cloud));
   scene += (noise - .5) * (.01 + .049 * fog);
 
   if (drop > 0.) {
@@ -84,31 +81,21 @@ void main() {
   scene *= 1. - .95 * edge;
   scene *= .66 + .34 * smoothstep(.06, .34, length(center * vec2(.75, 1.5)));
   if (opacity > 0.) {
-    vec2 topLeft = round((vec2(.5, .475) - maskSize * .5) / texel) * texel;
-    vec2 pane = (uv - topLeft + slope * texel * density * .83 * drop) / maskSize;
-    // The old lettering stays on the pane while the next line comes into focus.
-    vec3 light = mix(vec3(.97, .99, 1.), clear, .12) + tint * .08;
-    if (trace > 0. && all(greaterThan(pane, vec2(0.))) && all(lessThan(pane, vec2(1.)))) {
-      float remains = textureLod(letters, pane, 3. - trace * 2.).b;
-      scene = mix(scene, light, remains * trace * .29);
-    }
-    vec2 m = (pane - .5) / lyricScale + .5;
-    if (all(greaterThan(m, vec2(0.))) && all(lessThan(m, vec2(1.)))) {
-      // Mist returns unevenly and softens the stroke edges as the line fades.
-      float reveal = smoothstep(0., 1., opacity + (cloud - .5) * opacity * (1. - opacity) * 2.);
-      float defocus = max((1. - reveal) * 2., (1. - lyricScale) * 3.5);
-      vec2 ink = textureLod(letters, m, defocus).rg;
-      float sung = 1. - smoothstep(pen.x - .014, pen.x + .014, m.x + (noise - .5) * .005);
-      if (abs(m.y - pen.y) > pen.z) sung = step(m.y, pen.y);
-      // Future characters stay hidden until the finger reaches them; what is
-      // written stays as bright wet ink on the fog. Captions arrive with the line.
-      float wetInk = ink.r * sung;
-      vec2 haze = textureLod(letters, m, 3.).rg;
-      float mainHaze = haze.r * sung;
-      scene *= 1. - min(.54, (mainHaze * 1.5 + haze.g * 2.1) * opacity);
-      scene += mainHaze * light * .19 * opacity;
-      scene = mix(scene, light, max(wetInk, ink.g) * reveal * (1. - .06 * drop));
-    }
+    // Characters are brushed onto the full pane by clearing the fog, so the
+    // mask is sampled in screen space and bends with the same drops as the city.
+    vec2 maskUv = vec2(uv.x, 1. - uv.y) + slope * texel * density * .83 * drop;
+    float body = clamp(textureLod(letters, maskUv, .75).r * opacity, 0., 1.);
+    float caption = clamp(textureLod(letters, maskUv, 0.).g * opacity, 0., 1.);
+    vec3 wiped = textureLod(city, sampleUv, .2).rgb;
+    wiped = clamp((wiped - .5) * 1.18 + .44, 0., 1.) * vec3(.86, .94, 1.05);
+    // Previous line lingers as a weaker cleared trace before the mist returns.
+    float ghost = clamp(textureLod(letters, maskUv, 1.).b * trace, 0., 1.) * .32;
+    scene = mix(scene, wiped, clamp(body + ghost, 0., 1.));
+    // A soft ridge of displaced condensation frames each wiped character.
+    float spread = textureLod(letters, maskUv, 1.7).r;
+    float rim = clamp(spread - textureLod(letters, maskUv, .75).r, 0., 1.) * opacity;
+    scene += vec3(.90, .97, 1.) * rim * .42 * (1. - .4 * drop);
+    scene = mix(scene, vec3(.95, .98, 1.), caption * .88);
   }
   color = vec4(scene, 1.);
 }
