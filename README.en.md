@@ -90,7 +90,7 @@ As playlists pile up, you can reorder, pin and hide items in the sidebar, and so
 
 The **download manager** queues songs in batches from playlists or the current queue, at FLAC or 320 kbps, with 1–4 concurrent downloads, embedded covers, bilingual `.LRC` lyrics, folders per playlist, and a retry-with-fallback option when a source stalls. The **music cloud** page uploads local audio to KuGou's cloud drive, including whole folders with matching against existing tracks.
 
-If you have a NAS or more than one computer at home: **LAN relay** finds other devices on your network so you can browse their queue, control playback and stream their lossless library. **Cross-network WebDAV sync** handles keeping data in sync across different networks. The extension store uses the [MELUNE catalog](https://github.com/HaydenXue/melune-plugins), where quite a few plugins focus on playlist import and library tools.
+If you have a NAS or more than one computer at home: **LAN relay** finds other devices on your network so you can browse their queue, control playback and stream their lossless library. **Cross-network WebDAV sync** handles keeping data in sync across different networks. The extension store uses the [MELUNE catalog](https://github.com/HaydenXue/melune-plugins), where quite a few plugins focus on playlist import and library tools. If you want to write one, start with the [plugin specification](docs/PLUGIN_SPEC.md).
 
 ### Replay: how your listening year went
 
