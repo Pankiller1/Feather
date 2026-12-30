@@ -19,3 +19,6 @@ android/app/release/
 src-tauri/target/
 /Feather.dmg
 src-tauri/gen/schemas/
+
+# Local agent instructions
+AGENTS.md
