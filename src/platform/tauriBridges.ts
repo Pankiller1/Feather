@@ -607,8 +607,8 @@ export const tauriSystemBridge = {
   getWindowState(): Promise<DesktopWindowState> {
     return tauriInvoke<DesktopWindowState>('echo_sys_window_state');
   },
-  setMiniMode(mode: DesktopMiniMode | null): Promise<DesktopWindowState> {
-    return tauriInvoke<DesktopWindowState>('echo_sys_set_mini_mode', { mode });
+  setMiniMode(mode: DesktopMiniMode | null, alwaysOnTop: boolean): Promise<DesktopWindowState> {
+    return tauriInvoke<DesktopWindowState>('echo_sys_set_mini_mode', { mode, alwaysOnTop });
   },
   setMiniWindowHeight(height: number): Promise<void> {
     return tauriInvoke<void>('echo_sys_set_mini_size', { height });

@@ -726,7 +726,11 @@ fn apply_main_vibrancy(win: &tauri::WebviewWindow) {
     );
 }
 
-fn set_mini_mode_internal(app: &AppHandle, mode: Option<MiniMode>) -> DesktopWindowState {
+fn set_mini_mode_internal(
+    app: &AppHandle,
+    mode: Option<MiniMode>,
+    always_on_top: bool,
+) -> DesktopWindowState {
     let Some(win) = app.get_webview_window("main") else {
         return read_window_state(app);
     };
@@ -796,7 +800,7 @@ fn set_mini_mode_internal(app: &AppHandle, mode: Option<MiniMode>) -> DesktopWin
         if mode == MiniMode::Ipod {
             keep_ipod_on_screen(&win);
         }
-        let _ = win.set_always_on_top(true);
+        let _ = win.set_always_on_top(always_on_top);
         if let Ok(mut active) = ds.mini_session.lock() {
             *active = Some(session);
         }
@@ -1118,7 +1122,7 @@ async fn echo_sys_window_action(
             }
             "toggleMaximize" => {
                 if desktop.mini_mode().is_some() {
-                    return Ok(set_mini_mode_internal(&app, None));
+                    return Ok(set_mini_mode_internal(&app, None, false));
                 }
                 if win.is_maximized().unwrap_or(false) {
                     let _ = win.unmaximize();
@@ -1128,7 +1132,7 @@ async fn echo_sys_window_action(
             }
             "toggleFullscreen" => {
                 if desktop.mini_mode().is_some() {
-                    let _ = set_mini_mode_internal(&app, None);
+                    let _ = set_mini_mode_internal(&app, None, false);
                 }
                 let next = !win.is_fullscreen().unwrap_or(false);
                 let _ = win.set_fullscreen(next);
@@ -1157,6 +1161,7 @@ async fn echo_sys_window_action(
 async fn echo_sys_set_mini_mode(
     app: AppHandle,
     mode: Option<MiniMode>,
+    always_on_top: bool,
 ) -> Result<DesktopWindowState, String> {
     // AppKit restores the old frame at the end of its full-screen transition.
     // Wait for it before measuring or applying a new frame.
@@ -1174,7 +1179,7 @@ async fn echo_sys_set_mini_mode(
             }
         }
     }
-    Ok(set_mini_mode_internal(&app, mode))
+    Ok(set_mini_mode_internal(&app, mode, always_on_top))
 }
 
 #[tauri::command]
@@ -1553,7 +1558,7 @@ fn echo_sys_tray_action(app: AppHandle, action: String, value: Option<f64>) {
                 let _ = win.show();
                 let _ = win.unminimize();
             }
-            let _ = set_mini_mode_internal(&app, next);
+            let _ = set_mini_mode_internal(&app, next, next.is_some());
         }
         "toggle_play" => {
             let playing = app

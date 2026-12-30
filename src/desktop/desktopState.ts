@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
+import { useSettingsStore } from '@/stores/settings';
 import type { PlaylistActionContext, Song } from '@/types/music';
 import { echoPlayer, type DesktopAudioOutputDevice } from '@/native/echoPlayer';
 import { isDesktopRuntime, isMacDesktopRuntime } from '@/platform/runtime';
@@ -14,6 +15,21 @@ import {
 import type { BoxRect } from '@/utils/heroMorph';
 import { clampIpodWidth, IPOD_WIDTH } from './ipodSize';
 import { isStageMode, type DesktopImmersiveMode } from './stageLayout';
+
+const VOLUME_KEY = 'desktop.volume.v1';
+const DEFAULT_VOLUME = 0.85;
+
+function readVolume() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VOLUME_KEY) ?? 'null');
+    if (Number.isFinite(saved?.level) && saved.level > 0 && saved.level <= 1) {
+      return { level: saved.level as number, muted: saved.muted === true };
+    }
+  } catch {
+    // A damaged or unavailable local store must not prevent playback.
+  }
+  return { level: DEFAULT_VOLUME, muted: false };
+}
 
 export type DesktopInspectorTab = 'lyrics' | 'queue' | 'comments' | 'similar';
 export type { DesktopImmersiveMode };
@@ -55,9 +71,10 @@ export const useDesktopStore = defineStore('desktop', () => {
   const locateCurrentSeq = ref(0);
   const pageFilterFocusSeq = ref(0);
   const trayHintVisible = ref(false);
-  const volume = ref(0.85);
-  const muted = ref(false);
-  const volumeBeforeMute = ref(0.85);
+  const savedVolume = readVolume();
+  const volume = ref(savedVolume.muted ? 0 : savedVolume.level);
+  const muted = computed(() => volume.value === 0);
+  let volumeBeforeMute = savedVolume.level;
 
   const windowState = ref<DesktopWindowState>({
     maximized: false,
@@ -273,13 +290,15 @@ export const useDesktopStore = defineStore('desktop', () => {
   }
 
   function setVolume(next: number) {
-    const clean = Math.max(0, Math.min(1, Number.isFinite(next) ? next : 0.85));
-    volume.value = clean;
-    muted.value = clean <= 0.001;
-    if (clean > 0.001) {
-      volumeBeforeMute.value = clean;
+    if (!Number.isFinite(next)) return;
+    volume.value = next <= 0.001 ? 0 : Math.min(1, next);
+    if (!muted.value) volumeBeforeMute = volume.value;
+    try {
+      localStorage.setItem(VOLUME_KEY, JSON.stringify({ level: volumeBeforeMute, muted: muted.value }));
+    } catch {
+      // Keep the in-session controls working even when storage is unavailable.
     }
-    void echoPlayer.setVolume(clean);
+    void echoPlayer.setVolume(volume.value);
   }
 
   function adjustVolume(delta: number) {
@@ -287,17 +306,7 @@ export const useDesktopStore = defineStore('desktop', () => {
   }
 
   function toggleMute() {
-    if (muted.value || volume.value <= 0.001) {
-      const restore = Math.max(0.15, volumeBeforeMute.value || 0.85);
-      muted.value = false;
-      volume.value = restore;
-      void echoPlayer.setVolume(restore);
-    } else {
-      volumeBeforeMute.value = volume.value;
-      muted.value = true;
-      volume.value = 0;
-      void echoPlayer.setVolume(0);
-    }
+    setVolume(muted.value ? volumeBeforeMute : 0);
   }
 
   async function refreshOutputDevices() {
@@ -343,7 +352,8 @@ export const useDesktopStore = defineStore('desktop', () => {
     }
     switchingMiniMode = true;
     try {
-      windowState.value = await tauriSystemBridge.setMiniMode(mode).catch(() => windowState.value);
+      const alwaysOnTop = mode === 'compact' || (mode === 'ipod' && useSettingsStore().desktopIpodAlwaysOnTop);
+      windowState.value = await tauriSystemBridge.setMiniMode(mode, alwaysOnTop).catch(() => windowState.value);
     } finally {
       switchingMiniMode = false;
     }

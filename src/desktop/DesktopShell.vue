@@ -42,6 +42,7 @@ import { resolveDesktopRouteComponent } from './desktopRouteMap';
 import { useDesktopStore } from './desktopState';
 import { useIntelligence } from './ai/service';
 import { useDesktopShortcuts } from './useDesktopShortcuts';
+import { useDesktopTooltips } from './useDesktopTooltips';
 import { useDesktopOverlayScrollbars } from './useDesktopOverlayScrollbars';
 import { importDroppedAudioFiles } from './localAudioHelper';
 import { generateTpdfDitherDataUrl } from '@/utils/liquidGlassLens';
@@ -122,6 +123,7 @@ watch(() => platforms.switching, switching => {
   cachedPcQueueJson = '[]';
 });
 useDesktopOverlayScrollbars();
+useDesktopTooltips();
 
 // macOS: keep the display awake ONLY while the expanded immersive fullscreen stage is
 // visible and playback is active. Normal window playback/fullscreen never triggers this.

@@ -12,6 +12,7 @@ const first = (q: string) => findSettingTargets(index, q)[0]?.id;
 
 describe('Desktop setting search', () => {
   it('resolves setting names, aliases, choices, shortcuts and hardware to individual rows', () => {
+    expect(first('iPod 置顶')).toBe('ipodAlwaysOnTop');
     expect(first('歌曲列表密度')).toBe('density');
     expect(first('智能歌单')).toBe('sidebar');
     expect(first('音你而在')).toBe('stageLayout');

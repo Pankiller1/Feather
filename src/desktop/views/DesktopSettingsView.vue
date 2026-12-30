@@ -852,7 +852,7 @@ function bandHeightPct(db: number): number {
                   ? 'bg-[var(--accent)]/14 text-[var(--text-primary)] font-semibold ring-1 ring-[var(--accent)]/28'
                   : 'bg-transparent text-[var(--text-primary)]/85 hover:bg-[var(--dt-hover-row)]'
               "
-              :title="cat.label"
+              :aria-label="cat.label"
               :data-settings-cat="cat.id"
               @click="
                 searchQuery = '';
@@ -1269,6 +1269,24 @@ function bandHeightPct(db: number): number {
                     class="dt-switch"
                     :class="settings.desktopShowTitlebarFullscreen ? 'is-on' : ''"
                     @click="settings.desktopShowTitlebarFullscreen = !settings.desktopShowTitlebarFullscreen"
+                  >
+                    <span class="dt-switch-thumb" />
+                  </button>
+                </div>
+
+                <div class="dt-settings-row" data-setting="ipodAlwaysOnTop">
+                  <div>
+                    <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('desktop.settings.ipodAlwaysOnTop') }}</div>
+                    <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('desktop.settings.ipodAlwaysOnTopSub') }}</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    :aria-label="t('desktop.settings.ipodAlwaysOnTop')"
+                    :aria-checked="settings.desktopIpodAlwaysOnTop"
+                    class="dt-switch"
+                    :class="settings.desktopIpodAlwaysOnTop ? 'is-on' : ''"
+                    @click="settings.desktopIpodAlwaysOnTop = !settings.desktopIpodAlwaysOnTop"
                   >
                     <span class="dt-switch-thumb" />
                   </button>

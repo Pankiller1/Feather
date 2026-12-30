@@ -56,6 +56,7 @@ export function buildSettingIndex({ locale, mac, shortcuts, options }: SettingSe
     'zh-TW': MESSAGES['zh-TW']['desktop.titlebar.miniMode'], en: MESSAGES.en['desktop.titlebar.miniMode'],
   }, 'mini 小窗');
   row('window', 'titlebarFullscreen');
+  row('window', 'ipodAlwaysOnTop', 'always on top 悬浮 浮窗');
   row('window', 'globalShortcuts', '键盘 热键 keyboard hotkey keybind');
   for (const sc of shortcuts) {
     index.push({

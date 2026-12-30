@@ -142,6 +142,7 @@ export interface PersistedSettings {
   desktopCloseToTray?: boolean;
   desktopUiScale?: number;
   desktopDoubleClickMode?: DesktopDoubleClickMode;
+  desktopIpodAlwaysOnTop?: boolean;
   desktopShowTitlebarFullscreen?: boolean;
   desktopShowSearchHotwords?: boolean;
   desktopFontFamily?: DesktopFontPreset;
@@ -232,6 +233,7 @@ const DEFAULTS: PersistedSettings = {
   desktopCloseToTray: true,
   desktopUiScale: 100,
   desktopDoubleClickMode: 'play-all',
+  desktopIpodAlwaysOnTop: false,
   desktopShowTitlebarFullscreen: false,
   desktopShowSearchHotwords: true,
   desktopFontFamily: 'system',
@@ -554,6 +556,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const desktopCloseToTray = ref<boolean>(DEFAULTS.desktopCloseToTray ?? true);
   const desktopUiScale = ref<number>(DEFAULTS.desktopUiScale ?? 100);
   const desktopDoubleClickMode = ref<DesktopDoubleClickMode>(DEFAULTS.desktopDoubleClickMode ?? 'play-all');
+  const desktopIpodAlwaysOnTop = ref(DEFAULTS.desktopIpodAlwaysOnTop ?? false);
   const desktopShowTitlebarFullscreen = ref<boolean>(DEFAULTS.desktopShowTitlebarFullscreen ?? false);
   const desktopShowSearchHotwords = ref<boolean>(DEFAULTS.desktopShowSearchHotwords ?? true);
   const desktopFontFamily = ref<DesktopFontPreset>(DEFAULTS.desktopFontFamily ?? 'system');
@@ -961,6 +964,7 @@ export const useSettingsStore = defineStore('settings', () => {
       typeof saved.desktopCloseToTray === 'boolean' ? saved.desktopCloseToTray : (DEFAULTS.desktopCloseToTray ?? true);
     desktopUiScale.value = sanitizeDesktopUiScale(saved.desktopUiScale ?? DEFAULTS.desktopUiScale);
     desktopDoubleClickMode.value = sanitizeDesktopDoubleClickMode(saved.desktopDoubleClickMode);
+    desktopIpodAlwaysOnTop.value = saved.desktopIpodAlwaysOnTop === true;
     desktopShowTitlebarFullscreen.value =
       typeof saved.desktopShowTitlebarFullscreen === 'boolean' ? saved.desktopShowTitlebarFullscreen : false;
     desktopShowSearchHotwords.value =
@@ -1121,6 +1125,7 @@ export const useSettingsStore = defineStore('settings', () => {
       audioCacheMaxMb,
       desktopUiScale,
       desktopDoubleClickMode,
+      desktopIpodAlwaysOnTop,
       desktopShowTitlebarFullscreen,
       desktopShowSearchHotwords,
       desktopFontFamily,
@@ -1253,6 +1258,7 @@ export const useSettingsStore = defineStore('settings', () => {
       desktopCloseToTray: desktopCloseToTray.value,
       desktopUiScale: sanitizeDesktopUiScale(desktopUiScale.value),
       desktopDoubleClickMode: sanitizeDesktopDoubleClickMode(desktopDoubleClickMode.value),
+      desktopIpodAlwaysOnTop: desktopIpodAlwaysOnTop.value,
       desktopShowTitlebarFullscreen: desktopShowTitlebarFullscreen.value,
       desktopShowSearchHotwords: desktopShowSearchHotwords.value,
       desktopFontFamily: sanitizeDesktopFontFamily(desktopFontFamily.value),
@@ -1382,6 +1388,9 @@ export const useSettingsStore = defineStore('settings', () => {
     if (saved.desktopUiScale !== undefined) desktopUiScale.value = sanitizeDesktopUiScale(saved.desktopUiScale);
     if (saved.desktopDoubleClickMode !== undefined) {
       desktopDoubleClickMode.value = sanitizeDesktopDoubleClickMode(saved.desktopDoubleClickMode);
+    }
+    if (typeof saved.desktopIpodAlwaysOnTop === 'boolean') {
+      desktopIpodAlwaysOnTop.value = saved.desktopIpodAlwaysOnTop;
     }
     if (typeof saved.desktopShowTitlebarFullscreen === 'boolean') {
       desktopShowTitlebarFullscreen.value = saved.desktopShowTitlebarFullscreen;
@@ -1681,6 +1690,7 @@ export const useSettingsStore = defineStore('settings', () => {
     desktopCloseToTray,
     desktopUiScale,
     desktopDoubleClickMode,
+    desktopIpodAlwaysOnTop,
     desktopShowTitlebarFullscreen,
     desktopShowSearchHotwords,
     desktopFontFamily,

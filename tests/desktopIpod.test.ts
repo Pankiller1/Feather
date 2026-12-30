@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { createSSRApp } from 'vue';
+import { createSSRApp, nextTick } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import DesktopIpodPlayer from '@/desktop/DesktopIpodPlayer.vue';
 import DesktopIpodSpectrum from '@/desktop/components/DesktopIpodSpectrum.vue';
@@ -252,13 +252,38 @@ describe('desktop mini window synchronization', () => {
     expect(desktop.miniPlayerMode).toBe(false);
   });
 
+  it('persists the iPod pin preference and leaves compact mode independent', async () => {
+    vi.spyOn(echoSystem, 'kvGetJson').mockResolvedValueOnce({});
+    const writes = vi.spyOn(echoSystem, 'kvSetJson').mockResolvedValue();
+    const settings = useSettingsStore();
+    await settings.hydrate();
+    expect(settings.desktopIpodAlwaysOnTop).toBe(false);
+    settings.desktopIpodAlwaysOnTop = true;
+    await nextTick();
+    const snapshot = writes.mock.calls.at(-1)![1];
+    setActivePinia(createPinia());
+    vi.mocked(echoSystem.kvGetJson).mockResolvedValueOnce(snapshot);
+    const restored = useSettingsStore();
+    await restored.hydrate();
+    __setMeluneRuntimeForTest('tauri');
+    const desktop = useDesktopStore();
+    const command = vi.spyOn(tauriSystemBridge, 'setMiniMode').mockImplementation(async (miniMode) => ({
+      maximized: false, fullscreen: false, platform: 'macos', miniMode,
+    }));
+    await desktop.setMiniMode('ipod');
+    await desktop.setMiniMode(null);
+    restored.desktopIpodAlwaysOnTop = false;
+    await desktop.toggleMiniMode();
+    expect(command.mock.calls).toEqual([['ipod', true], [null, false], ['compact', true]]);
+  });
+
   it('keeps the iPod layout after native resize events and restores via tray state', async () => {
     __setMeluneRuntimeForTest('tauri');
     const desktop = useDesktopStore();
     const state = { maximized: false, fullscreen: false, platform: 'macos', miniMode: 'ipod' as const };
     const command = vi.spyOn(tauriSystemBridge, 'setMiniMode').mockResolvedValue(state);
     await Promise.all([desktop.setMiniMode('ipod'), desktop.setMiniMode('ipod')]);
-    expect(command).toHaveBeenCalledExactlyOnceWith('ipod');
+    expect(command).toHaveBeenCalledExactlyOnceWith('ipod', false);
     desktop.windowState = { ...state };
     expect(desktop.miniPlayerMode).toBe(true);
     expect(desktop.windowState.miniMode).toBe('ipod');
