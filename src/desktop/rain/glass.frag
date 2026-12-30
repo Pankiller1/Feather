@@ -112,14 +112,15 @@ void main() {
     } else {
       // Scattered wipe: each character clears its own patch of fog in screen space.
       vec2 maskUv = uv + slope * texel * density * .83 * drop;
-      float body = clamp(textureLod(letters, maskUv, .75).r * opacity, 0., 1.);
+      float sharpMask = textureLod(letters, maskUv, 0.).r;
+      float body = clamp(sharpMask * opacity, 0., 1.);
       float caption = clamp(textureLod(letters, maskUv, 0.).g * opacity, 0., 1.);
-      vec3 wiped = textureLod(city, sampleUv, .2).rgb;
+      vec3 wiped = textureLod(city, sampleUv, .15).rgb;
       wiped = clamp((wiped - .5) * 1.18 + .44, 0., 1.) * vec3(.86, .94, 1.05);
       float ghost = clamp(textureLod(letters, maskUv, 1.).b * trace, 0., 1.) * .32;
       scene = mix(scene, wiped, clamp(body + ghost, 0., 1.));
-      float spread = textureLod(letters, maskUv, 1.7).r;
-      float rim = clamp(spread - textureLod(letters, maskUv, .75).r, 0., 1.) * opacity;
+      float spread = textureLod(letters, maskUv, 1.8).r;
+      float rim = clamp(spread - sharpMask, 0., 1.) * opacity;
       scene += vec3(.90, .97, 1.) * rim * .42 * (1. - .4 * drop);
       scene = mix(scene, vec3(.95, .98, 1.), caption * .88);
     }

@@ -151,7 +151,7 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
       const ratio = (w / h) / (city.naturalWidth / city.naturalHeight);
       gl.uniform2f(uniform('cover'), Math.min(1, ratio), Math.min(1, 1 / ratio));
       gl.uniform1f(uniform('density'), density);
-      const maskWidth = Math.max(320, Math.min(w, 1600));
+      const maskWidth = Math.max(320, Math.min(w, 1920));
       const maskHeight = Math.max(180, Math.round(maskWidth * h / w));
       letters.resize(maskWidth, maskHeight);
       lineDirty = true;
