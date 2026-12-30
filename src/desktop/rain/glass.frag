@@ -112,7 +112,7 @@ void main() {
       }
     } else {
       // Scattered wipe: each character clears its own patch of fog in screen space.
-      vec2 maskUv = vec2(uv.x, 1. - uv.y) + slope * texel * density * .83 * drop;
+      vec2 maskUv = uv + slope * texel * density * .83 * drop;
       float body = clamp(textureLod(letters, maskUv, .75).r * opacity, 0., 1.);
       float caption = clamp(textureLod(letters, maskUv, 0.).g * opacity, 0., 1.);
       vec3 wiped = textureLod(city, sampleUv, .2).rgb;
