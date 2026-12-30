@@ -1,3 +1,4 @@
+import { REGISTRY_STALE_TTL_MS } from '@/services/plugins/types';
 import type {
   InstalledMelunePlugin,
   MelunePermission,
@@ -111,10 +112,9 @@ export async function ensureDesktopRegistryLoaded(store: {
   ensureDefaultRegistryLoaded: () => Promise<unknown>;
   addOrRefreshRegistry: (url: string) => Promise<unknown>;
 }): Promise<void> {
-  const hasDesktopList = store.registries.some(
-    (r) => r.url === DEFAULT_DESKTOP_PLUGIN_REGISTRY_URL && Array.isArray(r.plugins) && r.plugins.length > 0,
-  );
-  if (!hasDesktopList) {
+  const cached = store.registries.find((r) => r.url === DEFAULT_DESKTOP_PLUGIN_REGISTRY_URL);
+  const age = Date.now() - (cached?.lastSyncedAt ?? 0);
+  if (!cached?.plugins?.length || age < 0 || age >= REGISTRY_STALE_TTL_MS) {
     await store.addOrRefreshRegistry(DEFAULT_DESKTOP_PLUGIN_REGISTRY_URL).catch(() => {});
   }
   // Always keep default registry fallback hydrated so cross-platform updates remain available seamlessly

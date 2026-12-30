@@ -21,6 +21,7 @@ import {
   downloadAndVerifyPluginBundle,
   fetchPluginRegistry,
   parseLocalPluginBundleJson,
+  PluginIntegrityError,
   validatePluginManifest,
 } from '@/services/plugins/registryClient';
 import { isDesktopUiMode } from '@/platform/runtime';
@@ -41,13 +42,13 @@ import {
   type MelunePluginManifest,
   type MelunePluginPresentation,
   type SavedPluginRegistry,
+  REGISTRY_STALE_TTL_MS,
 } from '@/services/plugins/types';
 
 const REGISTRIES_KEY = 'plugins.registries.v1';
 const INSTALLED_KEY = 'plugins.installed.v1';
 const SAFE_MODE_KEY = 'plugins.safemode.v1';
 const META_KEY = 'plugins.meta.v1';
-const DEFAULT_STALE_TTL_MS = 15 * 60_000;
 
 interface PluginsMetaRecord {
   defaultRegistryDismissed?: boolean;
@@ -974,7 +975,7 @@ export const usePluginsStore = defineStore('plugins', () => {
    * Silent independent OTA index check when opening the Plugins tab:
    * Refreshes cached registries if stale (>= 15 min).
    */
-  async function syncRegistriesIfStale(ttlMs = DEFAULT_STALE_TTL_MS): Promise<boolean> {
+  async function syncRegistriesIfStale(ttlMs = REGISTRY_STALE_TTL_MS): Promise<boolean> {
     if (!hasDefaultRegistry.value && !defaultRegistryDismissed.value) {
       return ensureDefaultRegistryLoaded();
     }
@@ -1173,6 +1174,21 @@ export const usePluginsStore = defineStore('plugins', () => {
       }
       return true;
     } catch (err: any) {
+      // A branch can change between review and download. Never apply consent
+      // for the old fingerprint to a replacement manifest or its permissions.
+      if (err instanceof PluginIntegrityError && registryUrl && registries.value.some(r => r.url === registryUrl)) {
+        const refreshed = await addOrRefreshRegistry(registryUrl).catch(() => null);
+        const latest = refreshed?.plugins.find(p => p.id === manifest.id);
+        if (refreshed && latest?.sha256 !== manifest.sha256) {
+          if (pendingReview.value?.manifest === manifest) pendingReview.value = null;
+          if (!options.silentToast) {
+            ui.showToast(latest
+              ? `「${manifest.name}」已更新，请重新选择插件并确认安装`
+              : `「${manifest.name}」已不在当前扩展源中，未安装`, 4200);
+          }
+          return false;
+        }
+      }
       if (!options.silentToast) {
         ui.showToast(err?.message || '插件安装失败', 3400);
       }

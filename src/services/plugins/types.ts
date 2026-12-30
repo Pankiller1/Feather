@@ -16,6 +16,7 @@ export type PluginLocalAudioTrack = LocalAudioTrackInfo;
 export type PluginLocalAudioFolder = LocalAudioFolderInfo;
 export type PluginLocalAudioScanResult = LocalAudioScanResult;
 
+export const REGISTRY_STALE_TTL_MS = 15 * 60_000;
 export const MELUNE_EXT_PROTOCOL = 'melune-ext/v1' as const;
 export const MELUNE_REGISTRY_PROTOCOL = 'melune-registry/v1' as const;
 export const LEGACY_PLUGIN_REGISTRY_ID = 'xhd2005-melune-plugins' as const;

@@ -147,8 +147,8 @@ function isInstalledId(id: string): boolean {
 }
 
 async function handleRefresh() {
-  await plugins.refreshAllRegistries().catch(() => {});
-  ui.showToast(t('common.done'));
+  const result = await plugins.refreshAllRegistries().catch(() => null);
+  ui.showToast(result?.syncedCount ? t('common.done') : t('plugins.storeLoadFailed'));
 }
 
 async function submitAddRegistry() {
@@ -354,7 +354,7 @@ onMounted(() => {
 
         <!-- Filtered Desktop-Compatible Store -->
         <template v-else>
-          <div v-if="plugins.defaultLoading && !visibleStore.length" class="space-y-2">
+          <div v-if="(plugins.defaultLoading || plugins.busy) && !visibleStore.length" class="space-y-2">
             <div v-for="i in 4" :key="i" class="h-14 rounded-xl dt-skeleton-shimmer" />
           </div>
 
@@ -422,6 +422,7 @@ onMounted(() => {
               v-else
               type="button"
               class="h-7 px-2.5 rounded-lg border-0 bg-[var(--accent)] text-[var(--accent-fg)] text-[11.5px] font-semibold cursor-pointer shrink-0"
+              :disabled="plugins.syncingRegistryUrl === entry.registryUrl"
               @click.stop="plugins.requestInstallReview(entry.manifest, entry.registryUrl, entry.registryName)"
             >
               {{ t('desktop.ext.install') }}
@@ -571,6 +572,7 @@ onMounted(() => {
 
             <button
               v-if="!isInstalledId(selectedStoreEntry.manifest.id)"
+              :disabled="plugins.syncingRegistryUrl === selectedStoreEntry.registryUrl"
               type="button"
               class="dt-spring-press h-9 px-4.5 rounded-lg border-0 bg-[var(--accent)] text-[var(--accent-fg)] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               @click="

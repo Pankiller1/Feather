@@ -873,7 +873,7 @@ export const zhCN = {
   'karaoke.aiNeedModelToast': '请先在插件页选择伴奏音色',
   'karaoke.engineStft': '本地消音',
   'karaoke.engineAi': '云伴奏',
-  'plugins.safeVerifiedPill': '已通过官方安全与完整性校验',
+  'plugins.safeVerifiedPill': '安装前将校验 SHA-256',
 
   // Desktop Shell, Navigation, Player, Inspector, Stage, Settings & Plugins
   'platforms.kugou': '酷狗音乐',
@@ -2395,7 +2395,7 @@ export const zhTW: Record<I18nKey, string> = {
   'karaoke.aiNeedModelToast': '請先在外掛頁選擇伴奏音色',
   'karaoke.engineStft': '本地消音',
   'karaoke.engineAi': '雲伴奏',
-  'plugins.safeVerifiedPill': '已通過官方安全與完整性校驗',
+  'plugins.safeVerifiedPill': '安裝前將驗證 SHA-256',
 
   // Desktop Shell, Navigation, Player, Inspector, Stage, Settings & Plugins
   'platforms.kugou': '酷狗音樂',
@@ -3914,7 +3914,7 @@ export const enUS: Record<I18nKey, string> = {
   'karaoke.aiNeedModelToast': 'Select an effect in the plugin panel',
   'karaoke.engineStft': 'Local DSP',
   'karaoke.engineAi': 'Cloud Accompany',
-  'plugins.safeVerifiedPill': 'Verified Safe & Integrity Checked',
+  'plugins.safeVerifiedPill': 'SHA-256 will be checked before installation',
 
   // Desktop Shell, Navigation, Player, Inspector, Stage, Settings & Plugins
   'platforms.kugou': 'KuGou Music',

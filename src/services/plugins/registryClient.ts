@@ -177,10 +177,10 @@ export function buildMirroredHttpsCandidates(
   if (rawGh) {
     const [, owner, repo, branch, filePath] = rawGh;
     const freshRaw = appendCacheBuster(clean, bust);
+    push('GitHub Raw', freshRaw);
     for (const mirror of BUILTIN_CHINA_MIRRORS.slice(0, 2)) {
       push(mirror.label, wrapWithMirrorPrefix(mirror.prefix, freshRaw));
     }
-    push('GitHub Raw', freshRaw);
     push('CDN · fastly', `https://fastly.jsdelivr.net/gh/${owner}/${repo}@${branch}/${filePath}`);
     push('CDN · jsDelivr', `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${filePath}`);
     return list;
@@ -190,12 +190,15 @@ export function buildMirroredHttpsCandidates(
   return list;
 }
 
-async function fetchUtf8WithMirrors(
+export class PluginIntegrityError extends Error {}
+
+async function fetchUtf8WithMirrors<T>(
   url: string,
-  timeoutMs = 8000,
-  options: { bustCache?: boolean } = {},
-): Promise<{ body: string; via: string }> {
-  const candidates = buildMirroredHttpsCandidates(url, options);
+  timeoutMs: number,
+  validate: (body: string) => T,
+): Promise<{ value: T; via: string }> {
+  const candidates = buildMirroredHttpsCandidates(url, { bustCache: true });
+  let validationError: Error | undefined;
   if (!candidates.length) {
     throw new Error('仅支持 HTTPS 插件源地址');
   }
@@ -214,13 +217,20 @@ async function fetchUtf8WithMirrors(
         followRedirects: true,
       });
       if (res.status >= 200 && res.status < 300 && res.body) {
-        return { body: res.body, via: cand.label };
+        // An HTTP 200 can still be an error page or a stale mirror response.
+        try {
+          return { value: validate(res.body), via: cand.label };
+        } catch (error) {
+          if (error instanceof Error) validationError ??= error;
+          continue;
+        }
       }
       lastErr = `${cand.label} HTTP ${res.status}`;
     } catch (err: any) {
       lastErr = `${cand.label}: ${err?.message || '连接超时'}`;
     }
   }
+  if (validationError) throw validationError;
   throw new Error(`无法拉取资源（${lastErr}）`);
 }
 
@@ -233,14 +243,15 @@ export async function fetchPluginRegistry(rawUrl: string): Promise<{
   if (!normalizedUrl) {
     throw new Error('无效的插件源地址（需为 HTTPS 链接或 owner/repo 格式）');
   }
-  const { body, via } = await fetchUtf8WithMirrors(normalizedUrl, 8500, { bustCache: true });
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    throw new Error('插件源返回的不是有效 JSON 格式');
-  }
-  const registry = validateRegistryIndex(parsed);
+  const { value: registry, via } = await fetchUtf8WithMirrors(normalizedUrl, 8500, (body) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      throw new Error('插件源返回的不是有效 JSON 格式');
+    }
+    return validateRegistryIndex(parsed);
+  });
   return { registry, normalizedUrl, via };
 }
 
@@ -301,12 +312,14 @@ export async function downloadAndVerifyPluginBundle(
 ): Promise<{ code: string; sourceUrl: string; sha256: string; via: string }> {
   const validated = validatePluginManifest(manifest);
   const sourceUrl = resolvePluginDownloadUrl(validated, registryUrl);
-  const { body, via } = await fetchUtf8WithMirrors(sourceUrl, 10000, { bustCache: true });
-  const actualSha = computeUtf8Sha256Hex(body);
-  if (actualSha !== validated.sha256.toLowerCase()) {
-    throw new Error(
-      `插件「${validated.name}」SHA-256 校验失败，已阻止安装（期望 ${validated.sha256.slice(0, 12)}…，实际 ${actualSha.slice(0, 12)}…）`,
-    );
-  }
-  return { code: body, sourceUrl, sha256: actualSha, via };
+  const { value: code, via } = await fetchUtf8WithMirrors(sourceUrl, 10000, (body) => {
+    const actualSha = computeUtf8Sha256Hex(body);
+    if (actualSha !== validated.sha256) {
+      throw new PluginIntegrityError(
+        `插件「${validated.name}」SHA-256 校验失败，已阻止安装（期望 ${validated.sha256.slice(0, 12)}…，实际 ${actualSha.slice(0, 12)}…）`,
+      );
+    }
+    return body;
+  });
+  return { code, sourceUrl, sha256: validated.sha256, via };
 }
