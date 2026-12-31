@@ -1047,7 +1047,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Native Track List Block (MELUNE Liquid Glass Song Rows) -->
+            <!-- Native Track List Block (Feather Liquid Glass Song Rows) -->
             <div v-else-if="blk.type === 'track-list'" class="space-y-2" data-plugin-track-list>
               <div v-if="blk.title" class="text-[12px] font-medium text-[var(--text-secondary)]">
                 {{ blk.title }}

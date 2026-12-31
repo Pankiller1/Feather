@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Build standalone Release Windows deliverables (Portable .exe + NSIS Setup .exe) for MELUNE Desktop locally.
+  Build standalone Release Windows deliverables (Portable .exe + NSIS Setup .exe) for Feather Desktop locally.
   Zero MSVC / Zero UAC required (uses Rust stable-x86_64-pc-windows-gnullvm + portable llvm-mingw).
   Strictly local output only — NEVER pushes or publishes to GitHub.
 #>
@@ -20,7 +20,8 @@ $ProductName = [string]$TauriConf.productName
 
 # Resolve Rust & portable llvm-mingw toolchains
 $CargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
-$MingwRoot = Join-Path $env:LOCALAPPDATA 'melune-toolchain'
+$MingwRoot = Join-Path $env:LOCALAPPDATA 'feather-toolchain'
+if (!(Test-Path $MingwRoot)) { $MingwRoot = Join-Path $env:LOCALAPPDATA 'melune-toolchain' }
 $MingwBinDir = $null
 if (Test-Path $MingwRoot) {
   $found = Get-ChildItem -Path $MingwRoot -Directory -Filter 'llvm-mingw*' | Sort-Object Name -Descending | Select-Object -First 1
@@ -41,7 +42,7 @@ $env:RUSTUP_TOOLCHAIN = 'stable-x86_64-pc-windows-gnullvm'
 $env:TAURI_ENV_PLATFORM = 'windows'
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host " MELUNE Desktop Local Release Packager (v$AppVersion)" -ForegroundColor Cyan
+Write-Host " Feather Desktop Local Release Packager (v$AppVersion)" -ForegroundColor Cyan
 Write-Host " Toolchain : $env:RUSTUP_TOOLCHAIN" -ForegroundColor Gray
 Write-Host " llvm-mingw: $(if ($MingwBinDir) { $MingwBinDir } else { 'PATH' })" -ForegroundColor Gray
 Write-Host " Output Dir: $ReleaseOutDir" -ForegroundColor Gray
@@ -51,7 +52,7 @@ Push-Location $ProjectRoot
 try {
   # Clear stale Cargo build-script icon resource cache so latest squircle icon.ico is ALWAYS embedded
   $CargoTargetRootPre = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $ProjectRoot 'src-tauri\target' }
-  $StaleBuildDirs = Get-ChildItem -Path (Join-Path $CargoTargetRootPre 'release\build') -Directory -Filter 'melune-desktop-*' -ErrorAction SilentlyContinue
+  $StaleBuildDirs = Get-ChildItem -Path (Join-Path $CargoTargetRootPre 'release\build') -Directory -Filter 'feather-desktop-*' -ErrorAction SilentlyContinue
   foreach ($d in $StaleBuildDirs) {
     Remove-Item -Recurse -Force $d.FullName -ErrorAction SilentlyContinue
   }
@@ -72,7 +73,7 @@ try {
 
   $CargoTargetRoot = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $ProjectRoot 'src-tauri\target' }
   $TargetReleaseDir = Join-Path $CargoTargetRoot 'release'
-  $ReleaseExe = Join-Path $TargetReleaseDir 'melune-desktop.exe'
+  $ReleaseExe = Join-Path $TargetReleaseDir 'feather-desktop.exe'
   if (-not (Test-Path $ReleaseExe)) {
     throw "Expected Release binary not found at $ReleaseExe"
   }
@@ -117,7 +118,7 @@ try {
       if ($cornerPx.A -lt 180) {
         throw "Embedded icon check FAILED: pixel ($checkX,$checkY) alpha=$($cornerPx.A) indicates stale circular icon!"
       }
-      Write-Host ("  OK  Verified embedded squircle icon inside MELUNE.exe (inset corner RGBA={0},{1},{2},{3})" -f $cornerPx.R, $cornerPx.G, $cornerPx.B, $cornerPx.A) -ForegroundColor Green
+      Write-Host ("  OK  Verified embedded squircle icon inside Feather.exe (inset corner RGBA={0},{1},{2},{3})" -f $cornerPx.R, $cornerPx.G, $cornerPx.B, $cornerPx.A) -ForegroundColor Green
     } finally {
       $bmp.Dispose()
     }
@@ -126,12 +127,12 @@ try {
   }
 
   $ReadmeText = @"
-弥音 · MELUNE Desktop v$AppVersion (Windows x64 绿色便携版)
+Feather Desktop v$AppVersion (Windows x64 绿色便携版)
 ============================================================
 
 使用方式：
-1. 直接双击 MELUNE.exe 即可启动，无需安装，无需终端或 Node/Vite 环境。
-2. 请保持 WebView2Loader.dll 与 MELUNE.exe 位于同一目录下。
+1. 直接双击 Feather.exe 即可启动，无需安装，无需终端或 Node/Vite 环境。
+2. 请保持 WebView2Loader.dll 与 Feather.exe 位于同一目录下。
 3. 本软件仅使用 Windows 系统自带的 Microsoft Edge WebView2 运行时，
    所有账号凭据通过 Windows 凭据管理器加密存储于本机，零第三方后端服务器。
 

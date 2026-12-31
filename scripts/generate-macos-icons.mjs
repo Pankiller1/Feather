@@ -314,7 +314,7 @@ function buildMacosHigIcon1024(src) {
 }
 
 /**
- * Extracts crisp monochrome black silhouette of the MELUNE crescent musical note
+ * Extracts crisp monochrome black silhouette of the source icon
  * on 100% transparent background for macOS Menu Bar `icon_as_template(true)` (44x44@2x).
  */
 function buildMacosTrayTemplate44(src) {

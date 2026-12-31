@@ -1085,7 +1085,7 @@ async function handleSyncWebDavNow() {
                   </div>
                 </div>
 
-                <!-- Sub-Tab 2: One-Click Wireless Local Track Transfer (PC FLAC/DSD -> Phone Music/MELUNE/) -->
+                <!-- Sub-Tab 2: One-Click Wireless Local Track Transfer (PC FLAC/DSD -> Phone Music/Feather/) -->
                 <div v-else-if="remoteSubTab === 'transfer'" class="space-y-2" data-desktop-wireless-transfer>
                   <div class="flex items-center justify-between gap-2">
                     <div class="relative flex-1 min-w-0">

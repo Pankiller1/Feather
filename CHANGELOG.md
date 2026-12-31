@@ -70,7 +70,10 @@
 
 [桌面端更新详情](CHANGELOG-DESKTOP.md#feather-v101--2026-12-27) · [下载安装包与校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.0.1)
 
-## 弥音 · MELUNE 历史版本
+## 上游项目历史记录
+
+<details>
+<summary>展开查看 Feather 分支建立前的 MELUNE 版本记录</summary>
 
 ## v2.8.5
 
@@ -965,3 +968,5 @@
 ## v2.6.4
 
 - 全面优化曲库详情直达、封面视界稳定性、插件切换防报错与交互震动开关
+
+</details>

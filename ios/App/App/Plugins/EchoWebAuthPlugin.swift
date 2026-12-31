@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 import Capacitor
 
-/// Official allowlisted in-app WKWebView login bridge for MELUNE iOS.
+/// Official allowlisted in-app WKWebView login bridge for Feather iOS.
 /// Enables seamless official web authentication (NetEase / QQ / Qishui) with
 /// automatic `WKHTTPCookieStore` HttpOnly session harvesting and zero third-party risk.
 @objc(EchoWebAuthPlugin)

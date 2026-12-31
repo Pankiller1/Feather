@@ -855,6 +855,7 @@ fn scan_local_audio(
         .map(|(path, (name, count))| LocalAudioFolderInfo {
             is_recording_like: is_recording_folder(&name),
             is_recommended_music: name.to_lowercase().contains("music")
+                || name.to_lowercase().contains("feather")
                 || name.to_lowercase().contains("melune")
                 || name.contains("音乐"),
             name,

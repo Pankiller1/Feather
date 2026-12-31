@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
   Pure-vector Apple macOS Big Sur / Tahoe style Rounded-Rectangle (Squircle) Windows icon generator.
-  Renders the official MELUNE PureToneMark crescent-moon musical note SVG path at 1024px via WPF
+  Renders the legacy crescent-moon musical note SVG path at 1024px via WPF
   onto a 22.5% rounded rectangle with Moonlit Indigo Liquid Glass gradients & optical specular rim,
   then outputs the full src-tauri/icons/*.png suite + 7-size icon.ico (16..256px).
 #>
@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Drawing
 
 $IconsDir = (Resolve-Path (Join-Path $PSScriptRoot '..\src-tauri\icons')).Path
 
-# Official MELUNE PureToneMark SVG path (viewBox 0 0 108 108)
+# Legacy SVG path (viewBox 0 0 108 108)
 $NoteShadowPathData = 'M53.16,56.21 L53.16,31.96 C53.16,28.38 56.11,25.85 59.70,26.59 C67.93,28.27 75.31,32.81 79.32,39.24 C81.00,41.98 80.05,45.57 77.21,46.94 C74.78,48.10 71.93,47.26 70.35,45.15 C67.61,41.46 64.34,39.24 61.17,38.29 L61.17,69.72 A15.40,15.40 0 1,1 30.39,69.16 A11.18,11.18 0 1,0 44.55,54.37 A15.40,15.40 0 0,1 53.16,56.21 Z'
 $NoteMainPathData   = 'M53.16,54.41 L53.16,30.16 C53.16,26.58 56.11,24.05 59.70,24.79 C67.93,26.47 75.31,31.01 79.32,37.44 C81.00,40.18 80.05,43.77 77.21,45.14 C74.78,46.30 71.93,45.46 70.35,43.35 C67.61,39.66 64.34,37.44 61.17,36.49 L61.17,67.92 A15.40,15.40 0 1,1 30.39,67.36 A11.18,11.18 0 1,0 44.55,52.57 A15.40,15.40 0 0,1 53.16,54.41 Z'
 
@@ -44,7 +44,7 @@ function Render-MasterSquircle1024 {
     # 2. Clip everything inside the crisp Apple rounded rectangle
     $dc.PushClip($squircleGeo)
 
-    # Base Moonlit Indigo 155-deg linear gradient matching PureToneMark.vue
+    # Base Moonlit Indigo 155-deg linear gradient for the legacy icon
     $baseGrad = New-Object System.Windows.Media.LinearGradientBrush
     $baseGrad.StartPoint = New-Object System.Windows.Point(0.18, 0.0)
     $baseGrad.EndPoint = New-Object System.Windows.Point(0.84, 1.0)
@@ -74,7 +74,7 @@ function Render-MasterSquircle1024 {
     $glowBot.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.Color]::FromArgb(0, 123, 107, 255), 1.0)))
     $dc.DrawRectangle($glowBot, $null, $rect)
 
-    # 3. Official MELUNE Crescent-Moon Musical Note (scaled cleanly from 108x108 viewBox onto tile)
+    # 3. Legacy Crescent-Moon Musical Note (scaled cleanly from 108x108 viewBox onto tile)
     $glyphScale = ($box * 0.94) / 108.0
     $glyphOffset = $pad + ($box * 0.03)
     $xf = New-Object System.Windows.Media.TransformGroup

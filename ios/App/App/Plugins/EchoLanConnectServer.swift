@@ -3,7 +3,7 @@ import Network
 import CryptoKit
 import UIKit
 
-/// Native iOS MELUNE Connect 2.0 LAN Host & Peer Discovery Engine backed by Apple Network.framework.
+/// Native iOS Feather Connect 2.0 LAN Host & Peer Discovery Engine backed by Apple Network.framework.
 /// - Serves HTTP/1.1 API on port 43828 (PIN pair, same-account HMAC auto-pair, live status, control, NAS FLAC Range stream)
 /// - Advertises via Bonjour (`_melune._tcp`) + UDP LAN beacons (43829) so Windows / macOS / Android / TV discover iPhone/iPad seamlessly
 final class EchoLanConnectServer {
@@ -36,7 +36,7 @@ final class EchoLanConnectServer {
             deviceId = "ios-\(UUID().uuidString.prefix(12).lowercased())"
             ud.set(deviceId, forKey: "melune.connect.deviceId")
         }
-        deviceName = ud.string(forKey: "melune.connect.deviceName") ?? "MELUNE iPhone"
+        deviceName = ud.string(forKey: "melune.connect.deviceName") ?? "Feather iPhone"
         platformTag = "ios"
         pin = Self.generatePin()
         DispatchQueue.main.async {

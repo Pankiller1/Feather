@@ -128,7 +128,7 @@ class AudioMatchForegroundService : Service() {
 
     private fun buildOngoingNotification() = NotificationCompat.Builder(this, CHANNEL_ONGOING_ID)
         .setSmallIcon(R.mipmap.ic_launcher_melune)
-        .setContentTitle("MELUNE 正在听歌识曲")
+        .setContentTitle("Feather 正在听歌识曲")
         .setContentText("正在后台聆听环境声音，识别结果将自动通知")
         .setOngoing(true)
         .setOnlyAlertOnce(true)

@@ -240,7 +240,7 @@ async function handleSavePoster() {
   echoSystem.haptic('medium');
   try {
     const dataUrl = await renderLyricPosterToDataUrl(buildRenderConfig(1));
-    const ok = await echoSystem.saveImageToGallery(dataUrl, `MELUNE_${Date.now()}.png`);
+    const ok = await echoSystem.saveImageToGallery(dataUrl, `Feather_${Date.now()}.png`);
     ui.showToast(ok ? t('poster.savedToast') : t('poster.saveFailed'));
   } catch {
     ui.showToast(t('poster.saveFailed'));

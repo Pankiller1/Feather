@@ -39,8 +39,8 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Lightweight, zero-dependency symmetric MELUNE Connect 2.0 LAN Host Server for Android Phones & Tablets.
- * Speaks the exact same `/api/v1/...` HTTP/1.1 + UDP 43827 discovery protocol as MELUNE PC `connect.rs`,
+ * Lightweight, zero-dependency symmetric Feather Connect 2.0 LAN Host Server for Android Phones & Tablets.
+ * Speaks the exact same `/api/v1/...` HTTP/1.1 + UDP 43827 discovery protocol as Feather PC `connect.rs`,
  * enabling full 3-device Phone <-> Tablet <-> PC remote control, queue handoff, Push-Next,
  * live lyrics/scrubber sync, stats merge, and reverse local lossless NAS streaming (`content://` & `file://`).
  */
@@ -542,7 +542,7 @@ class MeluneLanHostServer(
                 val parsed = runCatching { JSONObject(bodyStr) }.getOrDefault(JSONObject())
                 val nonce = parsed.optString("nonce")
                 val cid = parsed.optString("clientDeviceId")
-                val cname = parsed.optString("clientDeviceName", "弥音设备")
+                val cname = parsed.optString("clientDeviceName", "Feather 设备")
                 val cplat = parsed.optString("platform", "windows")
                 val proof = parsed.optString("proof")
                 val issued = verifyAutoAuth(nonce, cid, cname, cplat, peerIp, proof)
@@ -569,7 +569,7 @@ class MeluneLanHostServer(
                 val parsed = runCatching { JSONObject(bodyStr) }.getOrDefault(JSONObject())
                 val inputPin = parsed.optString("pin").trim()
                 val cid = parsed.optString("clientDeviceId").ifEmpty { "peer-${randomHex(4)}" }
-                val cname = parsed.optString("clientDeviceName", "弥音设备")
+                val cname = parsed.optString("clientDeviceName", "Feather 设备")
                 val cplat = parsed.optString("platform", "windows")
                 if (inputPin.isNotEmpty() && constantTimeEquals(inputPin, pin)) {
                     val token = issueTokenForClient(cid, cname, cplat, peerIp)
@@ -804,7 +804,7 @@ class MeluneLanHostServer(
         }
         val peer = PeerClient(
             deviceId = cid,
-            deviceName = cname.ifEmpty { "弥音设备" },
+            deviceName = cname.ifEmpty { "Feather 设备" },
             platform = cplat.ifEmpty { "windows" },
             hostIp = peerIp,
             port = 0,
@@ -869,7 +869,7 @@ class MeluneLanHostServer(
                 val values = ContentValues().apply {
                     put(MediaStore.Audio.Media.DISPLAY_NAME, safeName)
                     put(MediaStore.Audio.Media.MIME_TYPE, mime)
-                    put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/MELUNE")
+                    put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/Feather")
                     put(MediaStore.Audio.Media.IS_PENDING, 1)
                 }
                 val resolver = appContext.contentResolver
@@ -901,7 +901,7 @@ class MeluneLanHostServer(
             } else {
                 val baseDir = appContext.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
                     ?: File(appContext.filesDir, "Music")
-                val targetDir = File(baseDir, "MELUNE").apply { mkdirs() }
+                val targetDir = File(baseDir, "Feather").apply { mkdirs() }
                 val targetFile = File(targetDir, safeName)
                 FileOutputStream(targetFile).use { dst ->
                     val buf = ByteArray(64 * 1024)
@@ -1131,7 +1131,7 @@ class MeluneLanHostServer(
                 if (token.isEmpty() || cid.isEmpty()) continue
                 authorizedTokens[token] = PeerClient(
                     deviceId = cid,
-                    deviceName = obj.optString("deviceName", "弥音设备"),
+                    deviceName = obj.optString("deviceName", "Feather 设备"),
                     platform = obj.optString("platform", "windows"),
                     hostIp = obj.optString("hostIp", ""),
                     port = 0,
@@ -1203,7 +1203,7 @@ class MeluneLanHostServer(
 
     private fun buildDefaultDeviceName(plat: String): String {
         val model = Build.MODEL?.trim().orEmpty()
-        val suffix = if (plat == "android-tablet") "弥音平板" else "弥音手机"
+        val suffix = if (plat == "android-tablet") "Feather 平板" else "Feather 手机"
         return if (model.isNotEmpty()) "$model · $suffix" else suffix
     }
 

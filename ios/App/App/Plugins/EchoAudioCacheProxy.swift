@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 import AVFoundation
 
-/// LRU Disk Audio Cache Manager for MELUNE iOS.
+/// LRU Disk Audio Cache Manager for Feather iOS.
 /// Caches decoded/streamed audio tracks under `Library/Caches/melune_audio_cache/` so:
 /// - Replays & pre-buffered upcoming tracks open in 0ms directly into Dual-Deck `AVAudioEngine`
 /// - Short VIP preview/trial clips (<32s when full track >90s) are never poisoned into cache

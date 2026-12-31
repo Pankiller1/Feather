@@ -42,12 +42,12 @@ import kotlin.math.roundToInt
  * Lifecycle & Gesture Model:
  * - IDLE (docked 48dp glowing orb, ZERO microphone usage):
  *   - Single tap (230ms double-tap guard): starts [AudioMatchForegroundService] & expands into LISTENING pill.
- *   - Double tap: brings MELUNE to foreground (3-tier BAL-safe strategy) and opens the Audio Match panel.
+ *   - Double tap: brings Feather to foreground (3-tier BAL-safe strategy) and opens the Audio Match panel.
  *   - Long press (550ms): expands compact confirmation pill [MENU] ("返回应用" / "关闭悬浮球" / "✕") to prevent accidental dismissal.
  * - LISTENING / PROBING (full-pill draggable capsule):
- *   - Live elapsed seconds + pulsing emerald indicator + "停止" (collapse to IDLE) + "返回" (bring MELUNE to front & open panel).
+ *   - Live elapsed seconds + pulsing emerald indicator + "停止" (collapse to IDLE) + "返回" (bring Feather to front & open panel).
  * - MATCHED (compact result card):
- *   - Tap song title/artist header to bring MELUNE to front & open panel; drag anywhere on header; "✕" collapses to IDLE.
+ *   - Tap song title/artist header to bring Feather to front & open panel; drag anywhere on header; "✕" collapses to IDLE.
  *   - Actions: "播放", "收藏" (flips immediately to green "已收藏 ✓"), "再识".
  */
 object AudioMatchOrbManager {

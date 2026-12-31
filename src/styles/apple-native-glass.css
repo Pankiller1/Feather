@@ -1,4 +1,4 @@
-/* MELUNE Apple Native Liquid Glass Enhancement Layer (iOS / iPadOS / macOS)
+/* Feather Apple Native Liquid Glass Enhancement Layer (iOS / iPadOS / macOS)
  * Leverages Apple Metal WKWebView hardware compositing & 120Hz ProMotion for
  * authentic iOS 26 / macOS Tahoe translucent glass with crisp specular rim highlights.
  * Strictly legacy WebView-safe CSS (-webkit-backdrop-filter declared before standard backdrop-filter).

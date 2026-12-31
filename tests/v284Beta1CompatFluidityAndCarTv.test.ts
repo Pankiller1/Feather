@@ -29,11 +29,11 @@ describe('v2.8.4-beta.1 — Low-Android 32-Bit Compat, Car 2.5K/BYD/Inline Lyric
     expect(viteCfg).toContain("chrome >= 55");
 
     const indexHtml = readApp('index.html');
-    expect(indexHtml).toContain('__MELUNE_APP_MOUNTED__');
+    expect(indexHtml).toContain('__FEATHER_APP_MOUNTED__');
     expect(indexHtml).toContain('showBootRescue');
 
     const mainTs = readApp('src/main.ts');
-    expect(mainTs).toContain('__MELUNE_APP_MOUNTED__ = true');
+    expect(mainTs).toContain('__FEATHER_APP_MOUNTED__ = true');
 
     const mainKt = readApp('android/app/src/main/java/com/xhd2005/puretone/MainActivity.kt');
     expect(mainKt).toContain('checkLegacyWebViewVersionAndWarnIfNeeded');

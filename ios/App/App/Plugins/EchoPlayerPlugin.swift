@@ -4,7 +4,7 @@ import AVFoundation
 import MediaPlayer
 import Capacitor
 
-/// Full-Parity Pure-Swift `EchoPlayer` Capacitor Plugin for MELUNE iOS.
+/// Full-Parity Pure-Swift `EchoPlayer` Capacitor Plugin for Feather iOS.
 /// Bridges JS playback controls to Dual-Deck `EchoAudioEngineCore`, `MPNowPlayingInfoCenter`
 /// (Lock Screen / Dynamic Island / CarPlay), `MPRemoteCommandCenter` (AirPods / Bluetooth),
 /// `EchoPipLyricsController` (iOS 15+ PiP Floating Lyrics), and Apple's native AirPlay 2 picker.
@@ -78,7 +78,7 @@ public class EchoPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private var diagnostics: [[String: Any]] = []
 
     // Current track & metadata state
-    private var currentTitle = "弥音 · MELUNE"
+    private var currentTitle = "Feather"
     private var currentArtist = ""
     private var currentAlbum = ""
     private var currentCoverUrl = ""
@@ -306,7 +306,7 @@ public class EchoPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func updateNowPlayingMetadata(title: String, artist: String, album: String, coverUrl: String, durationMs: Int) {
-        currentTitle = title.isEmpty ? "弥音 · MELUNE" : title
+        currentTitle = title.isEmpty ? "Feather" : title
         currentArtist = artist
         currentAlbum = album
         if durationMs > 0 { currentDurationMs = durationMs }

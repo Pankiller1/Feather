@@ -24,7 +24,7 @@ export function kugouDevCommonjsPlugin(): Plugin {
   }
 
   return {
-    name: 'melune-kugou-dev-cjs',
+    name: 'feather-kugou-dev-cjs',
     apply: 'serve',
     enforce: 'pre',
     transform(code, id) {
@@ -66,7 +66,7 @@ ${requireMapEntries}
 };
 function require(id) {
   if (Object.prototype.hasOwnProperty.call(__cjs_map, id)) return __cjs_map[id];
-  throw new Error('[melune-kugou-dev-cjs] Unresolved require: ' + id);
+  throw new Error('[feather-kugou-dev-cjs] Unresolved require: ' + id);
 }
 const module = { exports: {} };
 let exports = module.exports;

@@ -6,7 +6,7 @@ import type { PinnedSource } from '@/types/music';
 const PINNED_STORAGE_KEY = 'unblock.pinned.v2';
 
 export interface PureToneBackupPayload {
-  app: 'MELUNE' | 'PureTone';
+  app: 'Feather' | 'MELUNE' | 'PureTone';
   schemaVersion: 1;
   exportedAt: string;
   /** Strictly excludes account cookies / tokens for privacy safety */
@@ -16,7 +16,7 @@ export interface PureToneBackupPayload {
 }
 
 /**
- * Pure serializer producing a clean, token-free MELUNE JSON backup.
+ * Pure serializer producing a clean, token-free Feather JSON backup.
  */
 export function buildPureToneBackupJson(input: {
   stats: Partial<PersistedListeningStatsV2>;
@@ -24,7 +24,7 @@ export function buildPureToneBackupJson(input: {
   pinnedSources: Record<string, PinnedSource>;
 }): string {
   const payload: PureToneBackupPayload = {
-    app: 'MELUNE',
+    app: 'Feather',
     schemaVersion: 1,
     exportedAt: new Date().toISOString(),
     stats: input.stats,
@@ -35,7 +35,7 @@ export function buildPureToneBackupJson(input: {
 }
 
 /**
- * Pure parser & validator supporting both modern `MELUNE` and legacy `PureTone` backup JSON.
+ * Pure parser & validator supporting Feather and legacy `MELUNE` / `PureTone` backup JSON.
  */
 export function parsePureToneBackupJson(raw: string): PureToneBackupPayload {
   const trimmed = String(raw || '').trim();
@@ -48,7 +48,7 @@ export function parsePureToneBackupJson(raw: string): PureToneBackupPayload {
   } catch {
     throw new Error('JSON 格式错误，请检查是否完整复制');
   }
-  if (!parsed || typeof parsed !== 'object' || (parsed.app !== 'MELUNE' && parsed.app !== 'PureTone')) {
+  if (!parsed || typeof parsed !== 'object' || (parsed.app !== 'Feather' && parsed.app !== 'MELUNE' && parsed.app !== 'PureTone')) {
     throw new Error('非 Feather 备份格式（缺少 app 标识）');
   }
   const stats = parsed.stats && typeof parsed.stats === 'object' ? parsed.stats : {};

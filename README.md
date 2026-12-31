@@ -107,7 +107,7 @@ Rust 音频引擎支持 FLAC、MP3 和 OGG 等格式的流式播放。响度均�
 - **下载管理** 支持从歌单或队列批量选择歌曲，提供 FLAC 和 320 kbps 选项，可设置 1–4 个并发任务。支持内嵌封面、双语 `.LRC` 歌词、按歌单建立子文件夹及切换来源重试。
 - **音乐云盘** 支持上传本地音频至酷狗云盘，可按文件夹批量上传或匹配已有曲目。
 - **局域网接力** 可发现并连接同一网络中的设备，查看远端队列、控制播放和切歌，并串流播放无损曲库。不同网络间的数据同步可使用 WebDAV。
-- **扩展商店** 使用 [MELUNE 目录](https://github.com/HaydenXue/melune-plugins)，提供歌单导入、曲库管理等扩展。开发说明见[插件协议](docs/PLUGIN_SPEC.md)。
+- **扩展商店** 使用 [社区插件目录](https://github.com/HaydenXue/melune-plugins)，提供歌单导入、曲库管理等扩展。开发说明见[插件协议](docs/PLUGIN_SPEC.md)。
 
 ### Replay 听歌档案
 
@@ -182,6 +182,6 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 Feather 基于 Hayden Xue 和贡献者开发的 [弥音 · MELUNE](https://github.com/HaydenXue/puretone) 2.8.5，沿用 [GPL-3.0-only](LICENSE) 许可。液态玻璃、悬浮歌词和音频引擎均以原项目为基础。感谢原作者及[第三方依赖的维护者](THIRD_PARTY_NOTICES.md)。
 
-歌曲下载请遵守相应服务的使用条款，只保存自己有权保存的内容。另见[原项目的「严禁倒卖」声明](https://github.com/Pankiller1/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.md)。
+歌曲下载请遵守相应服务的使用条款，只保存自己有权保存的内容。另见[原项目的「严禁倒卖」声明](https://github.com/HaydenXue/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.md)。
 
 欢迎为项目添加 Star，或通过 [Issues](https://github.com/Pankiller1/Feather/issues) 提交问题和功能建议。

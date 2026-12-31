@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.xhd2005.puretone',
-  appName: 'MELUNE',
+  appName: 'Feather',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

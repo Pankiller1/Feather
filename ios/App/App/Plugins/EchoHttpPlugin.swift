@@ -1,7 +1,7 @@
 import Foundation
 import Capacitor
 
-/// Zero-CORS native HTTP bridge for MELUNE iOS backed by Apple URLSession.
+/// Zero-CORS native HTTP bridge for Feather iOS backed by Apple URLSession.
 /// Preserves exact custom headers (`Referer`, `Cookie`, `User-Agent`), supports
 /// `followRedirects: false` for hop-by-hop cookie harvesting (QQ/Qishui auth),
 /// and allows cancelling in-flight requests by `requestId`.

@@ -54,7 +54,7 @@ import java.util.EnumMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Lightweight zero-GMS full-screen Camera2 + zxing:core QR scanner for MELUNE Connect,
+ * Lightweight zero-GMS full-screen Camera2 + zxing:core QR scanner for Feather Connect,
  * with flashlight toggle and Gallery QR image decoding.
  */
 class QrScannerActivity : AppCompatActivity() {
@@ -165,7 +165,7 @@ class QrScannerActivity : AppCompatActivity() {
         }
 
         val hintText = TextView(this).apply {
-            text = "对准弥音 PC 端的连接二维码，自动完成安全配对"
+            text = "对准 Feather PC 端的连接二维码，自动完成安全配对"
             setTextColor(Color.argb(215, 255, 255, 255))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             gravity = Gravity.CENTER

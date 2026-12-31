@@ -384,7 +384,7 @@ where
     }
 
     let err_fn = |err| {
-        eprintln!("[MELUNE Audio] cpal stream error: {err}");
+        eprintln!("[Feather Audio] cpal stream error: {err}");
     };
 
     let initial_flush_gen = control.flush_generation.load(Ordering::Acquire);

@@ -88,8 +88,8 @@ describe('MELUNE v2.8.5-beta.2 Cross-Platform Fixes & Ecosystem Upgrades', () =>
     expect(tvShell).toContain('data-tv-key-legend');
 
     const indexHtml = readText('index.html');
-    expect(indexHtml).toContain('__MELUNE_CLEAR_BOOT_RESCUE__');
-    expect(indexHtml).toContain('melune-boot-rescue');
+    expect(indexHtml).toContain('__FEATHER_CLEAR_BOOT_RESCUE__');
+    expect(indexHtml).toContain('feather-boot-rescue');
     expect(indexHtml).not.toContain("app.innerHTML =");
 
     const mainAct = readText('android/app/src/main/java/com/xhd2005/puretone/MainActivity.kt');
@@ -298,9 +298,12 @@ describe('MELUNE v2.8.5-beta.2 Cross-Platform Fixes & Ecosystem Upgrades', () =>
     expect(iosHtml).toContain('altstore://source?url=');
     expect(iosHtml).toContain('apple-magnifier://install?url=');
     expect(iosHtml).toContain('altstore-source.json');
+    expect(iosHtml).toContain('Pankiller1/Feather');
+    expect(iosHtml).toContain('id="install" hidden');
+    expect(iosHtml).not.toContain('HaydenXue/puretone');
 
     expect(existsSync(resolve(rootDir, 'docs/IOS_INSTALL_GUIDE.md'))).toBe(true);
-    expect(existsSync(resolve(rootDir, 'docs/icons/melune-icon-1024.png'))).toBe(true);
+    expect(existsSync(resolve(rootDir, 'design/feather-air/line/Feather.png'))).toBe(true);
 
     const iosYml = readText('.github/workflows/ios-build.yml');
     expect(iosYml).toContain('altstore-source.json');

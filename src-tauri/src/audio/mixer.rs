@@ -773,7 +773,7 @@ pub fn open_persistent_output_stream(
 
     let err_flag = shared.stream_error_flag.clone();
     let err_fn = move |err| {
-        eprintln!("[MELUNE Mixer] cpal stream error (triggering auto-recovery): {err}");
+        eprintln!("[Feather Mixer] cpal stream error (triggering auto-recovery): {err}");
         err_flag.store(true, Ordering::Release);
     };
 

@@ -1,8 +1,8 @@
 import Foundation
 
-/// Pure-Swift lossless & MP3 metadata tag embedder for MELUNE iOS Downloader.
+/// Pure-Swift lossless & MP3 metadata tag embedder for Feather iOS Downloader.
 /// Embeds Title, Artist, Album, HD Cover Artwork (`APIC` / `METADATA_BLOCK_PICTURE`)
-/// and Lyrics (`USLT` / Vorbis `LYRICS`) cleanly into `Documents/MELUNE` files.
+/// and Lyrics (`USLT` / Vorbis `LYRICS`) cleanly into `Documents/Feather` files.
 enum EchoAudioTagger {
 
     static func embedTags(
@@ -206,7 +206,7 @@ enum EchoAudioTagger {
 
     private static func makeVorbisCommentPayload(comments: [String]) -> Data {
         var data = Data()
-        let vendor = Data("MELUNE iOS".utf8)
+        let vendor = Data("Feather iOS".utf8)
         var vLen = UInt32(vendor.count).littleEndian
         withUnsafeBytes(of: &vLen) { data.append(contentsOf: $0) }
         data.append(vendor)

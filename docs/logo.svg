@@ -1,17 +1,38 @@
-<svg width="256" height="256" viewBox="0 0 108 108" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-29 -42 1334 1334">
+  <title>Feather</title>
   <defs>
-    <linearGradient id="puretone_readme_bg" x1="54" y1="0" x2="54" y2="108" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FF526E"/>
-      <stop offset="52%" stop-color="#FA233B"/>
-      <stop offset="100%" stop-color="#DC122E"/>
+    <linearGradient id="graphite" x2="0" y2="1">
+      <stop stop-color="#1B1C1E"/>
+      <stop offset="1" stop-color="#0B0B0D"/>
     </linearGradient>
-    <radialGradient id="puretone_readme_sheen" cx="54" cy="10" r="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="volt" x1="0.85" y1="0" x2="0.15" y2="1">
+      <stop stop-color="#F5FF05"/>
+      <stop offset="0.55" stop-color="#DDFF00"/>
+      <stop offset="1" stop-color="#C7FC00"/>
+    </linearGradient>
   </defs>
-  <rect width="108" height="108" rx="25" fill="url(#puretone_readme_bg)"/>
-  <rect width="108" height="108" rx="25" fill="url(#puretone_readme_sheen)"/>
-  <path d="M52.4 32.5C52.4 29.4 54.9 27.2 58.0 27.8C65.0 29.2 71.2 33.0 74.6 38.4C76.0 40.7 75.2 43.7 72.8 44.8C70.8 45.8 68.5 45.1 67.2 43.3C64.9 40.2 62.2 38.3 58.8 37.5V65.2C58.8 72.9 52.1 78.7 43.9 78.7C36.5 78.7 31.4 74.1 31.4 68.1C31.4 61.3 37.5 56.3 45.4 56.3C48.0 56.3 50.4 56.9 52.4 57.9Z" fill="#8B0018" fill-opacity="0.16"/>
-  <path d="M51.2 30.8C51.2 27.7 53.7 25.5 56.8 26.1C63.8 27.5 70.0 31.3 73.4 36.7C74.8 39.0 74.0 42.0 71.6 43.1C69.6 44.1 67.3 43.4 66.0 41.6C63.7 38.5 61.0 36.6 57.6 35.8V63.5C57.6 71.2 50.9 77.0 42.7 77.0C35.3 77.0 30.2 72.4 30.2 66.4C30.2 59.6 36.3 54.6 44.2 54.6C46.8 54.6 49.2 55.2 51.2 56.2Z" fill="#FFFFFF"/>
+  <rect x="-29" y="-42" width="1334" height="1334" fill="url(#graphite)"/>
+  <path id="feather" fill="url(#volt)" fill-rule="evenodd" d="
+    M1166 204
+    C984 265 791 239 608 361
+    C485 443 419 565 437 719
+    C491 452 687 309 1052 277
+    C964 371 879 392 751 428
+    C905 422 976 414 1035 344 Z
+    M887 341
+    C619 438 511 597 422 836
+    C386 933 283 1011 231 1011
+    C154 1011 241 895 375 864
+    C220 844 65 1054 233 1054
+    C332 1054 418 968 480 801
+    C516 710 666 797 819 616
+    C731 636 660 622 576 669
+    Q652 656 718 661
+    C635 708 549 675 485 743
+    C506 694 530 654 559 610
+    C699 574 855 638 1020 432
+    C883 483 759 458 639 540
+    C716 505 840 521 906 495
+    C781 583 679 522 574 588
+    C665 465 761 397 887 341 Z"/>
 </svg>

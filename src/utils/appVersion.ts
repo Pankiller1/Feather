@@ -1,7 +1,7 @@
 import { echoSystem } from '@/native/echoSystem';
 import { version } from '../../package.json';
 
-export const APP_REPO = 'HaydenXue/puretone';
+export const APP_REPO = 'Pankiller1/Feather';
 export const APP_REPO_URL = `https://github.com/${APP_REPO}`;
 export const FALLBACK_APP_VERSION = version;
 

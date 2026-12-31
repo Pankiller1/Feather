@@ -2613,7 +2613,7 @@ class EchoPlaybackService : MediaLibraryService() {
             }
             val channel = NotificationChannel(
                 MEDIA_CHANNEL_ID,
-                "弥音 · MELUNE 音乐播控",
+                "Feather 音乐播控",
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
                 description = "用于在锁屏界面与通知中心展示播放曲目与快捷播控"
@@ -5774,7 +5774,7 @@ class EchoPlaybackService : MediaLibraryService() {
                 else -> DEFAULT_MANUAL_CROSSFADE_MS
             }
         }
-        val DEFAULT_USER_AGENT = "MELUNE-Android/${BuildConfig.VERSION_NAME} (Linux; Android 16)"
+        val DEFAULT_USER_AGENT = "Feather-Android/${BuildConfig.VERSION_NAME} (Linux; Android 16)"
         const val RECOVERY_FALLBACK_TIMEOUT_MS = 6_000L
         const val TRIAL_RECOVERY_FALLBACK_TIMEOUT_MS = 3_500L
         const val BACKGROUND_LOCK_GRACE_MS = 45_000L

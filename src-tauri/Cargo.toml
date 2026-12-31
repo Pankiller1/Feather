@@ -1,8 +1,8 @@
 [package]
 name = "feather-desktop"
 version = "1.2.5"
-description = "Feather desktop music player, based on MELUNE"
-authors = ["Hayden Xue <@HaydenXue>"]
+description = "Feather desktop music player for macOS and Windows"
+authors = ["Feather contributors", "Hayden Xue <@HaydenXue>"]
 license = "GPL-3.0-only"
 edition = "2021"
 

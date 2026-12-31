@@ -368,7 +368,7 @@ object DesktopLyricsOverlayManager : DesktopLyricsStateListener {
                 controlsVisible = false
                 controlsBar?.visibility = View.GONE
                 dragHandlePill?.visibility = View.GONE
-                Toast.makeText(ctx, "桌面歌词已锁定，可在通知栏或弥音内一键解锁", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "桌面歌词已锁定，可在通知栏或 Feather 内一键解锁", Toast.LENGTH_SHORT).show()
             } else {
                 showControlsTemporarily()
                 Toast.makeText(ctx, "桌面歌词已解锁，可上下拖动位置", Toast.LENGTH_SHORT).show()
@@ -825,7 +825,7 @@ object DesktopLyricsOverlayManager : DesktopLyricsStateListener {
 
         val line1 = snap?.lyricCurrent?.takeIf { it.isNotBlank() }
             ?: snap?.title?.takeIf { it.isNotBlank() }
-            ?: if (inPreview) "音乐终会停止，余音却可以绵延。" else "弥音 · MELUNE"
+            ?: if (inPreview) "音乐终会停止，余音却可以绵延。" else "Feather"
 
         val line2 = snap?.lyricTranslation?.takeIf { it.isNotBlank() }
             ?: snap?.lyricNext?.takeIf { it.isNotBlank() }
@@ -923,7 +923,7 @@ object DesktopLyricsOverlayManager : DesktopLyricsStateListener {
             )
             val notif = NotificationCompat.Builder(ctx, UNLOCK_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_puretone)
-                .setContentTitle("弥音桌面歌词已锁定")
+                .setContentTitle("Feather 桌面歌词已锁定")
                 .setContentText("已开启触摸穿透防误触 · 轻点此处一键解锁")
                 .setOngoing(true)
                 .setSilent(true)

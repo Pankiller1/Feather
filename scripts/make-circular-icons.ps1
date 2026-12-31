@@ -36,7 +36,7 @@ function New-CircularIconBitmap([System.Drawing.Image]$source, [int]$size) {
     $path.AddEllipse([float]$pad, [float]$pad, [float]$diam, [float]$diam)
     $g.SetClip($path)
 
-    # Slight 1.03x overscale inside the circle to keep the central PureTone note generous & crisp
+    # Slight 1.03x overscale inside the circle to keep the central mark generous & crisp
     $drawPad = $pad - ($diam * 0.015)
     $drawSize = $diam * 1.03
     $g.DrawImage($source, [float]$drawPad, [float]$drawPad, [float]$drawSize, [float]$drawSize)

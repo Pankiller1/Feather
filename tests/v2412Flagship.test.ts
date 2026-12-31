@@ -120,10 +120,12 @@ describe('v2.4.12 Full-Stack Security, Privacy & Open-Source Compliance Hardenin
 
   });
 
-  it('exports MELUNE backup format while remaining 100% compatible with legacy PureTone backups', () => {
+  it('exports Feather backups and imports legacy MELUNE and PureTone backups', () => {
     const fresh = buildPureToneBackupJson({ stats: { totalPlays: 5 }, settings: { quality: 'high' }, pinnedSources: {} });
     const parsedFresh = parsePureToneBackupJson(fresh);
-    expect(parsedFresh.app).toBe('MELUNE');
+    expect(parsedFresh.app).toBe('Feather');
+    const previous = parsePureToneBackupJson(JSON.stringify({ ...parsedFresh, app: 'MELUNE' }));
+    expect(previous.stats.totalPlays).toBe(5);
     expect(parsedFresh.settings.quality).toBe('high');
 
     const legacyRaw = JSON.stringify({ app: 'PureTone', schemaVersion: 1, stats: { totalPlays: 9 }, settings: {} });

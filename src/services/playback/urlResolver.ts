@@ -62,7 +62,7 @@ export function isLocalAudioUri(url?: string | null): boolean {
 }
 
 /**
- * Recognizes authenticated RFC1918 LAN PC Lossless NAS stream URLs served by MELUNE Desktop Connect.
+ * Recognizes authenticated RFC1918 LAN PC Lossless NAS stream URLs served by Feather Desktop Connect.
  * Bypasses KuGou API lookup and SimpleCache so FLAC / Hi-Res / DSD stream at 0 disk cost!
  */
 export function isLanNasAudioUri(url?: string | null): boolean {

@@ -434,7 +434,7 @@ onUnmounted(() => {
       <DesktopPlaybackOptionsPopover :open="desktop.activeDockPopover === 'playbackOptions'" />
     </div>
 
-    <!-- Anchored MELUNE Connect Zero-Friction Device Handoff Popover -->
+    <!-- Anchored Feather Connect Zero-Friction Device Handoff Popover -->
     <div
       class="absolute right-2 z-[96] pointer-events-auto"
       data-dock-popover-layer="connect"
@@ -784,7 +784,7 @@ onUnmounted(() => {
           <Icon :icon="iconPlaylist" class="w-[17px] h-[17px]" />
         </button>
 
-        <!-- Plugin-Gated MELUNE Connect Device Handoff Button -->
+        <!-- Plugin-Gated Feather Connect Device Handoff Button -->
         <button
           v-if="online && plugins.hasDeviceConnectCapability"
           ref="connectAnchorRef"

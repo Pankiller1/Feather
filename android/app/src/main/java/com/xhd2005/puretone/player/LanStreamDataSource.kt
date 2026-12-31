@@ -17,7 +17,7 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 
 /**
- * Pure-Kotlin RFC1918-guarded Media3 DataSource for zero-copy MELUNE PC Lossless NAS streaming
+ * Pure-Kotlin RFC1918-guarded Media3 DataSource for zero-copy Feather PC Lossless NAS streaming
  * (FLAC / Hi-Res / WAV / MP3 / M4A / DSD64~256) with standard HTTP 206 Partial Content Range seeking.
  *
  * Uses a direct TCP socket strictly limited to site-local / loopback / link-local addresses and the
@@ -58,7 +58,7 @@ class LanStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
         val req = StringBuilder()
         req.append("GET ").append(pathAndQuery).append(" HTTP/1.1\r\n")
         req.append("Host: ").append(host).append(':').append(port).append("\r\n")
-        req.append("User-Agent: MELUNE-Android-NAS/2.8\r\n")
+        req.append("User-Agent: Feather-Android-NAS/2.8\r\n")
         req.append("Accept: */*\r\n")
         if (startPos > 0L || reqLen != C.LENGTH_UNSET.toLong()) {
             req.append("Range: bytes=").append(startPos).append('-')

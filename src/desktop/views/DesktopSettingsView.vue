@@ -696,7 +696,7 @@ async function onExportJsonFile() {
   backupStatusNotice.value = null;
   try {
     const raw = await exportLocalBackupJson(stats.exportSnapshot(), settings.exportSnapshot());
-    const fileName = `melune-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const fileName = `Feather-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const res = await echoSystem.saveBackupJsonFile(fileName, raw);
     if (res.saved) {
       const msg = res.path
@@ -2043,7 +2043,7 @@ function bandHeightPct(db: number): number {
               </div>
             </div>
 
-            <!-- Sub-Group B: MELUNE Data Backup & Restore Center -->
+            <!-- Sub-Group B: Feather Data Backup & Restore Center -->
             <div class="space-y-2.5">
               <div class="dt-settings-outer-label">{{ t('desktop.settings.backupTitle') }}</div>
 

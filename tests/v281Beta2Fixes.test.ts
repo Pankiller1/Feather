@@ -222,13 +222,13 @@ describe('MELUNE v2.8.1-beta.2 — 12-Item Root-Cause Fix & Apple Polish Suite',
     const pkg = JSON.parse(read('package.json'));
     expect(tauriConf.version).toBe(pkg.version);
     expect(tauriConf.bundle.windows.nsis.installerHooks).toBe('nsis/hooks.nsh');
-    expect(tauriConf.bundle.resources['icons/icon.ico']).toBe('melune-squircle-v281.ico');
+    expect(tauriConf.bundle.resources['icons/icon.ico']).toBe('feather.ico');
 
     const hooksNsh = read('src-tauri/nsis/hooks.nsh');
     expect(hooksNsh).toContain('NSIS_HOOK_POSTINSTALL');
     expect(hooksNsh).toContain('SHChangeNotify');
     expect(hooksNsh).toContain('ie4uinit.exe');
-    expect(hooksNsh).toContain('melune-squircle-v281.ico');
+    expect(hooksNsh).toContain('feather.ico');
 
     const libRs = read('src-tauri/src/lib.rs');
     expect(libRs).toContain('tauri::include_image!("icons/128x128@2x.png")');

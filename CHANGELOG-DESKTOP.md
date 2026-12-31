@@ -203,7 +203,10 @@ Feather 1.0.1 首次提供 **Windows x64 安装包**，并更新了 macOS 和 Wi
 
 [查看从 1.0.0 到 1.0.1 的全部更改](https://github.com/Pankiller1/Feather/compare/feather-v1.0.0...feather-v1.0.1)
 
-## 弥音 · MELUNE 桌面端历史版本
+## 上游项目历史记录
+
+<details>
+<summary>展开查看 Feather 分支建立前的 MELUNE 版本记录</summary>
 
 ## desktop-v2.8.5
 
@@ -468,3 +471,5 @@ Feather 1.0.1 首次提供 **Windows x64 安装包**，并更新了 macOS 和 Wi
 - **原生高并发 PC 下载管理器**：4 格状态概览条 + `正在下载 / 已下载` 双 Tab + 480px 歌单挑歌侧滑抽屉 + 440px 下载策略抽屉；支持 1–4 并发、三种命名规则、按歌单建目录、跳过已下载、无损封面/标签内嵌、双语 `.LRC` 导出与一键换源重下。
 - **macOS 7 大偏好设置与原生备份中心**：将设置精炼重构为 7 大分区，内置可视化存储空间分布条、Rust 原生系统文件保存对话框导出脱敏 JSON 备份，以及「选择文件 + 直接粘贴 JSON 文本（实时校验）」双路径恢复。
 - **双端物理隔离更新与扩展源**：PC 端独立订阅 `desktop-beta.json` / `desktop-latest.json` 与 `melune-desktop-registry.json`，与 Android APK 更新通道及手机专属插件彻底隔离，互不干扰。
+
+</details>

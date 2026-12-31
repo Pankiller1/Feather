@@ -1120,7 +1120,7 @@ export const usePluginsStore = defineStore('plugins', () => {
     const ui = useUiStore();
     if (!isAppVersionCompatible(manifest)) {
       if (!options.silentToast) {
-        ui.showToast(`「${manifest.name}」需要 MELUNE 插件接口 v${manifest.minAppVersion} 及以上版本`, 3400);
+        ui.showToast(`「${manifest.name}」需要插件接口 v${manifest.minAppVersion} 及以上版本`, 3400);
       }
       return false;
     }
@@ -1205,7 +1205,7 @@ export const usePluginsStore = defineStore('plugins', () => {
       const parsed = parseLocalPluginBundleJson(rawJsonText);
       const manifest = parsed.manifest;
       if (!isAppVersionCompatible(manifest)) {
-        ui.showToast(`「${manifest.name}」需要 MELUNE 插件接口 v${manifest.minAppVersion} 及以上版本`, 3400);
+        ui.showToast(`「${manifest.name}」需要插件接口 v${manifest.minAppVersion} 及以上版本`, 3400);
         return false;
       }
       installingId.value = manifest.id;
@@ -1508,7 +1508,7 @@ export const usePluginsStore = defineStore('plugins', () => {
     if (!link) return;
     await echoSystem.copyToClipboard(link);
     echoSystem.haptic('success');
-    useUiStore().showToast('已复制 melune:// 扩展分享链接');
+    useUiStore().showToast('已复制扩展分享链接');
   }
 
   async function runLaunchHooks() {

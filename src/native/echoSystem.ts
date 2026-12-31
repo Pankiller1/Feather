@@ -999,7 +999,7 @@ export const echoSystem = {
     if (typeof document !== 'undefined') {
       const a = document.createElement('a');
       a.href = base64Image;
-      a.download = fileName || `MELUNE_Poster_${Date.now()}.png`;
+      a.download = fileName || `Feather_Poster_${Date.now()}.png`;
       a.click();
       return true;
     }
@@ -1383,9 +1383,9 @@ export const echoSystem = {
     defaultName: string,
     content: string,
   ): Promise<{ saved: boolean; cancelled?: boolean; path?: string }> {
-    const safeName = (defaultName || 'melune-backup.json').trim().endsWith('.json')
-      ? (defaultName || 'melune-backup.json').trim()
-      : `${(defaultName || 'melune-backup').trim()}.json`;
+    const safeName = (defaultName || 'Feather-backup.json').trim().endsWith('.json')
+      ? (defaultName || 'Feather-backup.json').trim()
+      : `${(defaultName || 'Feather-backup').trim()}.json`;
     if (isDesktopRuntime()) {
       const res = await tauriSystemBridge.saveTextFile(safeName, content);
       return {

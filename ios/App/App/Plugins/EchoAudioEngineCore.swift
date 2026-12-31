@@ -2,7 +2,7 @@ import Foundation
 import AVFoundation
 import Accelerate
 
-/// Pure-Swift Flagship Dual-Deck `AVAudioEngine` + `Accelerate/vDSP` Audio Engine for MELUNE iOS.
+/// Pure-Swift Flagship Dual-Deck `AVAudioEngine` + `Accelerate/vDSP` Audio Engine for Feather iOS.
 /// Features:
 /// - Dual-Deck `AVAudioPlayerNode` architecture (`Deck A` + `Deck B`) for true equal-power crossfade & 0ms gapless handoff
 /// - Hardware-accelerated FLAC / ALAC / WAV / MP3 / M4A / AAC decode via CoreAudio `AVAudioFile`

@@ -230,7 +230,7 @@ const loginQrStatus = ref('打开酷狗音乐 App 扫一扫，3 秒同步歌单�
 let loginQrKey = '';
 let loginPollTimer: ReturnType<typeof setInterval> | null = null;
 
-// Built-in Phone-to-TV MELUNE Connect Remote modal state
+// Built-in Phone-to-TV Feather Connect Remote modal state
 const remoteQrDataUrl = ref('');
 const remoteHostUrl = ref('');
 const remotePin = ref('');

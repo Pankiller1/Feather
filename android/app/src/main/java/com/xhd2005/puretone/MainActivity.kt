@@ -92,7 +92,7 @@ class MainActivity : BridgeActivity() {
         val detectedFormFactor = DeviceFormFactorDetector.detect(this).formFactor
         WindowCompat.setDecorFitsSystemWindows(window, detectedFormFactor == "car")
         // Match system Day/Night canvas immediately so first paint never flashes navy or mismatched white;
-        // Android 6-9 TVs lack system Dark Mode and always use MELUNE's dark 10-foot cinema surface.
+        // Android 6-9 TVs lack system Dark Mode and always use Feather's dark 10-foot cinema surface.
         val isNightMode =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val initialBackdrop = Color.parseColor(
@@ -111,7 +111,7 @@ class MainActivity : BridgeActivity() {
                 wv.settings.mediaPlaybackRequiresUserGesture = false
             } catch (_: Exception) {
             }
-            // Strictly prevent ColorOS / OriginOS / HyperOS OEM Force Dark from inverting MELUNE's own OLED Dark & Light palettes
+            // Strictly prevent ColorOS / OriginOS / HyperOS OEM Force Dark from inverting Feather's own OLED Dark & Light palettes
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 wv.isForceDarkAllowed = false
             }
@@ -231,7 +231,7 @@ class MainActivity : BridgeActivity() {
                         AlertDialog.Builder(this)
                             .setTitle("当前系统 WebView 内核过旧（Chromium $major）")
                             .setMessage(
-                                "检测到该车机 / 电视自带的系统 WebView 版本过低（需 Chromium 55+ 且系统 Android 6.0+），可能导致界面白屏或排版异常。\n\n建议在应用商店或浏览器安装新版「Android System WebView」后重启弥音即可恢复正常。",
+                                "检测到该车机 / 电视自带的系统 WebView 版本过低（需 Chromium 55+ 且系统 Android 6.0+），可能导致界面白屏或排版异常。\n\n建议在应用商店或浏览器安装新版「Android System WebView」后重启 Feather 即可恢复正常。",
                             )
                             .setPositiveButton("继续尝试", null)
                             .setNeutralButton("获取新版 WebView") { _, _ ->

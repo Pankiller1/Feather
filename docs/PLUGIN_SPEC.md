@@ -1,20 +1,19 @@
-# 弥音 · MELUNE 扩展插件协议与开发规范（`melune-ext/v1`）
+# Feather 扩展插件开发指南
 
-> 适用版本：**弥音 · MELUNE `v2.5.0+`**（推荐 `v2.6.4+`）
-> 官方社区示例源：[`HaydenXue/melune-plugins`](https://github.com/HaydenXue/melune-plugins)
+Feather 兼容 `melune-ext/v1`。插件清单、注册表、SDK 函数名和分享链接沿用原协议。下文的 `v2.x` 版本表示上游插件接口版本，与 Feather 的应用版本分别编号。
 
-`melune-ext/v1` 是专为 **弥音 · MELUNE** 原创设计的轻量级、零原始 HTML 注入、强制完整性校验的移动端沙箱扩展规范。它确保播放器主程序核心保持 100% 纯净合规，同时让社区开发者能够安全扩展音频解析、歌词处理与交互工具面板。
+[社区插件目录](https://github.com/HaydenXue/melune-plugins) · [桌面端兼容性检查](../src/desktop/desktopPlugins.ts)
 
 ---
 
 ## 1. 架构原则与安全红线
 
-1. **按需加载、绝不静默安装**：`v2.5.1+` 预置 `HaydenXue/melune-plugins` 为默认官方源，但冷启动零网络请求——仅在用户主动打开「扩展插件」标签时才按需同步商店索引；所有扩展均需用户亲自审阅权限与 SHA-256 指纹后点击安装，用户也可随时移除或恢复默认源。
+1. **按需加载、绝不静默安装**：`v2.5.1+` 预置 `HaydenXue/melune-plugins` 为默认源，但冷启动零网络请求——仅在用户主动打开「扩展插件」标签时才按需同步商店索引；所有扩展均需用户亲自审阅权限与 SHA-256 指纹后点击安装，用户也可随时移除或恢复默认源。
 2. **零明文 Token 暴露**：即使用户授予 `kugou.auth` 权限，插件也**永远拿不到**登录 `token` 或 `t1`。插件仅能读取账号摘要并通过 `ctx.kugou.callRoute(route, params, { userid })` 由宿主安全代签。
 3. **强制隔离存储（`ext.data.<pluginId>:*`）**：`ctx.storage` 由宿主强制拼接命名空间前缀并拦截 `..` 路径穿越；任何插件均无法触碰 `accounts.v1`、`settings.v1` 或其他插件的数据。
 4. **声明式 Liquid Glass UI（零 `v-html`）**：插件只能返回结构化 JSON 视图树（`MelunePanelView`），由宿主原生 [PluginPanelRenderer.vue](../src/components/PluginPanelRenderer.vue) 使用统一全局 `.ios-switch` 与原生 iOS 26 卡片渲染，彻底杜绝 XSS 与风格割裂。
 5. **强制 SHA-256 完整性校验**：下载安装前与每次启动加载前，宿主都会重新计算插件入口代码（UTF-8）的 SHA-256 摘要并与清单比对，任何篡改立即拒绝执行。
-6. **独立于 App 的插件热更新（Decoupled OTA）**：插件更新完全独立于弥音 APK 本体，不随 App 升级覆盖或重置；源同步优先走实时代理与 Raw 直连（自动附带时间戳防缓存），支持单插件独立检测更新与全量一键更新（同时识别 Semver 升级与同版本 SHA-256 热修复），且 100% 保留 `ext.data.<pluginId>:*` 沙盒数据。
+6. **独立于 App 的插件热更新（Decoupled OTA）**：插件更新完全独立于 Feather 主程序，不随 App 升级覆盖或重置；源同步优先走实时代理与 Raw 直连（自动附带时间戳防缓存），支持单插件独立检测更新与全量一键更新（同时识别 Semver 升级与同版本 SHA-256 热修复），且 100% 保留 `ext.data.<pluginId>:*` 沙盒数据。
 7. **普通模式 / 开发者模式双视图**：默认普通模式仅展示精选推荐、4 字短名卡片、一键开关、实时状态徽章与直觉式首页快捷直达；开启右上角「开发者模式」后解锁自定义插件源导入、安全模式、诊断日志（最近 20 条）、SHA-256 指纹与细粒度权限明细。
 
 ---
@@ -24,7 +23,7 @@
 推荐一个扩展源仓库按如下结构组织（务必配置 `.gitattributes` 强制 `* text=auto eol=lf`，避免 Windows / Linux 换行符差异导致 SHA-256 不一致）：
 
 ```text
-my-melune-plugins/
+my-feather-plugins/
 ├── .gitattributes                 # 强制 LF 换行，确保跨平台 SHA-256 一致
 ├── melune-registry.json           # 源索引文件（由 build-registry.mjs 自动生成）
 ├── scripts/
@@ -64,9 +63,9 @@ my-melune-plugins/
 {
   "protocol": "melune-registry/v1",
   "id": "my-community-registry",
-  "name": "我的弥音扩展源",
+  "name": "我的 Feather 扩展源",
   "maintainer": "Your Name (@handle)",
-  "description": "面向 MELUNE v2.5.0+ 的社区扩展集合",
+  "description": "适用于 Feather 的社区扩展集合",
   "homepage": "https://github.com/owner/repo",
   "updatedAt": "2026-11-28",
   "plugins": [ /* MelunePluginManifest[] */ ]
@@ -164,7 +163,7 @@ module.exports = defineMelunePlugin({
 
 ## 5. 19 种声明式 Liquid Glass UI 区块与实时状态徽章
 
-`render()` 返回 `{ subtitle?: string, sections: Array<{ title?: string, blocks: MelunePanelBlock[] }> }`，每个 `section` 渲染为弥音原生 `rounded-[22px] bg-[var(--bg-card)]` 卡片（`segmented` / `stepper` / `hero-banner` 独立区块自动无边框原生呈现）；可选实现 `getBadge()` 返回 `{ text: string, tone?: 'neutral' | 'success' | 'warning' | 'accent' } | null`，宿主将在「已安装列表」、主页及档案页快捷胶囊实时展示状态徽章。
+`render()` 返回 `{ subtitle?: string, sections: Array<{ title?: string, blocks: MelunePanelBlock[] }> }`，每个 `section` 渲染为 Feather 原生 `rounded-[22px] bg-[var(--bg-card)]` 卡片（`segmented` / `stepper` / `hero-banner` 独立区块自动无边框原生呈现）；可选实现 `getBadge()` 返回 `{ text: string, tone?: 'neutral' | 'success' | 'warning' | 'accent' } | null`，宿主将在「已安装列表」、主页及档案页快捷胶囊实时展示状态徽章。
 
 | `type` | 核心字段 | 用途 |
 | :--- | :--- | :--- |
@@ -185,15 +184,15 @@ module.exports = defineMelunePlugin({
 | `calendar` | `title, cells: [{ empty?, key, day?, isToday?, isClaimed?, isFailed?, isFuture? }]` | 月度打卡日历网格 |
 | `badge-list` | `title?, items: [{ label, active?, action?, payload? }]` | 可交互胶囊预设/标签组 |
 | `progress` | `label, current, total, detail?, tone?: 'accent'\|'success'\|'warning'` | `v2.6.1+` 主题色实时进度条与百分比指示（适用于千首大歌单导入与批量识曲） |
-| `track-list` | `title?, emptyText?, items: [{ id, title, artist, album?, coverUrl?, badge?, badgeTone?, durationText?, active?, checked?, action, payload?, secondaryAction? }]` | `v2.6.1+` 弥音原生歌曲行列表（`v2.6.2+` 新增前置复选框与行尾独立操作按钮） |
+| `track-list` | `title?, emptyText?, items: [{ id, title, artist, album?, coverUrl?, badge?, badgeTone?, durationText?, active?, checked?, action, payload?, secondaryAction? }]` | `v2.6.1+`  Feather 原生歌曲行列表（`v2.6.2+` 新增前置复选框与行尾独立操作按钮） |
 | `collapsible` | `id, title, summary?, defaultOpen?, blocks: MelunePanelBlock[]` | `v2.5.2+` 默认收起的高级配置折叠抽屉（`v2.6.2+` 支持嵌套 `toggle`） |
 
 ---
 
-## 6. 最小可运行「Hello MELUNE」示例
+## 6. 最小可运行「Hello Feather」示例
 
 ```js
-// plugins/hello-melune/index.js
+// plugins/hello-feather/index.js
 module.exports = defineMelunePlugin({
   async setup(ctx) {
     let count = await ctx.storage.get('count', 0);
@@ -240,7 +239,7 @@ node scripts/build-registry.mjs --check
 
 ## 7. `melune://` 深链分享格式
 
-Android 端已注册 `melune://ext/*` Scheme，用户粘贴或在外部点击以下链接即可直接唤起弥音导入源或弹出权限审计安装窗：
+Android 端已注册 `melune://ext/*` Scheme，用户粘贴或在外部点击以下链接即可直接唤起 Feather 导入源或弹出权限审计安装窗：
 
 - **分享整个扩展源**：`melune://ext/registry?url=<encodeURIComponent(registryUrl)>`
 - **分享单款扩展**：`melune://ext/install?id=<pluginId>&registry=<encodeURIComponent(registryUrl)>`

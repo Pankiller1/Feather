@@ -563,7 +563,7 @@ export function transformCssForLegacyWebView(css: string): string {
 
 export function legacyWebViewCssPlugin(): Plugin {
   return {
-    name: 'melune-legacy-webview-css',
+    name: 'feather-legacy-webview-css',
     enforce: 'post',
     generateBundle(_options, bundle) {
       for (const item of Object.values(bundle)) {

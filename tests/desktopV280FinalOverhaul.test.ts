@@ -23,7 +23,7 @@ describe('MELUNE v2.8.0 Final 8-Pillar Master Overhaul', () => {
     expect(buildRs).toContain('cargo:rerun-if-changed=icons/icon.ico');
 
     const buildScript = read('scripts/build-desktop-exe.ps1');
-    expect(buildScript).toContain('melune-desktop-*');
+    expect(buildScript).toContain('feather-desktop-*');
     expect(buildScript).toContain('ExtractAssociatedIcon');
 
     expect(LOCAL_AUDIO_EXTENSIONS).toContain('dsf');

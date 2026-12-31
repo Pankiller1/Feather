@@ -23,8 +23,8 @@ describe('MELUNE v2.8.1-beta.4 — Audio Stability, Dynamic FM, Tray Console, Ha
     setActivePinia(createPinia());
   });
 
-  it('1. Migrates all GitHub URLs to HaydenXue while preserving permanent Android/Tauri package identities', () => {
-    expect(APP_REPO).toBe('HaydenXue/puretone');
+  it('1. Uses the Feather repository while preserving upstream plugin sources and app identities', () => {
+    expect(APP_REPO).toBe('Pankiller1/Feather');
     expect(DEFAULT_PLUGIN_REGISTRY_URL).toContain('HaydenXue/melune-plugins');
     const pkg = JSON.parse(read('package.json'));
     expect(FALLBACK_APP_VERSION).toBe(pkg.version);

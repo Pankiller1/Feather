@@ -3,7 +3,7 @@ import WebKit
 import AVKit
 import Capacitor
 
-/// Custom Capacitor 7 Bridge ViewController for MELUNE iOS:
+/// Custom Capacitor 7 Bridge ViewController for Feather iOS:
 /// - Registers all 4 Pure-Swift flagship native plugins (`EchoHttp`, `EchoWebAuth`, `EchoSystem`, `EchoPlayer`)
 /// - Enforces edge-to-edge zero-white-flash WKWebView presentation with 120Hz ProMotion metal compositing
 /// - Hosts an offscreen `AVRoutePickerView` so JS/UI can summon Apple's native AirPlay 2 sheet in one tap

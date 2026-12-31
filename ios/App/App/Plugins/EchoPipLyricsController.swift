@@ -29,7 +29,7 @@ final class EchoPipLyricsController: NSObject, AVPictureInPictureControllerDeleg
     private var showInForeground: Bool = false
 
     // Live lyric & playback state
-    private var currentLine: String = "弥音 · MELUNE"
+    private var currentLine: String = "Feather"
     private var nextLine: String = ""
     private var translationLine: String = ""
     private var timelineLines: [[String: Any]] = []
@@ -37,7 +37,7 @@ final class EchoPipLyricsController: NSObject, AVPictureInPictureControllerDeleg
     private var showTranslation: Bool = true
     private var isPlaying: Bool = false
     private var currentPositionMs: Int = 0
-    private var trackTitle: String = "弥音 · MELUNE"
+    private var trackTitle: String = "Feather"
     private var trackArtist: String = ""
     private var lastRenderedSignature: String = ""
 
@@ -156,8 +156,8 @@ final class EchoPipLyricsController: NSObject, AVPictureInPictureControllerDeleg
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             self.previewTimer?.invalidate()
-            if self.currentLine.isEmpty || self.currentLine == "弥音 · MELUNE" {
-                self.currentLine = "弥音画中画悬浮歌词预览"
+            if self.currentLine.isEmpty || self.currentLine == "Feather" {
+                self.currentLine = "Feather 画中画悬浮歌词预览"
                 self.translationLine = "Liquid Glass PiP Floating Lyrics"
                 self.nextLine = "支持锁屏后台与切出其他应用持续悬浮"
             }

@@ -52,8 +52,8 @@ if (windowRole === 'desktop-lyrics') {
 }
 if (typeof window !== 'undefined') {
   const win = window as unknown as Record<string, unknown>;
-  win.__MELUNE_APP_MOUNTED__ = true;
-  if (typeof win.__MELUNE_CLEAR_BOOT_RESCUE__ === 'function') {
-    (win.__MELUNE_CLEAR_BOOT_RESCUE__ as () => void)();
+  win.__FEATHER_APP_MOUNTED__ = true;
+  if (typeof win.__FEATHER_CLEAR_BOOT_RESCUE__ === 'function') {
+    (win.__FEATHER_CLEAR_BOOT_RESCUE__ as () => void)();
   }
 }

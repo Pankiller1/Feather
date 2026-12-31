@@ -2274,7 +2274,7 @@ class EchoSystemPlugin : Plugin() {
     fun copyToClipboard(call: PluginCall) {
         val text = call.getString("text") ?: ""
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("MELUNE", text))
+        cm.setPrimaryClip(ClipData.newPlainText("Feather", text))
         call.resolve()
     }
 
@@ -2409,7 +2409,7 @@ class EchoSystemPlugin : Plugin() {
             return
         }
         val rawName = call.getString("fileName")?.trim().takeIf { !it.isNullOrBlank() }
-            ?: "MELUNE_Poster_${System.currentTimeMillis()}.png"
+            ?: "Feather_Poster_${System.currentTimeMillis()}.png"
         ioExecutor.execute {
             val cleanB64 = rawB64.substringAfter("base64,", rawB64)
             val bytes = try {
@@ -2534,7 +2534,7 @@ class EchoSystemPlugin : Plugin() {
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                     put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/MELUNE")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Feather")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
                 val resolver = context.contentResolver
@@ -2546,7 +2546,7 @@ class EchoSystemPlugin : Plugin() {
                 true
             } else {
                 @Suppress("DEPRECATION")
-                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "MELUNE")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Feather")
                 if (!dir.exists()) dir.mkdirs()
                 val file = File(dir, fileName)
                 file.writeBytes(bytes)
@@ -2580,7 +2580,7 @@ class EchoSystemPlugin : Plugin() {
         val rawBaseName = call.getString("baseFileName")?.trim().orEmpty()
         val ext = call.getString("ext")?.trim()?.lowercase().orEmpty().replace(".", "")
             .takeIf { it in setOf("mp3", "flac", "ogg", "m4a", "wav", "aac") } ?: "mp3"
-        val baseFileName = AudioTagWriter.sanitizeFileName(rawBaseName, "MELUNE_${System.currentTimeMillis()}")
+        val baseFileName = AudioTagWriter.sanitizeFileName(rawBaseName, "Feather_${System.currentTimeMillis()}")
         val fullFileName = "$baseFileName.$ext"
         val rawSubfolder = call.getString("subfolder")?.trim().orEmpty()
             .replace('\\', '/')
@@ -2608,6 +2608,9 @@ class EchoSystemPlugin : Plugin() {
                 // 1. Check skipExisting
                 if (skipExisting) {
                     val existing = findExistingAudioTarget(safTreeUriStr, rawSubfolder, fullFileName)
+                        ?: if (safTreeUriStr.isEmpty()) {
+                            findExistingAudioTarget("", rawSubfolder, fullFileName, "MELUNE")
+                        } else null
                     if (existing != null) {
                         call.resolve(
                             JSObject()
@@ -2687,7 +2690,7 @@ class EchoSystemPlugin : Plugin() {
                     coverBytes = fetchCoverBytesCapped(coverUrl, 4 * 1024 * 1024)
                 }
 
-                // 4. Stream-write (with metadata embedding when enabled) to SAF or public MediaStore Music/MELUNE
+                // 4. Stream-write (with metadata embedding when enabled) to SAF or public MediaStore Music/Feather
                 val mimeType = resolveAudioMime(ext)
                 val meta = AudioTagMetadata(title = title, artist = artist, album = album, lyrics = lyricsText)
                 val shouldEmbed = embedTags && (ext == "mp3" || ext == "flac")
@@ -2851,7 +2854,7 @@ class EchoSystemPlugin : Plugin() {
         return curUri
     }
 
-    private fun findExistingAudioTarget(safTreeUriStr: String, subfolder: String, fullFileName: String): Pair<String, String>? {
+    private fun findExistingAudioTarget(safTreeUriStr: String, subfolder: String, fullFileName: String, musicFolder: String = "Feather"): Pair<String, String>? {
         return try {
             if (safTreeUriStr.isNotEmpty()) {
                 val treeUri = Uri.parse(safTreeUriStr)
@@ -2861,7 +2864,7 @@ class EchoSystemPlugin : Plugin() {
                 val pathLabel = if (subfolder.isNotEmpty()) "$label/$subfolder/$fullFileName" else "$label/$fullFileName"
                 pathLabel to hit.toString()
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/MELUNE/$subfolder/" else "${Environment.DIRECTORY_MUSIC}/MELUNE/"
+                val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/$musicFolder/$subfolder/" else "${Environment.DIRECTORY_MUSIC}/$musicFolder/"
                 val selection = "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} = ?"
                 val args = arrayOf(fullFileName, relDir)
                 context.contentResolver.query(
@@ -2876,14 +2879,14 @@ class EchoSystemPlugin : Plugin() {
                         val size = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE))
                         if (size > 1024L) {
                             val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
-                            return@use "$relDir$fullFileName" to uri.toString()
+                            return "$relDir$fullFileName" to uri.toString()
                         }
                     }
                 }
                 null
             } else {
                 @Suppress("DEPRECATION")
-                val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MELUNE")
+                val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), musicFolder)
                 val dir = if (subfolder.isNotEmpty()) File(baseDir, subfolder) else baseDir
                 val target = File(dir, fullFileName)
                 if (target.exists() && target.length() > 1024L) {
@@ -2953,7 +2956,7 @@ class EchoSystemPlugin : Plugin() {
         coverBytes: ByteArray?,
     ): SavedAudioResult {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/MELUNE/$subfolder" else "${Environment.DIRECTORY_MUSIC}/MELUNE"
+            val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/Feather/$subfolder" else "${Environment.DIRECTORY_MUSIC}/Feather"
             val values = ContentValues().apply {
                 put(MediaStore.Audio.Media.DISPLAY_NAME, fullFileName)
                 put(MediaStore.Audio.Media.MIME_TYPE, mimeType)
@@ -2990,7 +2993,7 @@ class EchoSystemPlugin : Plugin() {
             )
         } else {
             @Suppress("DEPRECATION")
-            val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MELUNE")
+            val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Feather")
             val dir = if (subfolder.isNotEmpty()) File(baseDir, subfolder) else baseDir
             if (!dir.exists()) dir.mkdirs()
             val outFile = File(dir, fullFileName)
@@ -3025,7 +3028,7 @@ class EchoSystemPlugin : Plugin() {
                 context.contentResolver.openOutputStream(docUri, "w")?.use { it.write(lrcBytes) }
                 true
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/MELUNE/$subfolder" else "${Environment.DIRECTORY_MUSIC}/MELUNE"
+                val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/Feather/$subfolder" else "${Environment.DIRECTORY_MUSIC}/Feather"
                 val resolver = context.contentResolver
                 val values = ContentValues().apply {
                     put(MediaStore.Files.FileColumns.DISPLAY_NAME, lrcFileName)
@@ -3041,7 +3044,7 @@ class EchoSystemPlugin : Plugin() {
                 true
             } else {
                 @Suppress("DEPRECATION")
-                val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MELUNE")
+                val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Feather")
                 val dir = if (subfolder.isNotEmpty()) File(baseDir, subfolder) else baseDir
                 if (!dir.exists()) dir.mkdirs()
                 File(dir, lrcFileName).writeBytes(lrcBytes)
@@ -3147,7 +3150,7 @@ class EchoSystemPlugin : Plugin() {
                             "com.miui.powerkeeper",
                             "com.miui.powerkeeper.ui.HiddenAppsConfigActivity",
                         ),
-                    ).putExtra("package_name", pkg).putExtra("package_label", "弥音"),
+                    ).putExtra("package_name", pkg).putExtra("package_label", "Feather"),
                 )
                 candidates.add(
                     "miui_autostart" to Intent().setComponent(
@@ -3390,7 +3393,7 @@ class EchoSystemPlugin : Plugin() {
         }
 
         /**
-         * Strictly scoped RFC-1918 / loopback HTTP/1.1 socket client for MELUNE Connect LAN peers.
+         * Strictly scoped RFC-1918 / loopback HTTP/1.1 socket client for Feather Connect LAN peers.
          * Keeps public Internet 100% enforced by network_security_config.xml (cleartextTrafficPermitted="false")
          * while allowing reliable same-Wi-Fi P2P handoff & remote control on Android 9-16.
          */

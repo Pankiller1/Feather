@@ -59,7 +59,7 @@ describe('Listening stats Screen Time chart builders', () => {
   });
 });
 
-describe('PureTone local JSON backup serializer & validator', () => {
+describe('Feather local JSON backup serializer & validator', () => {
   it('round-trips stats, settings, and pinned sources while never including tokens', () => {
     const settings: Partial<PersistedSettings> = {
       quality: 'flac',
@@ -87,7 +87,7 @@ describe('PureTone local JSON backup serializer & validator', () => {
     expect(json).not.toContain('cookie');
 
     const restored = parsePureToneBackupJson(json);
-    expect(['PureTone', 'MELUNE']).toContain(restored.app);
+    expect(restored.app).toBe('Feather');
     expect(restored.stats.totalPlays).toBe(42);
     expect(restored.settings.eqPreset).toBe('vocal');
     expect(restored.pinnedSources['hash:abc']?.sourcePlatform).toBe('kuwo');

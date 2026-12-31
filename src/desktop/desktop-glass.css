@@ -1,5 +1,5 @@
 /* ============================================================================
-   MELUNE Desktop — True Apple macOS 26 Tahoe Liquid Glass Optical Material System
+   Feather Desktop — True Apple macOS 26 Tahoe Liquid Glass Optical Material System
    ============================================================================ */
 
 :root {
@@ -36,7 +36,7 @@
   --dt-duration-normal: 220ms;
   --dt-ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Unified Apple Music macOS × iOS 26 MELUNE Light Palette (3-Column 16px Rounded Islands) */
+  /* Unified Apple Music macOS × iOS 26 Feather Light Palette (3-Column 16px Rounded Islands) */
   --dt-frame-bg: #eceff6;
   --dt-frame-rim: rgba(15, 23, 42, 0.095);
   --dt-panel-bg: rgba(255, 255, 255, 0.90);
@@ -74,7 +74,7 @@
 }
 
 .dark {
-  /* Unified Apple Music macOS × iOS 26 MELUNE Dark Palette (3-Column 16px Rounded Islands) */
+  /* Unified Apple Music macOS × iOS 26 Feather Dark Palette (3-Column 16px Rounded Islands) */
   --dt-frame-bg: #07080b;
   --dt-frame-rim: rgba(255, 255, 255, 0.09);
   --dt-panel-bg: rgba(17, 19, 25, 0.86);

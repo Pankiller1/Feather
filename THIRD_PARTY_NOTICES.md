@@ -1,6 +1,7 @@
 # Third-Party Open Source Notices
 
-**弥音 · MELUNE** (`com.xhd2005.puretone`) is licensed under the [GNU General Public License v3.0](LICENSE).  
+**Feather** is licensed under the [GNU General Public License v3.0](LICENSE). It is based on [MELUNE 2.8.5](https://github.com/HaydenXue/puretone) by Hayden Xue and contributors.
+
 This project incorporates and builds upon the following open-source libraries, frameworks, and community resources. All rights belong to their respective authors and license holders.
 
 ---
@@ -62,4 +63,4 @@ This project incorporates and builds upon the following open-source libraries, f
 
 ---
 
-If any copyright holder or open-source author believes an attribution or license notice is missing or inaccurate, please open an issue at https://github.com/HaydenXue/puretone/issues and we will update it promptly.
+If any copyright holder or open-source author believes an attribution or license notice is missing or inaccurate, please open an issue at https://github.com/Pankiller1/Feather/issues and we will update it promptly.

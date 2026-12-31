@@ -38,7 +38,7 @@ import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Native in-app WebView login bridge (`ctx.auth.openWebLogin`) for MELUNE official music-source plugins.
+ * Native in-app WebView login bridge (`ctx.auth.openWebLogin`) for Feather official music-source plugins.
  *
  * Security & Compliance:
  * - Strictly allows HTTPS URLs on official music-source domains ONLY (Qishui/Douyin, NetEase 163, QQ/WeChat).

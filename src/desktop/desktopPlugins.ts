@@ -14,7 +14,7 @@ export type DesktopPluginPlatformScope = 'desktop-only' | 'cross-platform';
 /**
  * Plugins that are strictly Android-only OR superseded by first-class native PC Desktop capabilities
  * (Local Music Library, Native Playlist Importer, Frameless Desktop Stage).
- * Note: Cross-platform Download Manager (`melune-song-download`) & MELUNE Connect (`melune-connect`)
+ * Note: Cross-platform Download Manager (`melune-song-download`) & Feather Connect (`melune-connect`)
  * ARE officially supported on PC Desktop as first-class installable plugins!
  */
 export const DESKTOP_EXCLUDED_PLUGIN_IDS = new Set<string>([
@@ -31,7 +31,7 @@ const DESKTOP_EXCLUDED_PERMISSIONS = new Set<MelunePermission>([
 /**
  * Strict PC platform compatibility gate.
  * Keeps cross-platform pure-JS extensions (unblock, lyric cleaner, daily check-in, team VIP,
- * cross-platform song downloader, MELUNE Connect) while cleanly isolating Android-only plugins
+ * cross-platform song downloader, Feather Connect) while cleanly isolating Android-only plugins
  * out of the PC Extension Hub.
  */
 export function isPluginDesktopCompatible(manifest: Pick<

@@ -11,11 +11,11 @@ import UniformTypeIdentifiers
 
 private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
-/// Full-parity Pure-Swift `EchoSystem` Capacitor Plugin for MELUNE iOS.
+/// Full-parity Pure-Swift `EchoSystem` Capacitor Plugin for Feather iOS.
 /// Implements Keychain + SQLite3 KV store, safe-area & keyboard insets, CoreHaptics/Taptic feedback,
-/// Apple Files (`Documents/MELUNE`) lossless audio downloader + ID3/FLAC tagger, `UIDocumentPicker`
+/// Apple Files (`Documents/Feather`) lossless audio downloader + ID3/FLAC tagger, `UIDocumentPicker`
 /// local music scanner & cloud uploader, `AVCaptureSession` QR scanner, 16kHz PCM mic Audio Match,
-/// PiP floating lyrics config, and MELUNE Connect 2.0 LAN Host + Bonjour discovery.
+/// PiP floating lyrics config, and Feather Connect 2.0 LAN Host + Bonjour discovery.
 @objc(EchoSystemPlugin)
 public class EchoSystemPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate {
     public let identifier = "EchoSystemPlugin"
@@ -562,10 +562,13 @@ public class EchoSystemPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
 
     // MARK: - Local Audio Library, Apple Files Picker & Cloud Upload Slicing
 
-    private func meluneDocumentsDir() -> URL {
+    private func featherDocumentsDir() -> URL {
         let fm = FileManager.default
         let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
-        let dir = docs.appendingPathComponent("MELUNE", isDirectory: true)
+        // Preserve the library and its saved file URLs on existing installations.
+        let legacy = docs.appendingPathComponent("MELUNE", isDirectory: true)
+        if fm.fileExists(atPath: legacy.path) { return legacy }
+        let dir = docs.appendingPathComponent("Feather", isDirectory: true)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
@@ -646,7 +649,7 @@ public class EchoSystemPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
                 "label": folderUrl.lastPathComponent,
             ])
         } else {
-            let destDir = meluneDocumentsDir().appendingPathComponent("Imported", isDirectory: true)
+            let destDir = featherDocumentsDir().appendingPathComponent("Imported", isDirectory: true)
             try? FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
             var outPaths: [String] = []
             for srcUrl in urls {
@@ -755,7 +758,7 @@ public class EchoSystemPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         let rawTree = call.getString("treeUri")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
-            let root = rawTree.isEmpty ? self.meluneDocumentsDir() : self.resolveLocalFileUrl(rawTree)
+            let root = rawTree.isEmpty ? self.featherDocumentsDir() : self.resolveLocalFileUrl(rawTree)
             var paths: [String] = []
             var skippedTooLarge = 0
             var skippedUnsupported = 0
@@ -880,7 +883,7 @@ public class EchoSystemPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
                     "path": info.path,
                     "count": info.count,
                     "isRecordingLike": false,
-                    "isRecommendedMusic": name == "MELUNE" || name == "Imported",
+                    "isRecommendedMusic": name == "Feather" || name == "MELUNE" || name == "Imported",
                 ]
             }
 
@@ -947,7 +950,7 @@ public class EchoSystemPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         }
     }
 
-    // MARK: - Streaming Audio Downloader -> iOS Files App (`Documents/MELUNE`) + ID3/FLAC Tagging
+    // MARK: - Streaming Audio Downloader -> iOS Files App (`Documents/Feather`) + ID3/FLAC Tagging
 
     private func sanitizeFileName(_ raw: String) -> String {
         let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|\r\n\t")
@@ -976,7 +979,7 @@ public class EchoSystemPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         let lrcContent = call.getString("lrcContent") ?? ""
         let headersObj = call.getObject("headers") ?? [:]
 
-        var targetDir = meluneDocumentsDir()
+        var targetDir = featherDocumentsDir()
         if !subfolder.isEmpty {
             let safeSub = sanitizeFileName(subfolder)
             targetDir = targetDir.appendingPathComponent(safeSub, isDirectory: true)
@@ -1452,7 +1455,7 @@ public class EchoSystemPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         call.resolve(["ok": true])
     }
 
-    // MARK: - MELUNE Connect 2.0 LAN Host & Discovery
+    // MARK: - Feather Connect 2.0 LAN Host & Discovery
 
     @objc func startLanDiscovery(_ call: CAPPluginCall) {
         EchoLanConnectServer.shared.startDiscovery()

@@ -107,7 +107,7 @@ Sidebar items can be reordered, pinned or hidden. Playlists support sorting by t
 - **Downloads** support batch selection from playlists and the queue, FLAC or 320 kbps audio, one to four concurrent transfers, embedded artwork, bilingual `.LRC` files, per-playlist folders and retries from alternate sources.
 - **Music Cloud** uploads local audio to KuGou, with folder uploads and track matching.
 - **LAN relay** discovers devices on the local network for queue browsing, remote playback control and lossless streaming. WebDAV supports data synchronization across networks.
-- **Extensions** use the [MELUNE catalog](https://github.com/HaydenXue/melune-plugins) for playlist import and library tools. See the [plugin specification](docs/PLUGIN_SPEC.md) for development details.
+- **Extensions** use the [community plugin catalog](https://github.com/HaydenXue/melune-plugins) for playlist import and library tools. See the [plugin specification](docs/PLUGIN_SPEC.md) for development details.
 
 ### Replay listening reports
 
@@ -182,6 +182,6 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 Feather is a desktop fork of [MELUNE](https://github.com/HaydenXue/puretone) 2.8.5 by Hayden Xue and contributors. It retains the [GPL-3.0-only license](LICENSE) and builds on the original glass effects, floating lyrics and audio engine. See the [third-party notices](THIRD_PARTY_NOTICES.md) for additional credits.
 
-Follow the terms of the music services you use and only save music you have permission to keep. See also the upstream [“Strict Prohibition on Resale” notice](https://github.com/Pankiller1/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.en.md).
+Follow the terms of the music services you use and only save music you have permission to keep. See also the upstream [“Strict Prohibition on Resale” notice](https://github.com/HaydenXue/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.en.md).
 
 To support the project, star the repository or submit bug reports and feature requests through [Issues](https://github.com/Pankiller1/Feather/issues).
