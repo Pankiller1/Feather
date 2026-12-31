@@ -1,32 +1,50 @@
-name: Feature Request / 功能建议
-description: 提出新功能构想、UI/动效改进或 melune-ext/v1 扩展插件创意
+name: 功能建议 / Feature Request
+description: 提出 Feather 新功能或改进建议，例如优化歌单管理、增加舞台样式或调整快捷键。
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: dropdown
     id: scope
     attributes:
-      label: 适用端 / Target Platform
+      label: 适用平台 / Target Platform
       options:
-        - 双端通用（Android + Windows PC）
-        - Android 手机 / 平板端
-        - Windows PC 桌面端
-        - 官方扩展插件（melune-ext/v1）
+        - 跨平台（macOS 和 Windows）
+        - 仅 macOS
+        - 仅 Windows
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 相关功能 / Feature Area
+      options:
+        - 安装、更新与启动
+        - 登录、搜索与音乐推荐
+        - 播放、音效与输出设备
+        - 沉浸舞台、歌词与双轨 K 歌
+        - 曲库、歌单与下载
+        - 迷你播放器、桌面歌词与快捷键
+        - 局域网接力、云盘与 WebDAV
+        - Replay 听歌档案
+        - 扩展商店与插件
+        - 界面与设置
+        - 其他或不确定
     validations:
       required: true
 
   - type: textarea
     id: problem
     attributes:
-      label: 你想解决什么场景或痛点？ / Use Case
-      placeholder: 描述你在听歌、管理歌单、多端联动或桌面操作中遇到的场景。
+      label: 使用场景 / Use Case
+      placeholder: 例如，我经常在全屏工作时切换耳机和扬声器，每次都要先打开 Feather 主窗口。
     validations:
       required: true
 
   - type: textarea
     id: proposal
     attributes:
-      label: 期望的交互与方案 / Proposed Solution
-      placeholder: 欢迎附上参考产品（如 Apple Music / Spotify / EchoMusic）的交互细节或草图。
+      label: 希望如何改进？ / Proposed Solution
+      placeholder: 例如，希望在菜单栏或系统托盘的右键菜单中直接选择输出设备。也可以附上草图。
     validations:
       required: true

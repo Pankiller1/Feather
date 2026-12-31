@@ -77,10 +77,12 @@ pnpm desktop:dev
 
 ---
 
-## 社区沟通与反馈 / Issues & Discussions
+## 问题反馈与功能建议 / Issues
 
-- **明确 Bug**：请前往 [Issues](https://github.com/HaydenXue/puretone/issues) 按模板填写设备型号、系统版本、应用版本号与复现步骤。
-- **新想法、路线讨论与桌面/手机晒图**：欢迎前往 [Discussions](https://github.com/HaydenXue/puretone/discussions) 与大家交流！
+提交前请先搜索 [Feather 已有的 Issues](https://github.com/Pankiller1/Feather/issues)，看看是否有人报告过同样的问题。
+
+- [反馈问题](https://github.com/Pankiller1/Feather/issues/new?template=bug_report.yml)时，请提供 Feather 版本、系统信息和复现步骤。
+- [提出功能建议](https://github.com/Pankiller1/Feather/issues/new?template=feature_request.yml)时，请说明使用场景和期望的改进。
 
 ## 开源协议 / License
 

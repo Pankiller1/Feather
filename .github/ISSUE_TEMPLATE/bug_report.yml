@@ -1,50 +1,79 @@
-name: Bug Report / 问题反馈
-description: 反馈 Android 或 Windows PC 端播放、音频、蓝牙、多端接力或界面异常
+name: 问题反馈 / Bug Report
+description: 报告 Feather 在 macOS 或 Windows 上的异常，例如无法播放、歌词不同步或启动闪退。
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: dropdown
     id: platform
     attributes:
-      label: 使用平台 / Platform
+      label: 出现问题的平台 / Platform
       options:
-        - Android 手机 (Phone)
-        - Android 平板 / 折叠屏 (Tablet / Foldable)
-        - Windows 11 / 10 PC 桌面端（安装版）
-        - Windows 11 / 10 PC 桌面端（绿色便携版）
-        - 双端联动（弥音接力 MELUNE Connect）
+        - macOS
+        - Windows
+        - macOS 和 Windows
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 相关功能 / Feature Area
+      options:
+        - 安装、更新与启动
+        - 登录、搜索与音乐推荐
+        - 播放、音效与输出设备
+        - 沉浸舞台、歌词与双轨 K 歌
+        - 曲库、歌单与下载
+        - 迷你播放器、桌面歌词与快捷键
+        - 局域网接力、云盘与 WebDAV
+        - Replay 听歌档案
+        - 扩展商店与插件
+        - 界面与设置
+        - 其他或不确定
     validations:
       required: true
 
   - type: input
     id: version
     attributes:
-      label: 弥音版本号 / App Version
-      placeholder: "例如 v2.8.1-beta.4 / desktop-v2.8.1-beta.4"
+      label: Feather 版本 / App Version
+      placeholder: 例如 1.2.5，自行编译时可填写提交编号
     validations:
       required: true
 
   - type: input
     id: device
     attributes:
-      label: 设备与系统信息 / Device & OS
-      placeholder: "例如 小米 14 (HyperOS 2 / Android 15) 或 Windows 11 24H2 + 蓝牙耳机型号"
+      label: 系统版本与设备 / OS & Device
+      placeholder: 例如 macOS 15.5（M2）或 Windows 11 24H2（x64）
     validations:
       required: true
+
+  - type: dropdown
+    id: source
+    attributes:
+      label: 涉及的音源（可多选） / Music Source
+      multiple: true
+      options:
+        - 酷狗音乐
+        - 网易云音乐
+        - 本地音乐
+        - 其他
 
   - type: textarea
     id: description
     attributes:
-      label: 问题描述与复现步骤 / Description & Steps to Reproduce
+      label: 复现步骤、实际结果与预期结果 / Steps, Actual & Expected Results
       placeholder: |
-        1. 打开弥音并播放...
-        2. 接着操作...
-        3. 实际表现与预期表现分别是？
+        1. 播放一首歌，开启桌面歌词。
+        2. 拖动进度条跳到副歌。
+        实际结果：桌面歌词仍显示跳转前的内容。
+        预期结果：歌词立即跟随播放进度更新。
     validations:
       required: true
 
   - type: textarea
     id: extra
     attributes:
-      label: 截图、日志或补充说明 / Screenshots or Extra Context
-      placeholder: 可直接拖入截图、录屏，或粘贴设置/插件诊断日志。
+      label: 截图、录屏或日志 / Screenshots & Logs
+      description: Issue 公开可见。上传前请遮盖账号、登录二维码、Cookie、令牌及私人文件路径。
