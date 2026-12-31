@@ -15,7 +15,7 @@ export function useDesktopNavItems() {
       { id: 'roam', label: t('desktop.nav.roam') },
       { id: 'fm', label: t('desktop.nav.fm') },
       { id: 'rankings', label: t('desktop.nav.rankings') },
-      { id: 'new-songs', label: platform === 'netease' ? tr('推荐新歌', '推薦新歌', 'New releases') : t('desktop.nav.newSongs') },
+      { id: 'new-songs', label: t('desktop.nav.newSongs') },
       { id: 'library', label: t('desktop.nav.library') },
       { id: 'mixes', label: tr('智能歌单', '智慧型播放列表', 'Smart Playlists') },
       { id: 'local', label: t('desktop.nav.local') },

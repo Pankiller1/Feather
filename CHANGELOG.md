@@ -1,5 +1,11 @@
 # Feather 更新日志
 
+## feather-v1.2.6 · 2026-12-31
+
+网易云音乐新增「排行榜」，支持按名称筛选、预览热门榜单和整榜播放。「新歌速递」可按地区浏览，再按歌名、歌手或专辑筛选。雨夜舞台的手写歌词按阅读顺序展开，长句自动换行。
+
+[桌面端更新详情](CHANGELOG-DESKTOP.md#feather-v126--2026-12-31) · [下载 DMG、EXE 和校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.6)
+
 ## feather-v1.2.5 · 2026-12-31
 
 「雨一直下」支持「散落」逐字手写与「渐显」居中整句两种歌词样式。改进 macOS 手写字体显示和「浪漫血液」的喷漆动画，更新歌词海报中的 Feather 标识。

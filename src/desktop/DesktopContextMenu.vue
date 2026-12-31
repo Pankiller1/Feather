@@ -33,6 +33,7 @@ import { useDesktopText } from './desktopText';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import { useDesktopStore } from './desktopState';
+import { showHeartbeatActions } from './netease/features';
 import { useDesktopDownloadStore } from './desktopDownloadStore';
 
 const router = useRouter();
@@ -305,7 +306,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="neteaseTrack && !playDisabled" type="button" data-netease-start-heartbeat
+        v-if="showHeartbeatActions && neteaseTrack && !playDisabled" type="button" data-netease-start-heartbeat
         class="w-full h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center gap-2.5 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer"
         :disabled="player.radioLoading"
         @click="player.startNeteaseRadio({ kind: 'heartbeat', seed: song }); close()"

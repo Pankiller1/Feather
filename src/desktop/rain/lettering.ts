@@ -147,8 +147,8 @@ function seededRandom(seed: number): () => number {
   };
 }
 
-/** Random positions are repeatable on seek. Place the widest words first,
- * using padded, rotated bounds, then restore the original singing order. */
+/** Scatter in reading order. Each row (or vertical column) has its own
+ * band, so jitter cannot move a word past its neighbor or into another row. */
 export function rainGlyphLayout(
   line: StageCue,
   width: number,
@@ -161,54 +161,84 @@ export function rainGlyphLayout(
   const tokens = rainWritingLine(line, true).words;
   if (!tokens.length) return [];
   const random = seededRandom(hashSeed(`${line.startMs}|${line.endMs}|${line.text}`));
-  const boxes = tokens.map((token, i) => {
+  // Keep Latin words horizontal, even in a narrow window.
+  const vertical = height > width && tokens.every(token => /^\p{Script=Han}/u.test(token.text));
+  const boxes = tokens.map(token => {
     const advance = measure ? measure(token.text, rainGlyphFont(token.text, 100)) / 100
       : Array.from(token.text).reduce((sum, c) => sum + (LATIN_GLYPH.test(c) ? .62 : 1), 0);
     const angle = (random() - .5) * .13;
     const factor = .94 + random() * .12;
     const em = Math.max(1, advance);
-    return { token, i, factor, angle,
-      w: factor * (em + .34 + Math.abs(angle)),
-      h: factor * (1.27 + Math.abs(angle) * em) };
-  }).sort((a, b) => b.w - a.w);
-  const area = boxes.reduce((sum, b) => sum + b.w * b.h, 0);
+    const w = factor * (em + .34 + Math.abs(angle));
+    const h = factor * (1.27 + Math.abs(angle) * em);
+    return { token, factor, angle, w, h, along: vertical ? h : w, across: vertical ? w : h };
+  });
   const availableW = width * (SAFE.right - SAFE.left);
   const availableH = height * (SAFE.bottom - SAFE.top);
+  const length = vertical ? availableH : availableW;
+  const breadth = vertical ? availableW : availableH;
+  const widest = boxes.reduce((max, b) => Math.max(max, b.along), 0);
+  const tallest = boxes.reduce((max, b) => Math.max(max, b.across), 0);
   const base = Math.min(width * .082, height * .123) * SIZE_SCALE[fontSize];
-  let size = Math.min(base, availableW / boxes[0].w, Math.sqrt(availableW * availableH * .36 / area));
-  for (let retry = 0; retry < 10; retry++, size *= .88) {
-    const placed: RainGlyph[] = [];
+  const gap = .1; // Extra breathing room beyond the rotated bounds, in em.
+
+  function wrap(limit: number) {
+    const rows: { boxes: typeof boxes; used: number }[] = [];
     for (const box of boxes) {
-      const w = box.w * size, h = box.h * size;
-      if (h > availableH) break;
-      // Choose among a few open spots to avoid clumps without imposing a grid.
-      let best: RainGlyph | undefined;
-      let score = -Infinity;
-      for (let attempt = 0; attempt < 120 && (attempt < 8 || !best); attempt++) {
-        const x = width * SAFE.left + w / 2 + random() * (availableW - w);
-        const y = height * SAFE.top + h / 2 + random() * (availableH - h);
-        let gap = Infinity;
-        for (const other of placed) {
-          const dx = Math.abs(x - other.x) - (other.width + w) / 2;
-          const dy = Math.abs(y - other.y) - (other.height + h) / 2;
-          gap = Math.min(gap, Math.max(dx, dy));
-          if (gap < 0) break;
-        }
-        if (gap < 0 || gap <= score) continue;
-        score = gap;
-        best = { ...box.token, startMs: animate ? box.token.startMs : line.startMs,
-          x, y, width: w, height: h, size: box.factor * size, angle: box.angle };
+      let row = rows.at(-1);
+      if (!row || row.used + gap + box.along > limit) {
+        row = { boxes: [], used: 0 };
+        rows.push(row);
       }
-      if (!best) break;
-      placed.push(best);
+      row.used += (row.boxes.length ? gap : 0) + box.along;
+      row.boxes.push(box);
     }
-    if (placed.length === tokens.length) {
-      const ordered: RainGlyph[] = [];
-      boxes.forEach((box, i) => { ordered[box.i] = placed[i]; });
-      return ordered;
+    return rows;
+  }
+
+  let size = Math.min(base, length / widest, breadth / tallest);
+  let rows = wrap(length / size);
+  while (rows.length > 1 && rows.length * tallest * size * 1.24 > breadth) {
+    size *= .92;
+    rows = wrap(length / size);
+  }
+  // Balance wrapped lines instead of leaving a lone last character.
+  if (rows.length > 1) {
+    let low = widest, high = length / size;
+    for (let i = 0; i < 10; i++) {
+      const mid = (low + high) / 2;
+      const balanced = wrap(mid);
+      if (balanced.length > rows.length) low = mid;
+      else {
+        high = mid;
+        rows = balanced;
+      }
     }
   }
-  return [];
+
+  const band = breadth / rows.length;
+  const glyphs: RainGlyph[] = [];
+  for (const [index, row] of rows.entries()) {
+    const spare = Math.max(0, length - row.used * size);
+    const step = spare / row.boxes.length;
+    const drift = Math.min(band - tallest * size, size * 2.6) * .45;
+    const phase = random() * 2 * Math.PI;
+    let cursor = 0;
+    for (const [i, box] of row.boxes.entries()) {
+      // Jitter only within each share of the spare space. A gentle wave
+      // connects neighbors while preserving the handwriting's irregularity.
+      const along = cursor + box.along * size / 2 + (i + .15 + random() * .7) * step;
+      const across = (index + .5) * band + drift * (.65 * Math.sin(phase + i * 1.1) + .7 * (random() - .5));
+      glyphs.push({
+        ...box.token, startMs: animate ? box.token.startMs : line.startMs,
+        x: width * SAFE.left + (vertical ? across : along),
+        y: height * SAFE.top + (vertical ? along : across),
+        width: box.w * size, height: box.h * size, size: box.factor * size, angle: box.angle,
+      });
+      cursor += (box.along + gap) * size;
+    }
+  }
+  return glyphs;
 }
 
 /**

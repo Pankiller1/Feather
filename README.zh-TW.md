@@ -24,30 +24,22 @@ Feather 是一款適用於 macOS 和 Windows 的開源音樂播放器，支援�
 ## 下載
 
 <p align="center">
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_aarch64.dmg"><img src="https://img.shields.io/badge/下載-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="下載 macOS DMG"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_x64-setup.exe"><img src="https://img.shields.io/badge/下載-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="下載 Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_aarch64.dmg"><img src="https://img.shields.io/badge/下載-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="下載 macOS DMG"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_x64-setup.exe"><img src="https://img.shields.io/badge/下載-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="下載 Windows EXE"></a>
 </p>
 
 | 平台 | 安裝檔 | 安裝方式 |
 | --- | --- | --- |
-| macOS 12 或更新版本 · Apple Silicon | [DMG 1.2.5](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/SHA256SUMS.txt) | 開啟映像檔，將 Feather 拖入「應用程式」。應用程式採用臨時簽章，未經 Apple 公證。 |
-| Windows x64 | [EXE 1.2.5](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/SHA256SUMS.txt) | 執行安裝檔並依照指示完成安裝。安裝檔未簽章，Windows 可能提示發行者不明。 |
+| macOS 12 或更新版本 · Apple Silicon | [DMG 1.2.6](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/SHA256SUMS.txt) | 開啟映像檔，將 Feather 拖入「應用程式」。應用程式採用臨時簽章，未經 Apple 公證。 |
+| Windows x64 | [EXE 1.2.6](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/SHA256SUMS.txt) | 執行安裝檔並依照指示完成安裝。安裝檔未簽章，Windows 可能提示發行者不明。 |
 
-[1.2.5 版本說明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.5) · [所有版本](https://github.com/Pankiller1/Feather/releases)
+[1.2.6 版本說明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.6) · [所有版本](https://github.com/Pankiller1/Feather/releases)
 
 ## 主要功能
 
 ### 沉浸舞台與歌詞
 
-Feather 提供八種舞台版面，可調整顯示順序，並選擇快速選單中保留的模式。
-
-| 舞台 | 顯示方式 |
-| --- | --- |
-| 字字句句、為你寫詩 | 分欄展示封面與歌詞，或以置中排版呈現歌詞。「為你寫詩」提供「羽墨」和「經典」兩種樣式。 |
-| 我懷念的、獨家記憶 | 展示旋轉的黑膠唱片，或以封面長廊瀏覽播放佇列。 |
-| 詞不達意、浪漫血液 | 逐字點亮歌詞與倒影，或在整句歌詞出現後展開噴漆塗鴉。 |
-| 音你而在 | 雙行交替顯示歌詞，支援逐字醒目顯示和雙軌 K 歌。 |
-| 雨一直下 | 在雨夜街景中呈現霧面玻璃上的手寫歌詞。「散落」隨播放進度逐字呈現，「漸顯」在畫面中央顯示整句。雨勢和字級均可調整。 |
+八種沉浸舞台可自由排序，常用版面可以放進快速選單。點一下播放列的封面，就能看黑膠轉動、瀏覽專輯封面或跟唱。雨夜場景中的手寫歌詞會依閱讀順序逐字展開，長句自動換行，窄長視窗中的純漢字歌詞可直排。
 
 歌詞支援譯文、羅馬音、時間偏移校正，以及逐字卡拉 OK 和經典逐行醒目顯示。透過舞台頂端的分享按鈕，可選擇 1–4 句歌詞生成 1080p 海報。
 
@@ -66,7 +58,11 @@ Feather 提供八種舞台版面，可調整顯示順序，並選擇快速選單
 
 酷狗音樂與網易雲音樂支援同時登入。透過側邊欄頂端切換平台時，各平台獨立保留播放佇列和進度。應用重啟後恢復上次選擇的平台。
 
-**網易雲音樂** 支援使用官方 App 掃碼登入，無需另行部署服務。可瀏覽每日推薦、私人漫游、推薦新歌和聽歌排行，搜索歌曲與歌單，創建或重命名歌單，增刪曲目，收藏其他用戶的歌單，或使用紅心按鈕管理「我喜歡的音樂」。
+**本機音樂**　拖入音訊檔直接播放，或掃描資料夾，依歌手和專輯瀏覽曲庫。
+
+**網易雲音樂**　無需登入即可瀏覽「排行榜」和「新歌速遞」。依名稱尋找榜單，預覽熱門榜單的前三首歌，或直接播放整份榜單。新歌可依華語、歐美、韓國和日本分區瀏覽，再依歌名、歌手或專輯篩選。
+
+用網易雲音樂 App 掃碼登入後，可以收聽每日推薦和私人漫遊、查看個人聽歌排行、管理喜歡的歌曲和歌單。若側邊欄沒有「排行榜」，請展開側邊欄，在「探索」旁的選單勾選「顯示排行榜」。
 
 音質選項包括標準、極高、無損和 Hi-Res，播放列顯示實際音質。歌詞支援逐行 LRC 和逐字 YRC。常規播放僅限目前帳號具有完整播放權限的歌曲。遇到僅可試聽或不可用的曲目時，播放器不會自動切換平台。
 
@@ -125,10 +121,6 @@ AI 功能預設關閉。在 **偏好設定 → 智慧服務** 中選擇 [OpenCod
 - **昨日回響與音樂雜誌** 支援查詢夜間常聽歌手等播放統計，或生成聽歌雜誌並將封面匯出為 PNG。
 
 金鑰和生成結果在本機加密儲存。測試連線和生成內容可能消耗服務額度或產生費用。各功能傳送的資料範圍見下方隱私說明。
-
-### 本機音樂
-
-將音訊檔案拖入視窗即可播放。支援 FLAC、MP3、WAV、M4A、AAC、OGG、Opus、ALAC，以及 DSD 檔案（`.dsf`、`.dff`）。掃描資料夾後，可按歌曲、收藏、專輯、歌手或資料夾瀏覽，並按格式篩選。曲庫自動補全封面，專輯曲目按碟號和音軌號排序。
 
 ### 介面外觀
 

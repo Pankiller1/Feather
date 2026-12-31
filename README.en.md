@@ -24,30 +24,22 @@ Feather is an open-source music player for macOS and Windows with support for Ku
 ## Download
 
 <p align="center">
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
 </p>
 
 | Platform | Installer | How to install |
 | --- | --- | --- |
-| macOS 12 or later · Apple silicon | [DMG 1.2.5](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
-| Windows x64 | [EXE 1.2.5](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+| macOS 12 or later · Apple silicon | [DMG 1.2.6](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows x64 | [EXE 1.2.6](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
 
-[1.2.5 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.5) · [All releases](https://github.com/Pankiller1/Feather/releases)
+[1.2.6 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.6) · [All releases](https://github.com/Pankiller1/Feather/releases)
 
 ## Features
 
 ### Immersive stages and lyrics
 
-Feather offers eight layouts. The stage menu supports custom ordering and a shortlist of frequently used layouts.
-
-| Stage | Display |
-| --- | --- |
-| Studio Split and Soft Glow | Display artwork and lyrics side by side or center the lyrics. Soft Glow offers a choice of handwritten and classic styles. |
-| Vinyl Stage and Cover Gallery | Display a rotating record or browse the queue by album cover. |
-| Solo and Ink & Rouge | Highlight words and their reflections in sequence or reveal a spray-paint effect behind each line. |
-| Musicman | Follow two alternating lines with word-level highlighting and separate vocal and backing tracks. |
-| Endless Rain | Display handwriting on a misted window against a rainy street scene. Scattered reveals characters progressively, while Fade in centers each complete line. Rain intensity and font size are adjustable. |
+Click the album cover in the player bar to watch a record spin, browse the cover gallery or sing along. Reorder the eight stage layouts and keep your favorites in the shortcut menu. In the rain scene, handwritten lyrics appear in reading order and long lines wrap. In portrait windows, lines made up entirely of Chinese characters can run vertically.
 
 Lyrics support translations, romanization, timing adjustments, word-level karaoke highlighting and classic line highlighting. The share control at the top of the stage exports one to four selected lines as a 1080p poster.
 
@@ -66,7 +58,11 @@ For NetEase tracks with line timings only, Musicman searches KuGou by title and 
 
 Feather supports simultaneous sign-in to KuGou and NetEase Cloud Music. The sidebar switches between services while preserving each queue and playback position. Feather restores the last selected service on launch.
 
-**NetEase Cloud Music** uses QR code sign-in through the official app and requires no separate server. Features include daily recommendations, Private Roam, new releases, listening rankings, and song and playlist search. Users can create and rename playlists, add or remove tracks, save shared playlists and manage liked songs with the heart button.
+**Local music** — Drop in audio files to play them or scan a folder to browse by artist and album.
+
+**NetEase Cloud Music** lets you browse **Charts** and **New Releases** without signing in. Filter charts by name, preview the top three tracks on featured charts or play a whole chart. Browse all new releases or choose Mandarin, Western, Korean or Japanese, then filter by title, artist or album.
+
+Scan the QR code with the NetEase app for daily recommendations, Private Roam, personal listening rankings and playlist management. If Charts is hidden, expand the sidebar and select **Show charts** from the menu next to Discover.
 
 Quality settings include standard, high, lossless and Hi-Res. The player displays the actual stream quality and supports line-timed LRC and word-timed YRC lyrics. Standard playback requires full access to the recording. Feather does not automatically switch services for unavailable or preview-only tracks.
 
@@ -125,10 +121,6 @@ AI features are disabled by default. In **Preferences → AI services**, select 
 - **Yesterday’s Echoes and Music Magazine** support listening history queries and magazine generation with PNG cover export.
 
 API keys and generated results are encrypted locally. Connection tests and generation requests may consume provider quota or incur charges. The privacy section below describes the data sent for each feature.
-
-### Local library
-
-Drag files into the window to play FLAC, MP3, WAV, M4A, AAC, OGG, Opus, ALAC and DSD recordings (`.dsf` and `.dff`). Folder scanning enables browsing by track, favorite, album, artist or folder. The library retrieves missing artwork, filters by format and sorts album tracks by disc and track number.
 
 ### Appearance
 

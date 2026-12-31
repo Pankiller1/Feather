@@ -66,7 +66,7 @@ const connect = useConnectStore();
 const { t } = useI18n();
 const platforms = usePlatformsStore();
 const readyForConnect = computed(() => canUseKugou() && !platforms.switching && plugins.hasDeviceConnectCapability);
-const sharedPage = (name: unknown) => name === 'desktop-local' || name === 'desktop-settings' || name === 'desktop-mixes';
+const sharedPage = (name: unknown) => name === 'desktop-local' || name === 'desktop-settings' || name === 'desktop-mixes' || name === 'new-songs';
 const DesktopNeteaseRoam = defineAsyncComponent(() => import('./netease/NeteaseRoam.vue'));
 const DesktopNeteaseView = defineAsyncComponent(() => import('./views/DesktopNeteaseView.vue'));
 const DesktopNeteaseLibraryDialog = defineAsyncComponent(() => import('./components/DesktopNeteaseLibraryDialog.vue'));
@@ -76,7 +76,7 @@ const neteaseLibrary = useNeteaseLibraryStore();
 watch(() => netease.loginOpen || !!neteaseLibrary.dialog, open => {
   if (open && desktop.miniPlayerMode) void desktop.setMiniMode(null);
 });
-const neteasePages = new Set(['home', 'daily', 'fm', 'new-songs', 'desktop-replay', 'search', 'library', 'playlist']);
+const neteasePages = new Set(['home', 'daily', 'fm', 'rankings', 'desktop-replay', 'search', 'library', 'playlist']);
 const neteaseView = computed(() => !canUseKugou() && neteasePages.has(String(route.name)));
 const showSharedOrKugou = computed(() => canUseKugou() || sharedPage(route.name));
 
@@ -301,7 +301,7 @@ useDesktopShortcuts({
   onFocusSearch: () => desktop.requestFocusSearch(),
   onFocusPageFilter: () => {
     const name = String(route.name || '');
-    if (canUseKugou() && FILTERABLE_ROUTES.has(name)) {
+    if (FILTERABLE_ROUTES.has(name) && (canUseKugou() || name === 'new-songs')) {
       desktop.requestFocusPageFilter();
     } else {
       desktop.requestFocusSearch();

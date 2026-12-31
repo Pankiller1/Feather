@@ -6,7 +6,7 @@ import { browseRequest, loadBrowsePage } from '@/desktop/netease/browse';
 import { useNeteaseBrowsePage } from '@/desktop/netease/useNeteaseBrowsePage';
 import { echoSystem } from '@/native/echoSystem';
 import { requestNetease } from '@/services/netease/bridge';
-import { dailyCategories, firstListen, saveCategory, stylePreferences } from '@/services/netease/discovery';
+import { dailyCategories, firstListen, newSongs, saveCategory, stylePreferences } from '@/services/netease/discovery';
 import { createNeteaseReporter } from '@/services/netease/reporting';
 import { activateMusicScope } from '@/services/providers/context';
 import { useNeteaseStore } from '@/stores/netease';
@@ -43,12 +43,35 @@ describe('NetEase discovery', () => {
     expect(request.mock.calls.map(([op]) => op)).toEqual(['dailyPlaylists', 'dailyPlaylists', 'recommend']);
   });
 
+  it('loads public charts as playlists with ranked previews, skipping duplicate and invalid IDs', async () => {
+    activateMusicScope('netease', '');
+    request.mockResolvedValueOnce({ list: [
+      { id: 12, name: 'Chart', trackCount: 100, updateFrequency: 'Weekly',
+        coverImgUrl: '//p1.music.126.net/cover', tracks: ['A','B','C','D'].map(first => ({ first, second: 'Artist' })) },
+      { id: '12', name: 'Duplicate' }, null, { id: '1,2', name: 'Invalid' },
+      { id: 13, name: 'Another', coverImgUrl: 'https://invalid.test/image' },
+    ] });
+    const { charts } = await loadBrowsePage(route('rankings'), false);
+    expect(request).toHaveBeenCalledExactlyOnceWith('toplist');
+    expect(charts).toMatchObject([
+      { id: '12', globalCollectionId: '12', trackCount: 100, coverUrl: 'https://p1.music.126.net/cover',
+        update: 'Weekly', preview: ['A','B','C'].map(title => ({ title, artist: 'Artist' })) },
+      { id: '13', coverUrl: '', preview: [] },
+    ]);
+    request.mockResolvedValueOnce({ list: null });
+    await expect(loadBrowsePage(route('rankings'), false)).rejects.toThrow('NETEASE_INVALID');
+  });
+
   it('keeps new releases public and skips private calls when signed out', async () => {
     activateMusicScope('netease', '');
-    request.mockResolvedValueOnce({ result: [{ song: track, picUrl: '//p1.music.126.net/cover' }] });
-    expect(await loadBrowsePage(route('new-songs'), false)).toMatchObject({
-      songs: [{ ...song, coverUrl: 'https://p1.music.126.net/cover' }],
-    });
+    request.mockResolvedValueOnce({ data: [null, {
+      id: 31, name: 'Track', duration: 180000, artists: [{ name: 'Artist' }],
+      album: { name: 'Album', picUrl: '//p1.music.126.net/cover' }, privilege: { st: -1 },
+    }] });
+    expect(await newSongs(0)).toMatchObject([
+      { ...song, album: 'Album', coverUrl: 'https://p1.music.126.net/cover', isGray: true },
+    ]);
+    expect(request).toHaveBeenCalledWith('newSongs', { area: 0 });
     for (const name of ['desktop-replay', 'daily']) {
       expect(await loadBrowsePage(route(name), false)).toEqual({});
     }
@@ -63,6 +86,24 @@ describe('NetEase discovery', () => {
     expect(await stylePreferences()).toEqual([{ name: 'Jazz', ratio: '23%' }]);
     expect(await loadBrowsePage(route('daily', { tab: 'style' }), true)).toMatchObject({ songs: [song] });
     expect(request.mock.calls.map(([op]) => op)).toEqual(['stylePreference', 'categorySongs']);
+  });
+
+  it('reads NetEase categorys and tagVOList without inferring saved preferences', async () => {
+    request.mockResolvedValueOnce({ data: { categorys: [
+      { categoryId: 1, categoryName: 'Scene A', tagVOList: [
+        { categoryId: 1, tagId: 11, tagName: 'Pop' }, { tagName: 'Missing ID' },
+      ] },
+      { categoryId: 2, categoryName: 'Scene B', tagVOList: [
+        { categoryId: 2, tagId: 22, tagName: 'Jazz' },
+      ] },
+    ] } });
+    const groups = await dailyCategories();
+    expect(groups).toEqual([
+      { id: '1', name: 'Scene A', selected: false, tags: [{ id: '11', name: 'Pop', selected: false }] },
+      { id: '2', name: 'Scene B', selected: false, tags: [{ id: '22', name: 'Jazz', selected: false }] },
+    ]);
+    await expect(saveCategory(groups[0], ['22'])).rejects.toThrow('NETEASE_INVALID');
+    expect(request).toHaveBeenCalledExactlyOnceWith('categoryConfigs', {});
   });
 
   it('only submits explicitly selected, available tags and propagates failed saves', async () => {

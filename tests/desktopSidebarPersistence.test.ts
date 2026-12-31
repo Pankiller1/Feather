@@ -10,6 +10,25 @@ describe('Desktop sidebar visibility persistence', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps chart visibility independent for each platform across restarts', async () => {
+    activateMusicScope('netease', '');
+    setActivePinia(createPinia());
+    const writes = vi.spyOn(echoSystem, 'kvSetJson').mockResolvedValue();
+    const settings = useSettingsStore();
+    expect(settings.isDesktopSidebarItemVisible('rankings')).toBe(true);
+    settings.toggleDesktopSidebarItem('rankings');
+    vi.spyOn(echoSystem, 'kvGetJson').mockResolvedValueOnce(writes.mock.calls.at(-1)![1]);
+    setActivePinia(createPinia());
+    const reopened = useSettingsStore();
+    await reopened.hydrate();
+    expect(reopened.isDesktopSidebarItemVisible('rankings')).toBe(false);
+    activateMusicScope('kugou', '');
+    expect(reopened.isDesktopSidebarItemVisible('rankings')).toBe(true);
+    activateMusicScope('netease', '');
+    reopened.toggleDesktopSidebarItem('rankings');
+    expect(reopened.isDesktopSidebarItemVisible('rankings')).toBe(true);
+  });
+
   it('migrates shared choices and keeps layout edits and resets local to the active platform', async () => {
     setActivePinia(createPinia());
     vi.spyOn(echoSystem, 'kvGetJson').mockResolvedValueOnce({
@@ -22,9 +41,9 @@ describe('Desktop sidebar visibility persistence', () => {
     const settings = useSettingsStore();
     await settings.hydrate();
     activateMusicScope('netease', '8');
-    expect(settings.desktopSidebarOrder).toEqual(['daily', 'home', 'roam', 'new-songs', 'library', 'mixes', 'local', 'record']);
+    expect(settings.desktopSidebarOrder).toEqual(['daily', 'home', 'roam', 'rankings', 'new-songs', 'library', 'mixes', 'local', 'record']);
     expect(settings.desktopPinnedNavIds).toEqual(['daily']);
-    expect(settings.desktopHiddenSidebarItems).toEqual(['local', 'playlists']);
+    expect(settings.desktopHiddenSidebarItems).toEqual(['rankings', 'local', 'playlists']);
     expect(settings.isDesktopSidebarItemVisible('fm')).toBe(false);
 
     settings.desktopSidebarOrder = ['local', 'mixes'];
@@ -37,7 +56,7 @@ describe('Desktop sidebar visibility persistence', () => {
     await reopened.hydrate();
     expect(reopened.desktopSidebarOrder.slice(0, 2)).toEqual(['local', 'mixes']);
     expect(reopened.desktopPinnedNavIds).toEqual(['mixes']);
-    expect(reopened.desktopHiddenSidebarItems).toEqual(['local']);
+    expect(reopened.desktopHiddenSidebarItems).toEqual(['rankings', 'local']);
     reopened.resetDesktopSidebarItems();
     expect(reopened.desktopPinnedNavIds).toEqual([]);
     expect(reopened.desktopHiddenSidebarItems).toEqual([]);

@@ -5,7 +5,7 @@ export const navSections = {
   library: ['library', 'mixes', 'local', 'cloud', 'recent', 'replay', 'record'],
 };
 export const defaultNavOrder = [...navSections.discover, ...navSections.library];
-const neteaseNav = ['home', 'daily', 'roam', 'new-songs', 'library', 'mixes', 'local', 'record'];
+const neteaseNav = ['home', 'daily', 'roam', 'rankings', 'new-songs', 'library', 'mixes', 'local', 'record'];
 
 export function sidebarItemAvailable(platform: MusicPlatform, id: string) {
   return id === 'playlists' || (platform === 'netease' ? neteaseNav.includes(id) : !['roam', 'record'].includes(id) && defaultNavOrder.includes(id));

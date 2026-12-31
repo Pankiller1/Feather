@@ -35,7 +35,7 @@ export function useReplayCatalog() {
       void player.playSong(song);
       return;
     }
-    ui.showToast(tr('这台 Mac 上找不到此版本', '這台 Mac 上找不到此版本', 'This recording is unavailable on this Mac.'), 5000, {
+    ui.showToast(tr('本机上找不到此版本', '本機上找不到此版本', 'This recording is unavailable on this device.'), 5000, {
       actionLabel: tr('搜索', '搜尋', 'Search'),
       onAction: () => void router.push({ path: '/search', query: { q: [stat.title, stat.artist].join(' ') } }),
     });

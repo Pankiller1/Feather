@@ -45,7 +45,7 @@ const presetText = computed(() => ({
   rediscover: [tr('遗忘的喜欢','遺忘的喜歡','Old Favorites'), tr('90 天没听的红心歌曲','90 天沒聽的喜愛歌曲','Favorites you haven’t heard in 90 days')],
   unheard: [tr('尚未聆听','尚未聆聽','Unplayed'), tr('还没有有效播放记录的歌','還沒有有效播放記錄的歌曲','Songs with no counted plays')],
   midnight: [tr('深夜循环','深夜循環','After Hours'), tr('夜里十点到清晨五点的常听曲目','夜裡十點到清晨五點的常聽曲目','Your favorites from 10 pm to 5 am')],
-  lossless: [tr('无损精选','無損精選','Lossless Favorites'), tr('喜欢的本地无损音乐','喜歡的本機無損音樂','Liked lossless tracks on this Mac')],
+  lossless: [tr('无损精选','無損精選','Lossless Favorites'), tr('喜欢的本机无损音乐','喜歡的本機無損音樂','Liked lossless tracks on this device')],
   anniversary: [tr('那年今日','那年今日','A Year Ago'), tr('去年这个月听过的歌','去年這個月聽過的歌曲','What you played this month last year')],
 }));
 
@@ -141,7 +141,7 @@ function play(songs: Song[], shuffle = false) {
           </div>
         </section>
         <p v-if="sections.every(section => !section.items.length)" class="note">{{ tr('没有匹配的歌单','沒有相符的播放列表','No matching playlists') }}</p>
-        <p class="note">{{ tr('根据这台 Mac 上的播放记录、喜欢和已有曲库自动整理。保存的队列和 Replay 歌单会出现在这里。','根據這台 Mac 上的播放記錄、喜愛和現有曲庫自動整理。儲存的佇列和 Replay 播放列表會顯示在這裡。','Based on this Mac’s listening history, favorites and library. Saved queues and Replay playlists appear here.') }}</p>
+        <p class="note">{{ tr('根据本机的播放记录、喜欢的歌曲和现有曲库自动整理。保存的队列和 Replay 歌单会出现在这里。','根據本機的播放紀錄、喜愛的歌曲和現有曲庫自動整理。儲存的佇列和 Replay 播放列表會顯示在這裡。','Automatically organized using listening history, favorites, and the music library on this device. Saved queues and Replay playlists appear here.') }}</p>
       </template>
       <template v-else>
         <div class="mix-hero">

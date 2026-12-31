@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 #[derive(Deserialize)]
 #[serde(tag = "operation", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
-    NewSongs,
+    Toplist {},
+    NewSongs { area: u8 },
     DailyPlaylists,
     StylePreference,
     CategoryConfigs,
@@ -43,12 +44,21 @@ impl Request {
         uid: &str,
         q: Query,
     ) -> Result<Value> {
-        if !matches!(self, Self::NewSongs) && uid.is_empty() {
+        if !matches!(self, Self::Toplist {} | Self::NewSongs { .. }) && uid.is_empty() {
             return Err(AUTH);
         }
         let api = state.api();
         match self {
-            Self::NewSongs => body(api.personalized_newsong(&q.param("limit", "30"))).await,
+            Self::Toplist {} => {
+                let mut res = body(api.toplist_detail(&q)).await?;
+                Ok(json!({"list": res["list"].take()}))
+            }
+            Self::NewSongs { area } => {
+                if !matches!(area, 0 | 7 | 96 | 16 | 8) {
+                    return Err(INVALID);
+                }
+                body(api.top_song(&q.param("type", &area.to_string()))).await
+            }
             Self::DailyPlaylists => body(api.recommend_resource(&q)).await,
             Self::StylePreference => {
                 let mut res = body(api.style_preference(&q)).await?;
@@ -129,6 +139,33 @@ mod tests {
     use super::*;
     use crate::netease::CatalogRequest;
     use crate::storage::tests::test_storage;
+
+    #[test]
+    fn toplist_only_accepts_the_public_directory_request() {
+        assert!(matches!(
+            serde_json::from_value::<CatalogRequest>(json!({"operation":"toplist"})),
+            Ok(CatalogRequest::Discovery(Request::Toplist {}))
+        ));
+        assert!(serde_json::from_value::<CatalogRequest>(
+            json!({"operation":"toplist", "uid":"3"})
+        )
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn new_songs_validates_public_regions_before_requesting() {
+        for area in [0, 7, 96, 16, 8] {
+            let req = json!({"operation":"newSongs","area":area});
+            assert!(matches!(
+                serde_json::from_value::<CatalogRequest>(req),
+                Ok(CatalogRequest::Discovery(Request::NewSongs { area: parsed })) if parsed == area
+            ));
+        }
+        let result = Request::NewSongs { area: 99 }
+            .run(&NeteaseState::default(), &test_storage(), "", Query::new())
+            .await;
+        assert_eq!(result, Err(INVALID));
+    }
 
     #[tokio::test]
     async fn private_discovery_uses_session_identity_and_requires_explicit_reporting_consent() {

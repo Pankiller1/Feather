@@ -166,7 +166,8 @@ const sections = computed(() => {
     { id: 'pinned', label: tr('置顶','置頂','Pinned'), items: items(groups.pinned) },
     { id: 'discover', label: t('desktop.nav.discover'), items: items(groups.discover) },
     { id: 'library', label: t('desktop.nav.librarySection'), items: items(groups.library) },
-  ].filter(section => section.items.length);
+  ].filter(section => section.items.length ||
+    (!kugouActive.value && !desktop.sidebarCompact && section.id === 'discover'));
 });
 
 const pinnedExtensionNav = computed(() => {
@@ -451,9 +452,18 @@ onUnmounted(() => {
       <div v-for="section in sections" :key="section.id">
         <div
           v-if="!desktop.sidebarCompact"
-          class="px-2.5 pb-1.5 text-[11.5px] font-semibold text-[var(--text-secondary)]"
+          class="flex items-center justify-between px-2.5 pb-1.5 text-[11.5px] font-semibold text-[var(--text-secondary)]"
         >
           {{ section.label }}
+          <DesktopActionMenu v-if="!kugouActive && section.id === 'discover'" compact
+            :label="tr('发现栏目设置', '探索欄目設定', 'Discovery settings')">
+            <button type="button" class="dt-menu-item" data-toggle-netease-rankings
+              :aria-pressed="settings.isDesktopSidebarItemVisible('rankings')"
+              @click="settings.toggleDesktopSidebarItem('rankings')">
+              <Icon :icon="iconCheck" class="size-4" :class="{ invisible: !settings.isDesktopSidebarItemVisible('rankings') }" />
+              {{ tr('显示排行榜', '顯示排行榜', 'Show charts') }}
+            </button>
+          </DesktopActionMenu>
         </div>
         <div class="space-y-0.5">
           <button

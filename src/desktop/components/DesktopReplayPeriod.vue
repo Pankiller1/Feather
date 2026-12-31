@@ -90,7 +90,7 @@ const memories = computed(() => {
   const list: { title: string; text: string; detail: string }[] = [];
   if (first) {
     const date = new Date(first.firstPlayedAt).toLocaleDateString(effectiveLocale.value, { month: 'short', day: 'numeric' });
-    list.push({ title: tr('本机初听记录', '本機初聽紀錄', 'First logged on this Mac'), text: first.song.title, detail: date + ' · ' + first.song.artist });
+    list.push({ title: tr('本机初听记录', '本機初聽紀錄', 'First logged on this device'), text: first.song.title, detail: date + ' · ' + first.song.artist });
   }
   if (repeat) list.push({
     title: tr('连续重听', '連續重聽', 'On repeat'), text: repeat.song.title,

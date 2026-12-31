@@ -28,8 +28,10 @@ import { stylePreferences } from '@/services/netease/discovery';
 import NeteaseDailyPreferences from '../netease/NeteaseDailyPreferences.vue';
 import NeteaseDailyBanner from '../netease/NeteaseDailyBanner.vue';
 import NeteasePlaylistActions from '../netease/NeteasePlaylistActions.vue';
+import NeteaseCharts from '../netease/NeteaseCharts.vue';
 import NeteaseTracks from '../netease/NeteaseTracks.vue';
 import { browseRequest } from '../netease/browse';
+import { showHeartbeatActions } from '../netease/features';
 import { useNeteaseBrowsePage } from '../netease/useNeteaseBrowsePage';
 
 const router = useRouter();
@@ -75,9 +77,9 @@ const title = computed(() => {
       const nickname = account.loggedIn && account.profile?.nickname;
       return nickname ? greeting + tr('，', '，', ', ') + nickname : t('platforms.netease');
     }
+    case 'rankings': return t('desktop.nav.rankings');
     case 'library': return t('library.title');
     case 'daily': return t('library.daily');
-    case 'new-songs': return tr('推荐新歌', '推薦新歌', 'New releases');
     case 'desktop-replay': return tr('听歌档案', '聽歌檔案', 'Listening history');
     case 'search': return keywords || t('search.hotTitle');
     case 'playlist': return result.value.detail?.name || t('playlist.defaultName');
@@ -102,16 +104,18 @@ const groups = computed(() => {
 });
 const countLabel = computed(() => {
   if ((busy.value && !result.value.detail) || failed.value || needsLogin.value || name === 'home') return '';
-  const { total, songs, playlists } = result.value;
+  const { total, songs, playlists, charts } = result.value;
+  if (charts) return t('desktop.rankings.chartsUnit', { count: charts.length });
   if (songs) return t('common.songsCount', { count: total ?? songs.length });
   if (playlists) return t('desktop.library.playlistCount', { count: total ?? playlists.length });
   return '';
 });
 const emptyLabel = computed(() => {
   if (name === 'library' && !filter.value.trim()) return t('library.emptyPlaylists');
+  if (name === 'rankings') return t('desktop.rankings.emptyError');
   if (name === 'playlist') return t('playlist.empty');
   if (name === 'desktop-replay') return tr('这段时间还没有听歌记录', '這段時間還沒有聽歌紀錄', 'No plays for this period yet.');
-  if (name === 'daily' || name === 'new-songs') return t('desktop.table.empty');
+  if (name === 'daily') return t('desktop.table.empty');
   if (name === 'home') return tr('暂时没有推荐歌单', '暫時沒有推薦歌單', 'No playlist recommendations yet');
   return t('search.noResults');
 });
@@ -256,7 +260,7 @@ function jumpToPage(event: Event) {
       </DesktopEmptyState>
       <div v-else-if="busy && !result.detail" role="status" class="space-y-3">
         <span class="sr-only">{{ t('common.loading') }}</span>
-        <div v-if="name === 'library' || name === 'home' || (name === 'search' && tab === 'playlists')" class="dt-cover-grid">
+        <div v-if="name === 'library' || name === 'home' || name === 'rankings' || (name === 'search' && tab === 'playlists')" class="dt-cover-grid">
           <div v-for="i in 6" :key="i" class="aspect-square dt-skeleton-shimmer rounded-xl" />
         </div>
         <template v-else>
@@ -291,7 +295,7 @@ function jumpToPage(event: Event) {
               <Icon :icon="iconShuffle" class="size-4" />{{ t('desktop.hero.shuffle') }}
             </button>
             <button
-              v-if="heartbeatSeed" type="button" data-netease-heartbeat
+              v-if="showHeartbeatActions && heartbeatSeed" type="button" data-netease-heartbeat
               class="play-action dt-spring-press bg-[var(--bg-subtle)] hover:bg-[var(--dt-selected-row)] am-accent-text"
               :disabled="player.radioLoading" :title="t('desktop.netease.startHeartbeat') + ' · ' + heartbeatSeed.title"
               @click="startHeartbeat"
@@ -323,6 +327,9 @@ function jumpToPage(event: Event) {
             </span>
           </button>
         </div>
+        <NeteaseCharts v-else-if="result.charts?.length" :charts="result.charts"
+                       @open="id => router.push({ name: 'playlist', params: { id } })"
+                       @play="chart => play(undefined, false, chart)" />
         <NeteaseTracks v-else-if="result.songs?.length" :songs="result.songs" :playlist="result.detail"
                        :plays="result.plays" :on-daily-dislike="name === 'daily' ? dislike : undefined"
                        :offset="(page - 1) * size" :active-index="activeIndex" @play="play" @enqueue="enqueue" />

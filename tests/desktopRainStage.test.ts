@@ -137,6 +137,45 @@ describe('Endless Rain', () => {
     }
   });
 
+  it.each([
+    { w: 1600, h: 900, vertical: false, text: '窗外落下的雨' },
+    { w: 540, h: 960, vertical: true, text: '窗外落下的雨' },
+  ])('keeps a short phrase on one reading path at $w × $h', ({ w, h, vertical, text }) => {
+    const [line] = prepareStageCues([{ text, startMs: 1000, endMs: 4200 }]);
+    const glyphs = rainGlyphLayout(line, w, h, 'standard', true);
+    expect(glyphs.map(g => g.text).join('')).toBe(text);
+    for (const [i, next] of glyphs.slice(1).entries()) {
+      const prev = glyphs[i];
+      if (vertical) expect(next.y - prev.y).toBeGreaterThan((prev.height + next.height) / 2);
+      else expect(next.x - prev.x).toBeGreaterThan((prev.width + next.width) / 2);
+    }
+  });
+
+  it.each([
+    { w: 1280, h: 720, vertical: false, text: '窗边的水滴，沿着玻璃画出一条蜿蜒的小路。' },
+    { w: 480, h: 800, vertical: true, text: '窗边的水滴，沿着玻璃画出一条蜿蜒的小路。' },
+    { w: 480, h: 800, vertical: false, text: '雨落，Don’t stop, it’s a rain-soaked night.' },
+  ])('wraps into ordered, non-overlapping bands at $w × $h ($vertical)', ({ w, h, vertical, text }) => {
+    const [line] = prepareStageCues([{ text, startMs: 1700, endMs: 8200 }]);
+    const glyphs = rainGlyphLayout(line, w, h, 'xlarge', true);
+    expect(glyphs.map(g => g.text)).toEqual(rainWritingLine(line, true).words.map(t => t.text));
+    let end = 0, bandEnd = 0, previousBandEnd = 0;
+    for (const g of glyphs) {
+      const [along, across, length, breadth] = vertical ? [g.y, g.x, g.height, g.width] : [g.x, g.y, g.width, g.height];
+      if (along < end) {
+        previousBandEnd = bandEnd;
+        end = 0;
+      }
+      expect(along - length / 2).toBeGreaterThan(end);
+      expect(across - breadth / 2).toBeGreaterThan(previousBandEnd);
+      expect(g.x + g.width / 2).toBeLessThanOrEqual(w * .93 + 1e-6);
+      expect(g.y + g.height / 2).toBeLessThanOrEqual(h * .73 + 1e-6);
+      end = along + length / 2;
+      bandEnd = Math.max(bandEnd, across + breadth / 2);
+    }
+    expect(previousBandEnd).toBeGreaterThan(0);
+  });
+
   it('scatters complete glyphs at stable random positions without overlapping', () => {
     const cue = prepareStageCues([
       { text: '晚霞寄来一封信', startMs: 1000, endMs: 5200,

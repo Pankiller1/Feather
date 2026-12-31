@@ -55,14 +55,15 @@ it('offers only supported sidebar destinations in each platform’s appearance s
   expect(netease).toContain('每日推荐');
   expect(netease).toContain('私人漫游');
   const sidebar = await render();
-  for (const label of ['私人漫游', '推荐新歌', '听歌档案']) {
+  for (const label of ['私人漫游', '排行榜', '新歌速递', '听歌档案']) {
     expect(sidebar).toContain(label);
     expect(netease).toContain(label);
   }
+  expect(sidebar).toContain('发现栏目设置');
   expect(sidebar).not.toContain('最近播放');
   expect(netease).not.toContain('每日精选');
   expect(Array.from(netease.matchAll(/data-sidebar-toggle-item="([^"]+)"/g), m => m[1]))
-    .toEqual(['home', 'daily', 'roam', 'new-songs', 'library', 'mixes', 'local', 'record', 'playlists']);
+    .toEqual(['home', 'daily', 'roam', 'rankings', 'new-songs', 'library', 'mixes', 'local', 'record', 'playlists']);
 
   activateMusicScope('kugou', '');
   const kugou = await renderSettings();

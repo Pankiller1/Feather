@@ -4,6 +4,7 @@ import { renderToString } from 'vue/server-renderer';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { browseRequest, loadBrowsePage } from '@/desktop/netease/browse';
+import NeteaseCharts from '@/desktop/netease/NeteaseCharts.vue';
 import NeteaseTracks from '@/desktop/netease/NeteaseTracks.vue';
 import DesktopNeteaseView from '@/desktop/views/DesktopNeteaseView.vue';
 import { useNeteaseStore } from '@/stores/netease';
@@ -49,6 +50,20 @@ describe('NetEase desktop browsing', () => {
     vi.mocked(neteaseCatalog.getUserPlaylists).mockResolvedValue([playlist]);
     expect((await open('daily', true)).songs).toEqual([song]);
     expect((await open('library', true)).playlists).toEqual([playlist]);
+  });
+
+  it('shows featured charts with previews and keeps the remaining charts playable', async () => {
+    const pinia = createPinia();
+    useSettingsStore(pinia).locale = 'zh-CN';
+    const charts = [
+      { ...playlist, name: '热歌榜', update: '更新14首', preview: [{ title: '<Song>', artist: 'Artist' }] },
+      { ...playlist, id: '43', name: '古典榜', update: '每周更新', preview: [] },
+    ];
+    const html = await renderToString(createSSRApp(NeteaseCharts, { charts }).use(pinia));
+    for (const text of ['热门榜单', '更新14首', '&lt;Song&gt;', '更多榜单', '每周更新', '播放 · 热歌榜', '播放 · 古典榜']) {
+      expect(html).toContain(text);
+    }
+    expect(html.match(/data-desktop-cover-card/g)).toHaveLength(1);
   });
 
   it('restores a long playlist via its route page without requesting the full song list', async () => {

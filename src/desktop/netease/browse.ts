@@ -1,5 +1,5 @@
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
-import { categorySongs, dailyPlaylists, listeningRecord, newSongs } from '@/services/netease/discovery';
+import { categorySongs, dailyPlaylists, getCharts, listeningRecord, type NeteaseChart } from '@/services/netease/discovery';
 import { getScopeRevision } from '@/services/providers/context';
 import type { HotSearchItem, PlaylistSummary, Song } from '@/types/music';
 import {
@@ -26,6 +26,7 @@ export function browseRequest(route: Pick<RouteLocationNormalizedLoaded, 'name' 
 
 export interface BrowseResult {
   hot?: HotSearchItem[];
+  charts?: NeteaseChart[];
   playlists?: PlaylistSummary[];
   detail?: PlaylistSummary;
   songs?: Song[];
@@ -52,8 +53,8 @@ export async function loadBrowsePage(
       }
       return { playlists: await getRecommendedPlaylists() };
     }
-    case 'new-songs':
-      return { songs: await newSongs() };
+    case 'rankings':
+      return { charts: await getCharts() };
     case 'desktop-replay':
       return listeningRecord(request.weekly);
     case 'library':

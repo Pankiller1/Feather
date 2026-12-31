@@ -1,4 +1,4 @@
-import type { Song } from '@/types/music';
+import type { PlaylistSummary, Song } from '@/types/music';
 import { requestNetease } from './bridge';
 import { cover, idOf, playlist, row, rows, song, text } from './catalog';
 import { getMusicScope } from '@/services/providers/context';
@@ -29,8 +29,29 @@ export async function dailyPlaylists() {
   return rows(recommend).filter(item => idOf(item.id) && text(item.name)).map(playlist);
 }
 
-export async function newSongs() {
-  return songs((await requestNetease('newSongs')).result);
+export type NeteaseChart = PlaylistSummary & {
+  update: string;
+  preview: { title: string; artist: string }[];
+};
+
+export async function getCharts(): Promise<NeteaseChart[]> {
+  const { list } = await requestNetease('toplist');
+  if (!Array.isArray(list)) throw new Error('NETEASE_INVALID');
+  const seen = new Set<string>();
+  return rows(list).flatMap(item => {
+    const chart = playlist(item);
+    if (!chart.id || !chart.name || seen.has(chart.id)) return [];
+    seen.add(chart.id);
+    const preview = rows(item.tracks).slice(0, 3)
+      .map(track => ({ title: text(track.first), artist: text(track.second) }))
+      .filter(track => track.title);
+    return [{ ...chart, update: text(item.updateFrequency), preview }];
+  });
+}
+
+// /top/song returns a flat data array, including album, artists and privilege.
+export async function newSongs(area: 0 | 7 | 96 | 16 | 8) {
+  return songs((await requestNetease('newSongs', { area })).data);
 }
 
 export async function stylePreferences() {
@@ -60,7 +81,8 @@ export interface DailyCategory {
 export async function dailyCategories(): Promise<DailyCategory[]> {
   const { data } = await personal('categoryConfigs');
   const root = row(data);
-  const groups = Array.isArray(data) ? data : root.categories ?? root.categoryList ??
+  // NetEase spells the scene list "categorys" and nests its tags under "tagVOList".
+  const groups = Array.isArray(data) ? data : root.categorys ?? root.categories ?? root.categoryList ??
     root.categoryConfigs ?? root.configs ?? root.configList ?? root.list;
   const selected = row(root.selectedConfig ?? root.userConfig);
   const categories = rows(groups).flatMap(item => {
@@ -68,7 +90,7 @@ export async function dailyCategories(): Promise<DailyCategory[]> {
     const name = text(item.categoryName ?? item.name ?? item.title);
     const selectedIds = item.selectedTagIds ?? selected.tagIds ?? root.selectedTagIds;
     const ids = new Set(Array.isArray(selectedIds) ? selectedIds.map(idOf) : []);
-    const tags = rows(item.tags ?? item.tagList ?? item.tagConfigs ?? root.tags).flatMap(tag => {
+    const tags = rows(item.tagVOList ?? item.tags ?? item.tagList ?? item.tagConfigs ?? root.tags).flatMap(tag => {
       const id = idOf(tag.tagId ?? tag.id);
       const name = text(tag.tagName ?? tag.name ?? tag.title);
       return id && name ? [{ id, name, selected: ids.has(id) || tag.selected === true || tag.checked === true }] : [];
