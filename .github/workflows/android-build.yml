@@ -63,7 +63,7 @@ jobs:
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
-            echo "Permanent MELUNE signing keystore ready."
+            echo "Permanent Feather signing keystore ready."
           elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing on a release tag build! Refusing to publish an ephemeral-key APK."
             exit 1
@@ -83,7 +83,7 @@ jobs:
           if [ -f app/release.keystore ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
             ./gradlew :app:assembleRelease
             VER="${{ github.ref_name }}"
-            cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/MELUNE-${VER}-release.apk"
+            cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/Feather-${VER}-release.apk"
           fi
 
       - name: Verify APK Signing Certificate Fingerprint
@@ -100,15 +100,15 @@ jobs:
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MELUNE-Release-APK
-          path: android/app/build/outputs/apk/release/MELUNE-*-release.apk
+          name: Feather-Release-APK
+          path: android/app/build/outputs/apk/release/Feather-*-release.apk
           if-no-files-found: ignore
           retention-days: 30
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MELUNE-Debug-APK
+          name: Feather-Debug-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
 
@@ -118,7 +118,7 @@ jobs:
         run: |
           export TAG="${{ github.ref_name }}"
           export VER="${TAG#v}"
-          export APK_NAME="MELUNE-${TAG}-release.apk"
+          export APK_NAME="Feather-${TAG}-release.apk"
           APK_PATH="android/app/build/outputs/apk/release/${APK_NAME}"
           export APK_SIZE=$(stat -c%s "$APK_PATH")
           export APK_SHA=$(sha256sum "$APK_PATH" | awk '{print $1}')
@@ -138,15 +138,15 @@ jobs:
             const fs = require("fs");
             const isPre = process.env.IS_PRERELEASE === "true";
             const fallbackNote = isPre
-              ? `弥音 · MELUNE ${process.env.TAG} Beta 尝鲜版发布（支持大陆多路加速下载与 SHA-256 完整性校验），欢迎抢先体验并反馈建议。`
-              : `弥音 · MELUNE ${process.env.TAG} 正式发布（支持大陆多路加速下载与 SHA-256 完整性校验），建议立即更新体验最新优化。`;
+              ? `Feather ${process.env.TAG} Beta 尝鲜版发布（支持大陆多路加速下载与 SHA-256 完整性校验），欢迎抢先体验并反馈建议。`
+              : `Feather ${process.env.TAG} 正式发布（支持大陆多路加速下载与 SHA-256 完整性校验），建议立即更新体验最新优化。`;
             const extractedNotes = (process.env.RELEASE_NOTES || "").trim() || fallbackNote;
             const payload = {
               version: process.env.VER,
               tag: process.env.TAG,
               channel: process.env.CHANNEL,
               prerelease: isPre,
-              title: isPre ? `弥音 · MELUNE ${process.env.TAG} (Beta)` : `弥音 · MELUNE ${process.env.TAG}`,
+              title: isPre ? `Feather ${process.env.TAG} (Beta)` : `Feather ${process.env.TAG}`,
               publishedAt: process.env.PUB_DATE,
               releaseNotes: extractedNotes,
               htmlUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/tag/${process.env.TAG}`,
@@ -172,7 +172,7 @@ jobs:
           body_path: dist-updates/release-notes.md
           prerelease: ${{ steps.gen_manifest.outputs.prerelease == 'true' }}
           files: |
-            android/app/build/outputs/apk/release/MELUNE-*-release.apk
+            android/app/build/outputs/apk/release/Feather-*-release.apk
             dist-updates/*.json
 
       - name: Publish updates branch & Purge jsDelivr CDN

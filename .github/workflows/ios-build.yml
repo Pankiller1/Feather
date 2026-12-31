@@ -50,7 +50,7 @@ jobs:
           cd ios/App
           pod install --repo-update
 
-      - name: Compile Pure-Swift MELUNE iOS Release Bundle (Unsigned arm64)
+      - name: Compile Pure-Swift Feather iOS Release Bundle (Unsigned arm64)
         run: |
           xcodebuild \
             -workspace ios/App/App.xcworkspace \
@@ -104,7 +104,7 @@ jobs:
           cp -R "$APP_DIR" "$OUT_DIR/stage/Payload/App.app"
           find "$OUT_DIR/stage/Payload" -name ".DS_Store" -delete
 
-          IPA_NAME="MELUNE-v${VER}-iOS-Unsigned.ipa"
+          IPA_NAME="Feather-v${VER}-iOS-Unsigned.ipa"
           IPA_PATH="$OUT_DIR/$IPA_NAME"
           (cd "$OUT_DIR/stage" && zip -qry -9 "$IPA_PATH" Payload)
           rm -rf "$OUT_DIR/stage"
@@ -116,7 +116,7 @@ jobs:
           echo "${IPA_SHA}  ${IPA_NAME}  (${IPA_MB} MB)" > "$OUT_DIR/SHA256SUMS.txt"
 
           cat > "$OUT_DIR/release-notes.md" <<EOF
-          ### 弥音 · MELUNE iOS & iPadOS ${RAW_TAG}（纯 Swift 原生旗舰无损版 · iPhone & iPad 通用）
+          ### Feather iOS & iPadOS ${RAW_TAG}（纯 Swift 原生旗舰无损版 · iPhone & iPad 通用）
 
           - **单一通用 \`.ipa\`（iPhone + iPadOS 15.0+）**：iPad 横屏/分屏自动展开原生液态玻璃双栏，并新增外接妙控键盘快捷键（\`Space\` 播放/暂停、\`⌘F\` 搜索、\`⌘←/→\` 切歌、\`Esc\` 关闭浮层）。
           - **纯 Swift 双 Deck \`AVAudioEngine\` + \`Accelerate/vDSP\` 音频内核**：硬件解码无损 FLAC / ALAC / WAV / MP3 / AAC，内置 10 段参数均衡器（31Hz–16kHz）、实时 Mid-Side 人声消除、空间音频混响、真正等功率双 Deck 交叉淡入淡出与 0ms 无缝切歌。
@@ -147,7 +147,7 @@ jobs:
             const ipaName = process.env.IPA_NAME;
             const ipaSize = Number(process.env.IPA_SIZE);
             const ipaUrl = `https://github.com/${repo}/releases/download/${tag}/${ipaName}`;
-            const iconUrl = `https://cdn.jsdelivr.net/gh/${repo}@main/docs/icons/melune-icon-1024.png`;
+            const iconUrl = `https://cdn.jsdelivr.net/gh/${repo}@main/design/feather-air/line/Feather.png`;
             const sourceUrl = `https://cdn.jsdelivr.net/gh/${repo}@updates/altstore-source.json`;
             const notes = fs.readFileSync(path.join(outDir, "release-notes.md"), "utf8").trim();
 
@@ -157,7 +157,7 @@ jobs:
               platform: "ios",
               channel: process.env.CHANNEL,
               prerelease: isPre,
-              title: isPre ? `弥音 · MELUNE iOS & iPadOS v${ver} (Beta)` : `弥音 · MELUNE iOS & iPadOS v${ver}`,
+              title: isPre ? `Feather iOS & iPadOS v${ver} (Beta)` : `Feather iOS & iPadOS v${ver}`,
               publishedAt: pubDate,
               releaseNotes: notes,
               htmlUrl: `https://github.com/${repo}/releases/tag/${tag}`,
@@ -175,19 +175,19 @@ jobs:
 
             const altstoreVersionNote = `v${ver}（iPhone & iPadOS 15.0+ 通用正式版）：新增已关注歌手、登录风控自救、插件 iOS 平台过滤、iPad 妙控键盘快捷键、Aa 歌词外观定制、网易云 YRC 逐字歌词同源对齐、收藏歌单修复与播放进度记忆。`;
             const altstoreSource = {
-              name: "弥音 · MELUNE 官方软件源",
-              identifier: "com.xhd2005.puretone.source",
+              name: "Feather 官方软件源",
+              identifier: "com.pankiller.feather.source",
               subtitle: "iPhone & iPadOS 15.0+ 通用 · 纯 Swift 液态玻璃无损音乐客户端",
-              description: "弥音 · MELUNE 官方自签软件源：一次添加至 SideStore / AltStore / Feather / ESign / KSign，后续无线续签与一键覆盖升级新版。",
+              description: "Feather 官方自签软件源：一次添加至 SideStore / AltStore / Feather / ESign / KSign，后续无线续签与一键覆盖升级新版。",
               iconURL: iconUrl,
               website: `https://github.com/${repo}`,
               tintColor: "#3456be",
               featuredApps: ["com.xhd2005.puretone"],
               apps: [
                 {
-                  name: "弥音 · MELUNE",
+                  name: "Feather",
                   bundleIdentifier: "com.xhd2005.puretone",
-                  developerName: "Hayden Xue (@HaydenXue)",
+                  developerName: "Feather contributors",
                   subtitle: "iPhone & iPad 通用 · 液态玻璃无损开源音乐客户端",
                   localizedDescription: "专为苹果生态打造的开源免费无广告音乐客户端：纯 Swift 双 Deck AVAudioEngine 无损解码、画中画悬浮歌词（PiP）、AirPlay 2 隔空投屏、iPad 液态玻璃双栏与妙控键盘快捷键，原生兼容多音源与私人云盘。",
                   iconURL: iconUrl,
@@ -226,9 +226,9 @@ jobs:
       - name: Upload iOS Unsigned IPA Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MELUNE-iOS-Unsigned-IPA
+          name: Feather-iOS-Unsigned-IPA
           path: |
-            dist-ios-release/MELUNE-*.ipa
+            dist-ios-release/Feather-*.ipa
             dist-ios-release/SHA256SUMS.txt
             dist-ios-release/ios-*.json
             dist-ios-release/altstore-source.json
@@ -238,12 +238,12 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/ios-v')
         uses: softprops/action-gh-release@v2
         with:
-          name: "弥音 · MELUNE iOS ${{ steps.package_release.outputs.tag }}"
+          name: "Feather iOS ${{ steps.package_release.outputs.tag }}"
           body_path: dist-ios-release/release-notes.md
           prerelease: ${{ steps.package_release.outputs.prerelease == 'true' }}
           make_latest: false
           files: |
-            dist-ios-release/MELUNE-*.ipa
+            dist-ios-release/Feather-*.ipa
             dist-ios-release/SHA256SUMS.txt
             dist-ios-release/ios-*.json
             dist-ios-release/altstore-source.json

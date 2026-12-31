@@ -132,29 +132,29 @@ jobs:
           if (-not (Test-Path $binExe)) { throw "Release binary not found: $binExe" }
 
           # Assemble Portable ZIP
-          $portableStage = Join-Path $outDir "MELUNE-v$ver-Windows-x64-Portable"
+          $portableStage = Join-Path $outDir "Feather-v$ver-Windows-x64-Portable"
           New-Item -ItemType Directory -Force -Path $portableStage | Out-Null
-          Copy-Item $binExe (Join-Path $portableStage "MELUNE.exe") -Force
+          Copy-Item $binExe (Join-Path $portableStage "Feather.exe") -Force
           $wv2 = Join-Path $PWD "src-tauri\resources\WebView2Loader.dll"
           if (Test-Path $wv2) {
             Copy-Item $wv2 (Join-Path $portableStage "WebView2Loader.dll") -Force
           }
           @(
-            "弥音 · MELUNE Desktop v$ver (Windows x64 绿色便携版)",
+            "Feather Desktop v$ver (Windows x64 绿色便携版)",
             "============================================================",
-            "1. 双击 MELUNE.exe 即可直接运行，无需安装，零后端零遥测。",
-            "2. 请保持 WebView2Loader.dll 与 MELUNE.exe 位于同一目录。",
+            "1. 双击 Feather.exe 即可直接运行，无需安装，零后端零遥测。",
+            "2. 请保持 WebView2Loader.dll 与 Feather.exe 位于同一目录。",
             "3. PC 端更新通道独立订阅 desktop-beta.json / desktop-latest.json，与手机 APK 物理隔离。"
           ) | Set-Content -Path (Join-Path $portableStage "使用说明.txt") -Encoding UTF8
 
-          $portableZipName = "MELUNE-v$ver-Windows-x64-Portable.zip"
+          $portableZipName = "Feather-v$ver-Windows-x64-Portable.zip"
           $portableZipPath = Join-Path $outDir $portableZipName
           Compress-Archive -Path "$portableStage\*" -DestinationPath $portableZipPath -Force
 
           # Copy NSIS Setup EXE
           $nsisExe = Get-ChildItem -Path (Join-Path $releaseDir "bundle\nsis") -Filter "*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $nsisExe) { throw "NSIS setup installer not found" }
-          $setupName = "MELUNE-v$ver-x64-setup.exe"
+          $setupName = "Feather-v$ver-x64-setup.exe"
           $setupPath = Join-Path $outDir $setupName
           Copy-Item $nsisExe.FullName $setupPath -Force
 
@@ -179,7 +179,7 @@ jobs:
             }
           }
           if (-not $notes) {
-            $notes = "弥音 · MELUNE PC 桌面端 $rawTag 发布（Windows x64 安装版 + 绿色便携版，附带 SHA-256 完整性校验）。"
+            $notes = "Feather PC 桌面端 $rawTag 发布（Windows x64 安装版 + 绿色便携版，附带 SHA-256 完整性校验）。"
           }
           Set-Content -Path (Join-Path $outDir "release-notes.md") -Value $notes -Encoding UTF8
 
@@ -191,7 +191,7 @@ jobs:
             platform             = "desktop"
             channel              = $channel
             prerelease           = ($isPre -eq "true")
-            title                = if ($isPre -eq "true") { "弥音 · MELUNE Desktop v$ver (Beta)" } else { "弥音 · MELUNE Desktop v$ver" }
+            title                = if ($isPre -eq "true") { "Feather Desktop v$ver (Beta)" } else { "Feather Desktop v$ver" }
             publishedAt          = $pubDate
             releaseNotes         = $notes
             htmlUrl              = "https://github.com/$repo/releases/tag/$rawTag"
@@ -221,10 +221,10 @@ jobs:
         if: github.event_name == 'push' || inputs.tag
         uses: actions/upload-artifact@v4
         with:
-          name: MELUNE-Desktop-Windows-x64
+          name: Feather-Desktop-Windows-x64
           path: |
-            dist-desktop-release/MELUNE-*.exe
-            dist-desktop-release/MELUNE-*.zip
+            dist-desktop-release/Feather-*.exe
+            dist-desktop-release/Feather-*.zip
             dist-desktop-release/SHA256SUMS.txt
             dist-desktop-release/desktop-*.json
           retention-days: 30
@@ -233,13 +233,13 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         uses: softprops/action-gh-release@v2
         with:
-          name: "弥音 · MELUNE Desktop ${{ steps.package_release.outputs.tag }}"
+          name: "Feather Desktop ${{ steps.package_release.outputs.tag }}"
           body_path: dist-desktop-release/release-notes.md
           prerelease: ${{ steps.package_release.outputs.prerelease == 'true' }}
           make_latest: false
           files: |
-            dist-desktop-release/MELUNE-*.exe
-            dist-desktop-release/MELUNE-*.zip
+            dist-desktop-release/Feather-*.exe
+            dist-desktop-release/Feather-*.zip
             dist-desktop-release/SHA256SUMS.txt
             dist-desktop-release/desktop-*.json
 
