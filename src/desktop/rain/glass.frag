@@ -12,6 +12,8 @@ uniform vec3 pen;
 uniform float opacity;
 uniform float lyricScale;
 uniform float trace;
+uniform vec4 bounds;
+uniform float age;
 uniform float clock;
 uniform float density;
 in vec2 uv;
@@ -110,19 +112,24 @@ void main() {
         scene = mix(scene, light, max(wetInk, ink.g) * reveal * (1. - .06 * drop));
       }
     } else {
-      // Scattered wipe: each character clears its own patch of fog in screen space.
-      vec2 maskUv = uv + slope * texel * density * .83 * drop;
-      float sharpMask = textureLod(letters, maskUv, 0.).r;
-      float body = clamp(sharpMask * opacity, 0., 1.);
-      float caption = clamp(textureLod(letters, maskUv, 0.).g * opacity, 0., 1.);
-      vec3 wiped = textureLod(city, sampleUv, .15).rgb;
-      wiped = clamp((wiped - .5) * 1.18 + .44, 0., 1.) * vec3(.86, .94, 1.05);
-      float ghost = clamp(textureLod(letters, maskUv, 1.).b * trace, 0., 1.) * .32;
-      scene = mix(scene, wiped, clamp(body + ghost, 0., 1.));
-      float spread = textureLod(letters, maskUv, 1.8).r;
-      float rim = clamp(spread - sharpMask, 0., 1.) * opacity;
-      scene += vec3(.90, .97, 1.) * rim * .42 * (1. - .4 * drop);
-      scene = mix(scene, vec3(.95, .98, 1.), caption * .88);
+      // Reveal the whole word at once. Only its padded area changes brightness.
+      vec2 m = uv + slope * texel * density * .42 * drop;
+      bool newest = all(lessThan(abs(m - bounds.xy), bounds.zw * .5));
+      float fresh = newest ? 1. - smoothstep(.65, 3.5, age) : 0.;
+      float reveal = newest ? mix(.25, 1., smoothstep(0., 1., age)) : 1.;
+      vec2 ink = textureLod(letters, m, 0.).rg;
+      vec3 edgeInk = textureLod(letters, m, 1.6).rgb;
+      vec2 haze = textureLod(letters, m, 3.3).rg;
+      // Clear a narrow dark rim through the mist. The strokes catch light
+      // from the city but keep their contrast even over passing headlights.
+      float rim = min(1., dot(haze + .48 * edgeInk.rg, vec2(1.65, 2.1)));
+      scene = mix(scene, clear * .30, rim * .79 * opacity);
+      vec3 light = mix(vec3(.94, .97, 1.), clear, .14) + tint * .07;
+      scene = mix(scene, light, edgeInk.b * trace * .15);
+      scene += light * haze.r * (.10 + .28 * fresh) * opacity;
+      vec3 gleam = mix(light, vec3(1.08, 1.04, .94), fresh * .84);
+      scene = mix(scene, gleam, ink.r * opacity * reveal * (1. - .04 * drop));
+      scene = mix(scene, vec3(.96, .98, 1.), ink.g * opacity * .96);
     }
   }
   color = vec4(scene, 1.);

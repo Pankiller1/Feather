@@ -1,5 +1,6 @@
+import type { RainLyricStyle } from '@/stores/settings';
 import { hexToRgb } from '@/services/playback/coverPalette';
-import { createRainLettering, paintLineLettering, type RainText } from './lettering';
+import { paintScatterLettering, paintLineLettering, type RainText } from './lettering';
 import type { RainField } from './water';
 import glassFragment from './glass.frag?raw';
 
@@ -62,7 +63,7 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
     return result;
   }
 
-  function texture(unit: number, source?: HTMLImageElement) {
+  function texture(unit: number, source?: HTMLImageElement | HTMLCanvasElement) {
     const tex = gl.createTexture();
     cleanup.push(() => gl.deleteTexture(tex));
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -93,9 +94,10 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
     const opacity = uniform('opacity');
     const lyricScale = uniform('lyricScale');
     const tint = uniform('tint');
-    const letters = createRainLettering();
-    cleanup.push(() => letters.dispose());
+    const bounds = uniform('bounds');
+    const age = uniform('age');
     const lineMask = document.createElement('canvas');
+    const maskContext = lineMask.getContext('2d', { alpha: false })!;
     const buffer = gl.createBuffer();
     const surface = gl.createFramebuffer();
     cleanup.push(() => gl.deleteBuffer(buffer), () => gl.deleteFramebuffer(surface));
@@ -108,27 +110,13 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
     gl.uniform1i(uniform('letters'), 2);
     texture(0, city);
     const water = texture(1);
-    const letterTexture = texture(2);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    const letterTexture = texture(2, lineMask);
     let data = new Float32Array(0);
     let field: RainField;
-    let activeStyle: RainText['style'] | null = null;
-    let lineLettering: ReturnType<typeof paintLineLettering> | undefined;
-    let lineDirty = true;
-    let lineText: RainText['line'] | null | undefined;
-    let linePrev: RainText['previous'] | null | undefined;
-    let lineCaption = '';
-    function lineMetaChanged(text: RainText) {
-      const key = `${text.fontSize}|${text.translation}|${text.romanization}|${text.karaoke}`;
-      const changed = text.line !== lineText || (text.previous ?? null) !== (linePrev ?? null)
-        || key !== lineCaption;
-      if (changed) {
-        lineText = text.line;
-        linePrev = text.previous ?? null;
-        lineCaption = key;
-      }
-      return changed;
-    }
+    let current: RainText | null = null;
+    let currentStyle: RainLyricStyle | undefined;
+    let centered: ReturnType<typeof paintLineLettering> | undefined;
+    let scattered: ReturnType<typeof paintScatterLettering> | undefined;
 
     function resize(w: number, h: number, next: RainField) {
       field = next;
@@ -151,13 +139,11 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
       const ratio = (w / h) / (city.naturalWidth / city.naturalHeight);
       gl.uniform2f(uniform('cover'), Math.min(1, ratio), Math.min(1, 1 / ratio));
       gl.uniform1f(uniform('density'), density);
-      const maskWidth = Math.max(320, Math.min(w, 1920));
-      const maskHeight = Math.max(180, Math.round(maskWidth * h / w));
-      letters.resize(maskWidth, maskHeight);
-      lineDirty = true;
+      current = null;
+      centered = scattered = undefined;
     }
 
-    function draw(text: RainText | null, ms: number, frame: { opacity: number; scale: number } | null, accent: string) {
+    function draw(text: RainText | null, ms: number, frame: { opacity: number; scale: number } | null, accent: string, layout: RainLyricStyle) {
       const length = (field.drops.length + field.trails.length) * 4;
       if (data.length < length) data = new Float32Array(length + 4096);
       let i = 0;
@@ -185,39 +171,35 @@ export function createGlass(gl: WebGL2RenderingContext, city: HTMLImageElement) 
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.useProgram(screen);
-      const mode = text?.style ?? 'scatter';
-      const switched = mode !== activeStyle;
-      if (switched) activeStyle = mode;
-      let traceValue = 0;
-      let penValue: number[] = [2, 2, 0];
-      if (mode === 'line') {
-        const metaChanged = text ? lineMetaChanged(text) : false;
-        if (text && (switched || lineDirty || metaChanged)) {
-          lineLettering = paintLineLettering(lineMask, gl.canvas.width, gl.canvas.height, text);
-          gl.activeTexture(gl.TEXTURE2);
-          gl.bindTexture(gl.TEXTURE_2D, letterTexture);
-          upload(lineMask);
-          gl.uniform2f(maskSize, lineLettering.width, lineLettering.height);
-          lineDirty = false;
+      let changed = false;
+      if (text !== current || layout !== currentStyle) {
+        currentStyle = layout;
+        current = text;
+        centered = scattered = undefined;
+        if (text && layout === 'line') {
+          centered = paintLineLettering(lineMask, gl.canvas.width, gl.canvas.height, text);
+          gl.uniform2f(maskSize, centered.width, centered.height);
+          changed = true;
+        } else if (text) {
+          scattered = paintScatterLettering(maskContext, gl.canvas.width, gl.canvas.height, text);
         }
-        if (!text) lineLettering = undefined;
-        if (text && lineLettering) {
-          penValue = lineLettering.pen(ms);
-          traceValue = lineLettering.trace(ms);
-        }
-      } else {
-        const layer = letters.render(text, ms);
-        if ((layer.changed || switched) && layer.width && layer.height) {
-          gl.activeTexture(gl.TEXTURE2);
-          gl.bindTexture(gl.TEXTURE_2D, letterTexture);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, layer.width, layer.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, layer.pixels);
-          gl.generateMipmap(gl.TEXTURE_2D);
-        }
-        traceValue = layer.trace;
       }
-      gl.uniform1f(style, mode === 'line' ? 1 : 0);
-      gl.uniform1f(trace, traceValue);
-      gl.uniform3fv(pen, penValue);
+      if (centered) {
+        gl.uniform3fv(pen, centered.pen(ms));
+        gl.uniform1f(trace, centered.trace(ms));
+      } else if (scattered) {
+        const layer = scattered(ms);
+        gl.uniform4fv(bounds, layer.bounds);
+        gl.uniform1f(age, layer.age);
+        gl.uniform1f(trace, layer.trace);
+        changed = layer.changed;
+      }
+      if (changed) {
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, letterTexture);
+        upload(lineMask);
+      }
+      gl.uniform1f(style, layout === 'line' ? 1 : 0);
       gl.uniform1f(lyricScale, frame?.scale ?? 1);
       gl.uniform1f(clock, field.elapsed);
       const { r, g, b } = hexToRgb(accent);

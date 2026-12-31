@@ -28,11 +28,13 @@ watch([graffiti, () => placement.value.seed, pigment], ([canvas, seed, color]) =
 // follows the playback clock, so pausing or seeking never restarts the spray.
 const sprayStyle = computed(() => {
   if (!props.motion) return;
-  const elapsed = Math.max(0, props.positionMs + SOLO_LYRIC_LEAD_MS - props.line.startMs);
-  const duration = Math.min(360, props.line.durationMs * 0.6);
+  // Let the text appear first, then shorten both the delay and sweep for quick lines.
+  const delay = Math.min(SOLO_LYRIC_LEAD_MS, props.line.durationMs * 0.1);
+  const elapsed = Math.max(0, props.positionMs + SOLO_LYRIC_LEAD_MS - props.line.startMs - delay);
+  const duration = Math.min(900, props.line.durationMs * 0.7);
   if (elapsed >= duration) return;
   const angle = placement.value.xPct < 50 ? 104 : 256;
-  const edge = 124 * (1 - (1 - elapsed / duration) ** 2);
+  const edge = 124 * (1 - (1 - elapsed / duration) ** 1.25);
   const mask = `linear-gradient(${angle}deg, #000 ${edge - 24}%, transparent ${edge}%)`;
   return { maskImage: mask, WebkitMaskImage: mask };
 });

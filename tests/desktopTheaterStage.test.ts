@@ -112,9 +112,9 @@ describe('Desktop macOS Ink & Rouge / 浪漫血液 Stage Mode', () => {
     expect(getSoloLyricState(timeline, 7000)?.phase).toBe('hidden');
   });
 
-  function renderLine(positionMs: number, { motion = true, translated = true, customFont = false } = {}) {
+  function renderLine(positionMs: number, { motion = true, translated = true, customFont = false, endMs = 4000 } = {}) {
     const line = getSoloLyricState([{
-      startMs: 1000, endMs: 4000, text: '月落一池青', translation: 'Moonlight',
+      startMs: 1000, endMs, text: '月落一池青', translation: 'Moonlight',
       words: [
         { text: '月落', startMs: 1200, durationMs: 500 },
         { text: '一池青', startMs: 2900, durationMs: 1100 },
@@ -147,7 +147,11 @@ describe('Desktop macOS Ink & Rouge / 浪漫血液 Stage Mode', () => {
     const start = await renderLine(1000);
     expect(start).toMatch(/<canvas\b[^>]*mask-image:/);
     expect(start.slice(start.indexOf('dt-theater-text'))).not.toContain('mask-image:');
-    expect(await renderLine(1500)).not.toContain('mask-image:');
+    expect(start).toContain('transparent 0%');
+    const midway = await renderLine(1500);
+    expect(midway).toContain('mask-image:');
+    expect(midway).not.toContain('transparent 0%');
+    expect(await renderLine(1900)).not.toContain('mask-image:');
     expect(await renderLine(1000)).toBe(start);
     const still = await renderLine(1000, { motion: false, customFont: true });
     expect(still).toContain('is-still');
@@ -157,6 +161,11 @@ describe('Desktop macOS Ink & Rouge / 浪漫血液 Stage Mode', () => {
     expect(still).toContain('月落一池青');
     expect(still).toContain('Moonlight');
     expect(await renderLine(1000, { translated: false })).not.toContain('Moonlight');
+  });
+
+  it('finishes spraying before a short lyric changes', async () => {
+    expect(await renderLine(1180, { endMs: 1400 })).toContain('mask-image:');
+    expect(await renderLine(1250, { endMs: 1400 })).not.toContain('mask-image:');
   });
 
   it('8. varies spray density without mixing another pigment into the strokes or mist', () => {

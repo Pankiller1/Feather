@@ -68,15 +68,15 @@ describe('Soft Glow appearance preferences', () => {
     expect(normal).toContain('data-lyric-font-opt="pingfang"');
     const classic = await renderPopover('zh-CN', 'classic', true);
     expect(classic).toContain('data-poem-appearance="classic"');
-    expect(classic).toContain('经典柔光');
+    expect(classic).toContain('经典');
     expect(classic).toContain('data-lyric-font-opt="pingfang"');
     expect(classic).not.toContain('笔尖');
   });
 
   it.each([
-    ['zh-CN', '羽墨诗篇', '经典柔光', '笔尖随逐字歌词移动', '减少动态效果'],
-    ['zh-TW', '羽墨詩篇', '經典柔光', '筆尖隨逐字歌詞移動', '減少動態效果'],
-    ['en', 'Quill &amp; Ink', 'Classic Glow', 'quill follows each word', 'Reduce Motion'],
+    ['zh-CN', '羽墨', '经典', '笔尖随逐字歌词移动', '减少动态效果'],
+    ['zh-TW', '羽墨', '經典', '筆尖隨逐字歌詞移動', '減少動態效果'],
+    ['en', 'Quill', 'Classic', 'quill follows each word', 'Reduce Motion'],
   ] as const)('uses localized style names and explains reduced motion for %s', async (locale, quill, classic, timing, motion) => {
     const html = await renderPopover(locale, 'quill', true);
     expect(html).toContain(quill);

@@ -1,7 +1,8 @@
+import { drawRainRun, type RainInk } from './handwriting';
 import { findActiveLyricIndex } from '@/utils/lyricClock';
 import { computeRowKaraokeSweepWidth, layoutLyricLines } from '@/utils/lyricCanvasEngine';
 import type { StageCue } from '@/utils/stageCues';
-import type { LyricFontSize, RainLyricStyle } from '@/stores/settings';
+import type { LyricFontSize } from '@/stores/settings';
 import type { LyricWord } from '@/types/music';
 import { POEM_MINCHO, POEM_SCRIPT, POEM_SERIF } from '@/utils/poemQuill';
 
@@ -35,42 +36,70 @@ export interface RainText {
   translation: boolean;
   romanization: boolean;
   karaoke: boolean;
-  style: RainLyricStyle;
+  ink?: RainInk;
+  previousInk?: RainInk;
 }
 
-/**
- * The rain pane writes one character at a time. KRC words can cover several
- * characters, so split them and share their timing; lines with only LRC
- * timestamps borrow the line span and reveal at a relaxed handwriting pace.
- */
+// Tokenize the displayed line before applying timing. A KRC syllable may cover
+// part of an English word, several Han characters, or multiple words.
+function writingUnits(text: string) {
+  const units: { text: string; from: number; to: number }[] = [];
+  const pattern = /[\p{Script=Latin}\p{N}\p{M}]+(?:['’‐‑-][\p{Script=Latin}\p{N}\p{M}]+)*|\S\p{M}*/gu;
+  let prefix = '';
+  for (const match of text.matchAll(pattern)) {
+    const part = match[0];
+    const last = units.at(-1);
+    if (/^\p{P}+$/u.test(part)) {
+      if (!last || /^[\p{Ps}\p{Pi}]$/u.test(part) || (part === '"' && /\s/.test(text[match.index - 1]))) {
+        prefix += part;
+      } else {
+        last.text += part;
+      }
+      continue;
+    }
+    units.push({ text: prefix + part, from: match.index, to: match.index + part.length });
+    prefix = '';
+  }
+  if (prefix && units.length) units[units.length - 1].text += prefix;
+  return units;
+}
+
 export function rainWritingLine(line: StageCue, enabled: boolean): StageCue {
   if (!enabled) return line;
-  const tokens: LyricWord[] = [];
-  if (line.words.length) {
-    for (const word of line.words) {
-      const chars = Array.from(word.text);
-      if (!chars.length) continue;
-      const slot = Math.max(1, word.durationMs / chars.length);
-      chars.forEach((text, i) => tokens.push({
-        text,
-        startMs: word.startMs + Math.round(i * slot),
-        durationMs: Math.max(1, Math.round(slot)),
-      }));
-    }
-  } else {
-    const chars = Array.from(line.text);
-    if (!chars.length) return line;
-    const duration = Number.isFinite(line.endMs) ? Math.max(0, line.endMs - line.startMs) : 0;
-    const paced = Math.max(360, chars.length * 190);
-    const available = duration > 0 ? Math.max(180, duration * .82) : paced;
-    const step = Math.min(paced, available) / chars.length;
-    chars.forEach((text, i) => tokens.push({
-      text,
-      startMs: line.startMs + Math.round(i * step),
-      durationMs: Math.max(1, Math.round(step)),
-    }));
+  const units = writingUnits(line.text);
+  if (!units.length) {
+    const words = line.text.trim() ? [{ text: line.text, startMs: line.startMs, durationMs: line.endMs - line.startMs }] : [];
+    return { ...line, words };
   }
-  return { ...line, words: tokens };
+  const times: LyricWord[] = [];
+  let offset = 0;
+  let first = 0;
+  for (const word of line.words) {
+    const source = word.text.trim();
+    if (!source) continue;
+    const start = line.text.indexOf(source, offset);
+    if (start < 0) break;
+    offset = start + source.length;
+    while (first < units.length && units[first].to <= start) first++;
+    let until = first;
+    while (until < units.length && units[until].from < offset) until++;
+    for (let i = first; i < until; i++) {
+      const slot = word.durationMs / (until - first);
+      const startMs = times[i]?.startMs ?? word.startMs + Math.round((i - first) * slot);
+      const end = word.startMs + Math.round((i + 1 - first) * slot);
+      times[i] = { text: units[i].text, startMs, durationMs: Math.max(1, end - startMs) };
+    }
+  }
+  if (times.length === units.length && units.every((_, i) => times[i])) return { ...line, words: times };
+
+  // With only a line timestamp, leave the last fifth for reading the complete phrase.
+  const pace = units.some(u => /\p{Script=Latin}/u.test(u.text)) ? 430 : 260;
+  const span = Math.min(units.length * pace, (line.endMs - line.startMs) * .8);
+  const step = span / units.length;
+  const words = units.map(({ text }, i) => ({
+    text, startMs: line.startMs + Math.round(step * i), durationMs: Math.max(1, Math.round(step)),
+  }));
+  return { ...line, words };
 }
 
 const LATIN_GLYPH = /^[\x20-\x7e\u00c0-\u024f\u0300-\u036f\u1e00-\u1eff’‘“”–—…]+$/u;
@@ -91,6 +120,8 @@ export interface RainGlyph {
   x: number;
   y: number;
   size: number;
+  width: number;
+  height: number;
   angle: number;
 }
 
@@ -116,77 +147,66 @@ function seededRandom(seed: number): () => number {
   };
 }
 
-function glyphTokens(line: StageCue, animate: boolean): LyricWord[] {
-  if (!animate) {
-    const duration = Number.isFinite(line.endMs) ? Math.max(1, line.endMs - line.startMs) : 1;
-    return Array.from(line.text).map(text => ({ text, startMs: line.startMs, durationMs: duration }));
-  }
-  return rainWritingLine(line, true).words;
-}
-
-/**
- * Scatter a line's characters across the glass at deterministic random spots.
- * Each character is an independent patch of cleared fog, not a line of text.
- */
+/** Random positions are repeatable on seek. Place the widest words first,
+ * using padded, rotated bounds, then restore the original singing order. */
 export function rainGlyphLayout(
   line: StageCue,
   width: number,
   height: number,
   fontSize: LyricFontSize,
   animate: boolean,
+  measure?: (text: string, font: string) => number,
 ): RainGlyph[] {
-  const tokens = glyphTokens(line, animate).filter(token => token.text.trim().length > 0);
-  if (!tokens.length || width <= 0 || height <= 0) return [];
-
-  const left = width * SAFE.left;
-  const right = width * SAFE.right;
-  const top = height * SAFE.top;
-  const bottom = height * SAFE.bottom;
-  const baseSize = Math.min(width * .085, height * .135) * SIZE_SCALE[fontSize]
-    * Math.min(1, Math.sqrt(8 / Math.max(1, tokens.length)));
-  const seed = hashSeed(`${line.startMs}|${line.endMs}|${line.text}`);
-
-  for (let shrink = 0; shrink < 10; shrink += 1) {
-    const random = seededRandom(seed + shrink * 2654435761);
-    const size = baseSize * .88 ** shrink;
-    const placed: Array<{ x: number; y: number; r: number }> = [];
-    const glyphs: RainGlyph[] = [];
-    let complete = true;
-    for (const token of tokens) {
-      const charSize = size * (.9 + random() * .2);
-      const radius = charSize * .55;
-      const minX = left + radius;
-      const maxX = right - radius;
-      const minY = top + radius;
-      const maxY = bottom - radius;
-      let candidate: { x: number; y: number; r: number } | null = null;
-      for (let attempt = 0; attempt < 500; attempt += 1) {
-        const x = minX + random() * Math.max(0, maxX - minX);
-        const y = minY + random() * Math.max(0, maxY - minY);
-        if (placed.every(other => {
-          const gap = other.r + radius;
-          return (x - other.x) ** 2 + (y - other.y) ** 2 >= (gap * 1.12) ** 2;
-        })) {
-          candidate = { x, y, r: radius };
-          break;
+  if (width <= 0 || height <= 0) return [];
+  const tokens = rainWritingLine(line, true).words;
+  if (!tokens.length) return [];
+  const random = seededRandom(hashSeed(`${line.startMs}|${line.endMs}|${line.text}`));
+  const boxes = tokens.map((token, i) => {
+    const advance = measure ? measure(token.text, rainGlyphFont(token.text, 100)) / 100
+      : Array.from(token.text).reduce((sum, c) => sum + (LATIN_GLYPH.test(c) ? .62 : 1), 0);
+    const angle = (random() - .5) * .13;
+    const factor = .94 + random() * .12;
+    const em = Math.max(1, advance);
+    return { token, i, factor, angle,
+      w: factor * (em + .34 + Math.abs(angle)),
+      h: factor * (1.27 + Math.abs(angle) * em) };
+  }).sort((a, b) => b.w - a.w);
+  const area = boxes.reduce((sum, b) => sum + b.w * b.h, 0);
+  const availableW = width * (SAFE.right - SAFE.left);
+  const availableH = height * (SAFE.bottom - SAFE.top);
+  const base = Math.min(width * .082, height * .123) * SIZE_SCALE[fontSize];
+  let size = Math.min(base, availableW / boxes[0].w, Math.sqrt(availableW * availableH * .36 / area));
+  for (let retry = 0; retry < 10; retry++, size *= .88) {
+    const placed: RainGlyph[] = [];
+    for (const box of boxes) {
+      const w = box.w * size, h = box.h * size;
+      if (h > availableH) break;
+      // Choose among a few open spots to avoid clumps without imposing a grid.
+      let best: RainGlyph | undefined;
+      let score = -Infinity;
+      for (let attempt = 0; attempt < 120 && (attempt < 8 || !best); attempt++) {
+        const x = width * SAFE.left + w / 2 + random() * (availableW - w);
+        const y = height * SAFE.top + h / 2 + random() * (availableH - h);
+        let gap = Infinity;
+        for (const other of placed) {
+          const dx = Math.abs(x - other.x) - (other.width + w) / 2;
+          const dy = Math.abs(y - other.y) - (other.height + h) / 2;
+          gap = Math.min(gap, Math.max(dx, dy));
+          if (gap < 0) break;
         }
+        if (gap < 0 || gap <= score) continue;
+        score = gap;
+        best = { ...box.token, startMs: animate ? box.token.startMs : line.startMs,
+          x, y, width: w, height: h, size: box.factor * size, angle: box.angle };
       }
-      if (!candidate) {
-        complete = false;
-        break;
-      }
-      placed.push(candidate);
-      glyphs.push({
-        text: token.text,
-        startMs: token.startMs,
-        durationMs: token.durationMs,
-        x: candidate.x,
-        y: candidate.y,
-        size: charSize,
-        angle: (random() * 2 - 1) * .115,
-      });
+      if (!best) break;
+      placed.push(best);
     }
-    if (complete) return glyphs;
+    if (placed.length === tokens.length) {
+      const ordered: RainGlyph[] = [];
+      boxes.forEach((box, i) => { ordered[box.i] = placed[i]; });
+      return ordered;
+    }
   }
   return [];
 }
@@ -212,17 +232,19 @@ export function paintLineLettering(canvas: HTMLCanvasElement, width: number, hei
   const margin = ghost ? metrics.mainLineHeight : 16;
   canvas.width = Math.ceil(pageWidth * density);
   canvas.height = Math.ceil((line.height + margin * 2) * density);
+  ctx.imageSmoothingQuality = 'high';
   ctx.scale(density, density);
   ctx.textBaseline = 'middle';
   if (ghost) {
     // The top strip carries only a faint trace of the previous sentence.
-    ctx.textAlign = 'center';
     ctx.fillStyle = '#00f';
     ctx.font = metrics.mainFont;
     ctx.save();
     ctx.translate(pageWidth / 2, margin * .38);
-    ctx.scale(.66, .66);
-    ctx.fillText(ghost.text, 0, 0, pageWidth * 1.16);
+    const ghostWidth = ctx.measureText(ghost.text).width;
+    const shrink = Math.min(.66, pageWidth * .78 / ghostWidth);
+    ctx.scale(shrink, shrink);
+    drawRainRun(ctx, ghost.text, -ghostWidth / 2, 0, metrics.mainFontSize, text.previousInk, true);
     ctx.restore();
     ctx.textAlign = 'left';
   }
@@ -230,7 +252,7 @@ export function paintLineLettering(canvas: HTMLCanvasElement, width: number, hei
   for (const row of line.mainRows) {
     for (const run of row.runs ?? []) {
       ctx.font = run.font;
-      ctx.fillText(run.text, run.x, margin + row.y + row.lineHeight / 2);
+      drawRainRun(ctx, run.text, run.x, margin + row.y + row.lineHeight / 2, metrics.mainFontSize, text.ink);
     }
   }
   let y = margin + line.mainRows.length * metrics.mainLineHeight;
@@ -273,184 +295,64 @@ export function paintLineLettering(canvas: HTMLCanvasElement, width: number, hei
   };
 }
 
-interface RainLayers {
-  width: number;
-  height: number;
-  pixels: Uint8Array;
-  changed: boolean;
-  trace: number;
-}
-
-/**
- * Rasterize scattered glyphs into three grayscale layers, then pack them into
- * one RGBA texture: R = current clear-glass mask, G = captions, B = previous
- * line drifting back into the fog.
- */
-export function createRainLettering() {
-  const body = document.createElement('canvas');
-  const caps = document.createElement('canvas');
-  const ghost = document.createElement('canvas');
-  let bodyCtx: CanvasRenderingContext2D | null = null;
-  let capsCtx: CanvasRenderingContext2D | null = null;
-  let ghostCtx: CanvasRenderingContext2D | null = null;
-  let width = 0;
-  let height = 0;
-  let pixels = new Uint8Array(0);
-  let dirty = true;
-  let lineRef: StageCue | null | undefined;
-  let previousRef: StageCue | null | undefined;
-  let fontSizeRef: LyricFontSize | undefined;
-  let translationRef = false;
-  let romanizationRef = false;
-  let karaokeRef = false;
-  let currentGlyphs: RainGlyph[] = [];
+// Use the same RGB mask as the centered layout. Additive drawing keeps the
+// previous line (blue) separate even when a new word (red) lands on top.
+export function paintScatterLettering(ctx: CanvasRenderingContext2D, width: number, height: number, text: RainText) {
+  ctx.canvas.width = width;
+  ctx.canvas.height = height;
+  ctx.imageSmoothingQuality = 'high';
+  const measure = (value: string, font: string) => {
+    ctx.font = font;
+    return ctx.measureText(value).width;
+  };
+  const glyphs = rainGlyphLayout(text.line, width, height, text.fontSize, text.karaoke, measure);
+  const previous = text.previous;
+  const ghost = previous ? rainGlyphLayout(previous, width, height, text.fontSize, false, measure) : [];
   let revealed = -1;
 
-  function clearLayer(ctx: CanvasRenderingContext2D) {
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center';
+  function paint(g: RainGlyph, old: boolean) {
+    ctx.save();
+    ctx.translate(g.x, g.y);
+    ctx.rotate(g.angle);
+    ctx.fillStyle = old ? '#00f' : '#f00';
+    const advance = measure(g.text, rainGlyphFont(g.text, g.size));
+    drawRainRun(ctx, g.text, -advance / 2, 0, g.size, old ? text.previousInk : text.ink, old);
+    ctx.restore();
+  }
+  function reset() {
+    ctx.clearRect(0, 0, width, height);
+    ctx.globalCompositeOperation = 'lighter';
     ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    for (const g of ghost) paint(g, true);
+    const captions = [
+      text.romanization && text.line.romanization?.trim(),
+      text.translation && text.line.translation?.trim(),
+    ].filter((s): s is string => !!s);
+    const size = Math.min(width * .021, height * .032) * SIZE_SCALE[text.fontSize];
+    ctx.save();
+    ctx.font = `400 ${size}px -apple-system, "Segoe UI", "PingFang SC", sans-serif`;
+    ctx.fillStyle = '#0f0';
+    ctx.textAlign = 'center';
+    captions.forEach((caption, i) => {
+      const y = height * .79 + (i - (captions.length - 1) / 2) * size * 1.45;
+      ctx.fillText(caption, width / 2, y, width * .84);
+    });
+    ctx.restore();
+    revealed = 0;
   }
 
-  function paintGlyphs(ctx: CanvasRenderingContext2D, glyphs: readonly RainGlyph[]) {
-    clearLayer(ctx);
-    for (const glyph of glyphs) {
-      ctx.save();
-      ctx.translate(glyph.x, glyph.y);
-      ctx.rotate(glyph.angle);
-      ctx.font = rainGlyphFont(glyph.text, glyph.size);
-      ctx.fillText(glyph.text, 0, 0);
-      ctx.restore();
-    }
-  }
-
-  function paintCaptions(req: RainText) {
-    const ctx = capsCtx!;
-    clearLayer(ctx);
-    const lines: string[] = [];
-    if (req.romanization && req.line.romanization?.trim()) lines.push(req.line.romanization.trim());
-    if (req.translation && req.line.translation?.trim()) lines.push(req.line.translation.trim());
-    if (!lines.length) return;
-    const size = Math.max(14, Math.min(width * .015, height * .025));
-    const step = size * 1.45;
-    const first = height * .79 - (lines.length - 1) * step * .5;
-    ctx.font = `300 ${size}px -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif`;
-    lines.forEach((text, index) => ctx.fillText(text, width / 2, first + index * step, width * .86));
-  }
-
-  function readLayer(ctx: CanvasRenderingContext2D): Uint8ClampedArray {
-    return ctx.getImageData(0, 0, width, height).data;
-  }
-
-  function syncBody() {
-    const data = readLayer(bodyCtx!);
-    const count = width * height;
-    for (let i = 0; i < count; i += 1) {
-      const p = i * 4;
-      pixels[p] = data[p];
-    }
-    dirty = false;
-  }
-
-  function syncCaptionsAndGhost() {
-    const capsData = readLayer(capsCtx!);
-    const ghostData = readLayer(ghostCtx!);
-    const count = width * height;
-    for (let i = 0; i < count; i += 1) {
-      const p = i * 4;
-      pixels[p + 1] = capsData[p];
-      pixels[p + 2] = ghostData[p];
-    }
-    dirty = false;
-  }
-
-  function resize(w: number, h: number) {
-    if (w === width && h === height) return;
-    width = w;
-    height = h;
-    for (const canvas of [body, caps, ghost]) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    bodyCtx = body.getContext('2d', { alpha: false });
-    capsCtx = caps.getContext('2d', { alpha: false });
-    ghostCtx = ghost.getContext('2d', { alpha: false });
-    pixels = new Uint8Array(w * h * 4);
-    for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
-    lineRef = undefined;
-    previousRef = undefined;
-    fontSizeRef = undefined;
-    revealed = -1;
-    dirty = true;
-  }
-
-  function render(text: RainText | null, ms: number): RainLayers {
-    if (!width || !height || !bodyCtx || !capsCtx || !ghostCtx) {
-      return { width, height, pixels, changed: false, trace: 0 };
-    }
-    if (!text) {
-      let changed = false;
-      if (dirty) {
-        pixels.fill(0);
-        for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
-        dirty = false;
-        changed = true;
-      }
-      return { width, height, pixels, changed, trace: 0 };
-    }
-
-    const lineChanged = text.line !== lineRef || (text.previous ?? null) !== (previousRef ?? null)
-      || text.fontSize !== fontSizeRef || text.translation !== translationRef
-      || text.romanization !== romanizationRef || text.karaoke !== karaokeRef;
-    let bodyChanged = false;
-    let changed = false;
-    if (lineChanged) {
-      lineRef = text.line;
-      previousRef = text.previous ?? null;
-      fontSizeRef = text.fontSize;
-      translationRef = text.translation;
-      romanizationRef = text.romanization;
-      karaokeRef = text.karaoke;
-      currentGlyphs = rainGlyphLayout(text.line, width, height, text.fontSize, text.karaoke);
-      revealed = -1;
-      paintCaptions(text);
-      paintGlyphs(ghostCtx, text.previous
-        ? rainGlyphLayout(text.previous, width, height, text.fontSize, true)
-        : []);
-      syncCaptionsAndGhost();
-      changed = true;
-    }
-
-    let count = currentGlyphs.length;
-    if (text.karaoke) {
-      count = 0;
-      while (count < currentGlyphs.length && currentGlyphs[count].startMs <= ms) count += 1;
-    }
-    if (count !== revealed) {
-      revealed = count;
-      paintGlyphs(bodyCtx, currentGlyphs.slice(0, count));
-      bodyChanged = true;
-    }
-    if (bodyChanged) {
-      syncBody();
-      changed = true;
-    }
-
-    const trace = text.previous
-      ? Math.max(0, 1 - (ms - text.previous.endMs) / MIST_MS)
-      : 0;
-    return { width, height, pixels, changed: changed || dirty, trace };
-  }
-
-  function dispose() {
-    for (const canvas of [body, caps, ghost]) {
-      canvas.width = 0;
-      canvas.height = 0;
-    }
-    pixels = new Uint8Array(0);
-  }
-
-  return { resize, render, dispose };
+  return (ms: number) => {
+    const count = text.karaoke ? findActiveLyricIndex(glyphs, ms, 0) + 1 : glyphs.length;
+    const changed = count !== revealed;
+    if (revealed < 0 || count < revealed) reset();
+    while (revealed < count) paint(glyphs[revealed++], false);
+    const active = text.karaoke && glyphs[count - 1];
+    return {
+      changed,
+      trace: previous ? Math.max(0, 1 - (ms - previous.endMs) / MIST_MS) : 0,
+      bounds: active ? [active.x / width, active.y / height, active.width / width, active.height / height] : [0, 0, 0, 0],
+      age: active ? (ms - active.startMs) / Math.min(180, active.durationMs * .7) : 1,
+    };
+  };
 }

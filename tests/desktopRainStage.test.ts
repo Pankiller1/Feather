@@ -69,7 +69,7 @@ describe('Endless Rain', () => {
     expect(rainLineAt(cues, 5000, true)?.line.text).toBe('长长的雨声');
   });
 
-  it('writes one character at a time, splitting KRC words and pacing LRC lines', () => {
+  it('writes Chinese one character at a time, splitting KRC words and pacing LRC lines', () => {
     const cues = prepareStageCues([
       { text: '雨声', startMs: 1000, endMs: 5000, words: [{ text: '雨声', startMs: 1200, durationMs: 1000 }] },
     ]);
@@ -84,6 +84,57 @@ describe('Endless Rain', () => {
     expect(paced.words[1].startMs).toBeGreaterThan(1000);
     expect(paced.words[1].startMs + paced.words[1].durationMs).toBeLessThanOrEqual(5000);
     expect(rainWritingLine(lrc, false)).toBe(lrc);
+  });
+
+  it('merges timed syllables into whole English words and keeps the first onset', () => {
+    const [cue] = prepareStageCues([{
+      text: 'Still waiting for you', startMs: 1000, endMs: 5000, words: [
+        { text: 'St', startMs: 1000, durationMs: 100 },
+        { text: 'ill', startMs: 1100, durationMs: 300 },
+        { text: 'wait', startMs: 1500, durationMs: 300 },
+        { text: 'ing', startMs: 1800, durationMs: 400 },
+        { text: 'for you', startMs: 2500, durationMs: 1000 },
+      ],
+    }]);
+    expect(rainWritingLine(cue, true).words).toEqual([
+      { text: 'Still', startMs: 1000, durationMs: 400 },
+      { text: 'waiting', startMs: 1500, durationMs: 700 },
+      { text: 'for', startMs: 2500, durationMs: 500 },
+      { text: 'you', startMs: 3000, durationMs: 500 },
+    ]);
+    expect(cue.words).toHaveLength(5);
+  });
+
+  it('keeps contractions, hyphenated words and punctuation together in a mixed line', () => {
+    const [cue] = prepareStageCues([{
+      text: "雨落，Don’t stop, it's a rain-soaked night.", startMs: 1200, endMs: 5200,
+    }]);
+    const words = rainWritingLine(cue, true).words;
+    expect(words.map(w => w.text)).toEqual(['雨', '落，', 'Don’t', 'stop,', "it's", 'a', 'rain-soaked', 'night.']);
+    expect(words[0].startMs).toBe(1200);
+    expect(words.at(-1)!.startMs).toBeLessThan(4400);
+  });
+
+  it.each([[1600, 900], [550, 720], [1080, 430]])('reserves space for long words at %i × %i', (w, h) => {
+    const [cue] = prepareStageCues([{
+      text: 'Somewhere in the night a window stays wide open', startMs: 1000, endMs: 5200,
+    }]);
+    const measure = (s: string) => s.length * 60;
+    const layout = (motion: boolean) => rainGlyphLayout(cue, w, h, 'xlarge', motion, measure);
+    const glyphs = layout(true);
+    expect(glyphs.map(g => g.text)).toEqual(cue.text.split(' '));
+    expect(layout(false)).toEqual(glyphs.map(g => ({ ...g, startMs: cue.startMs })));
+    for (const [i, a] of glyphs.entries()) {
+      expect(a.width).toBeGreaterThanOrEqual(a.size * measure(a.text) / 100);
+      expect(a.x - a.width / 2).toBeGreaterThan(0);
+      expect(a.x + a.width / 2).toBeLessThan(w);
+      expect(a.y - a.height / 2).toBeGreaterThan(0);
+      expect(a.y + a.height / 2).toBeLessThan(h * .74);
+      for (const b of glyphs.slice(0, i)) {
+        expect(Math.abs(a.x - b.x) >= (a.width + b.width) / 2 ||
+          Math.abs(a.y - b.y) >= (a.height + b.height) / 2).toBe(true);
+      }
+    }
   });
 
   it('scatters complete glyphs at stable random positions without overlapping', () => {

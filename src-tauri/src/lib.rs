@@ -3,6 +3,8 @@ mod connect;
 mod http;
 mod local_media;
 mod netease;
+#[cfg(target_os = "macos")]
+mod rain_ink;
 mod replay_lan;
 mod storage;
 mod web_auth;
@@ -30,6 +32,12 @@ use connect::ConnectState;
 use http::HttpState;
 use local_media::{sanitize_file_name, DownloadState};
 use storage::StorageState;
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn rain_handwriting(text: String) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(rain_ink::render(&text).unwrap_or_default())
+}
 
 #[cfg(target_os = "macos")]
 mod macos_power {
@@ -2050,6 +2058,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "macos")]
+            rain_handwriting,
             // Zero-CORS HTTP & Headerless Cover Proxy
             http::echo_http_request,
             http::echo_http_cancel,

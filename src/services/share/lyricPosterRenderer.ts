@@ -1,3 +1,5 @@
+import featherIcon from '../../../design/feather-air/line/Feather.svg';
+import featherSvg from '../../../design/feather-air/line/Feather.svg?raw';
 import type { EffectiveLocale } from '@/i18n';
 
 export type PosterThemeId = 'glass' | 'vinyl' | 'polaroid' | 'cinema' | 'melune';
@@ -25,8 +27,8 @@ export interface PosterRenderOptions {
   date?: Date;
 }
 
-const MELUNE_GLYPH_PATH_108 =
-  'M53.16,54.41 L53.16,30.16 C53.16,26.58 56.11,24.05 59.70,24.79 C67.93,26.47 75.31,31.01 79.32,37.44 C81.00,40.18 80.05,43.77 77.21,45.14 C74.78,46.30 71.93,45.46 70.35,43.35 C67.61,39.66 64.34,37.44 61.17,36.49 L61.17,67.92 A15.40,15.40 0 1,1 30.39,67.36 A11.18,11.18 0 1,0 44.55,52.57 A15.40,15.40 0 0,1 53.16,54.41 Z';
+// Reuse the app icon silhouette for monochrome watermarks.
+const featherPath = featherSvg.match(/<path[^>]*\sd="([^"]+)"/)?.[1];
 
 const EN_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
@@ -205,10 +207,10 @@ function drawCoverImage(
   grad.addColorStop(1, '#0b1336');
   ctx.fillStyle = grad;
   ctx.fillRect(x, y, w, h);
-  drawMeluneGlyph(ctx, x + w * 0.2, y + h * 0.2, Math.min(w, h) * 0.6, 'rgba(255,255,255,0.88)');
+  drawFeatherGlyph(ctx, x + w * 0.2, y + h * 0.2, Math.min(w, h) * 0.6, 'rgba(255,255,255,0.88)');
 }
 
-function drawMeluneGlyph(
+function drawFeatherGlyph(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -217,32 +219,13 @@ function drawMeluneGlyph(
 ) {
   ctx.save();
   ctx.translate(x, y);
-  const ratio = size / 108;
+  const ratio = size / 1334;
   ctx.scale(ratio, ratio);
+  ctx.translate(29, 42); // Feather.svg viewBox origin
   ctx.fillStyle = fillStyle;
-  if (typeof Path2D !== 'undefined') {
-    ctx.fill(new Path2D(MELUNE_GLYPH_PATH_108));
-  } else {
-    ctx.beginPath();
-    ctx.arc(54, 54, 24, 0, Math.PI * 2);
-    ctx.fill();
+  if (featherPath && typeof Path2D !== 'undefined') {
+    ctx.fill(new Path2D(featherPath), 'evenodd');
   }
-  ctx.restore();
-}
-
-function drawMeluneBadge(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
-  ctx.save();
-  drawRoundedRect(ctx, x, y, size, size, size * 0.24);
-  const grad = ctx.createLinearGradient(x, y, x + size, y + size);
-  grad.addColorStop(0, '#3456be');
-  grad.addColorStop(0.5, '#1a2d70');
-  grad.addColorStop(1, '#0b1336');
-  ctx.fillStyle = grad;
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.26)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  drawMeluneGlyph(ctx, x, y, size, '#ffffff');
   ctx.restore();
 }
 
@@ -289,7 +272,7 @@ export async function renderLyricPosterToCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D unavailable');
 
-  const coverImg = await loadCorsImage(options.coverUrl);
+  const [coverImg, icon] = await Promise.all([loadCorsImage(options.coverUrl), loadCorsImage(featherIcon)]);
 
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -582,7 +565,7 @@ export async function renderLyricPosterToCanvas(
     }
     ctx.restore();
 
-    drawMeluneGlyph(ctx, W - 260, 56, 220, 'rgba(204, 224, 255, 0.08)');
+    drawFeatherGlyph(ctx, W - 260, 56, 220, 'rgba(204, 224, 255, 0.08)');
 
     const artSize = 420;
     const artX = (W - artSize) / 2;
@@ -653,7 +636,7 @@ export async function renderLyricPosterToCanvas(
     cursorY += 18;
   }
 
-  // ==================== 3. FOOTER META & REAL MELUNE CRESCENT WATERMARK ====================
+  // ==================== 3. FOOTER META & FEATHER BADGE ====================
   const footerPad = options.theme === 'glass' ? 116 : 96;
   const footerY = 1290;
 
@@ -682,7 +665,15 @@ export async function renderLyricPosterToCanvas(
   const badgeSize = 68;
   const badgeX = W - footerPad - badgeSize;
   const badgeY = footerY + 42;
-  drawMeluneBadge(ctx, badgeX, badgeY, badgeSize);
+  if (icon) {
+    ctx.save();
+    drawRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, badgeSize * 0.235);
+    ctx.clip();
+    ctx.drawImage(icon, badgeX, badgeY, badgeSize, badgeSize);
+    ctx.restore();
+  } else {
+    drawFeatherGlyph(ctx, badgeX, badgeY, badgeSize, '#ffffff');
+  }
 
   ctx.textAlign = 'right';
   ctx.fillStyle = isLight ? '#1c1b18' : 'rgba(255, 255, 255, 0.92)';

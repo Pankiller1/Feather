@@ -1,3 +1,4 @@
+import { paintScatterLettering, type RainText } from './lettering';
 import type { RainField } from './water';
 
 /** A small cached drop sprite keeps the rain moving without WebGL. */
@@ -14,7 +15,10 @@ export function simpleGlass(ctx: CanvasRenderingContext2D) {
   brush.fillStyle = bead;
   brush.fillRect(0, 0, 32, 32);
 
-  return (field: RainField) => {
+  const mask = document.createElement('canvas').getContext('2d')!;
+  let current: RainText | null = null;
+  let scatter: ReturnType<typeof paintScatterLettering> | undefined;
+  return (field: RainField, text: RainText | null, ms: number, opacity: number) => {
     const scale = ctx.canvas.width / field.width;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.clearRect(0, 0, field.width, field.height);
@@ -30,5 +34,26 @@ export function simpleGlass(ctx: CanvasRenderingContext2D) {
       const h = d.radius * (1 + d.speed * .003);
       ctx.drawImage(sprite, d.x - d.radius, d.y - h, d.radius * 2, h * 2);
     }
+    if (!text) return;
+    const { width, height } = ctx.canvas;
+    if (!scatter || current !== text || mask.canvas.width !== width || mask.canvas.height !== height) {
+      current = text;
+      scatter = paintScatterLettering(mask, width, height, { ...text, previous: undefined });
+    }
+    // Without the shader, tint the transparent glyph mask directly.
+    if (scatter(ms).changed) {
+      mask.save();
+      mask.globalCompositeOperation = 'source-in';
+      mask.fillStyle = '#eff7ff';
+      mask.fillRect(0, 0, width, height);
+      mask.restore();
+    }
+    ctx.save();
+    ctx.resetTransform();
+    ctx.globalAlpha = opacity;
+    ctx.shadowColor = '#031322';
+    ctx.shadowBlur = 6 * scale;
+    ctx.drawImage(mask.canvas, 0, 0);
+    ctx.restore();
   };
 }

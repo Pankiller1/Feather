@@ -6,6 +6,7 @@ import { prepareStageCues } from '@/utils/stageCues';
 import { POEM_SCRIPT } from '@/utils/poemQuill';
 import { computeWordLuminanceAlpha } from '@/utils/lyricClock';
 import { createRainField, type RainField } from '../rain/water';
+import { useRainInk } from '../rain/handwriting';
 import { rainLineAt, type RainText } from '../rain/lettering';
 import { createGlass } from '../rain/glass';
 import { simpleGlass } from '../rain/simpleGlass';
@@ -19,15 +20,17 @@ const cues = computed(() => prepareStageCues(
 ));
 const frame = computed(() => rainLineAt(cues.value, props.positionMs, props.motion));
 const line = computed(() => frame.value?.line);
+const ink = useRainInk(cues, line);
 const previous = computed(() => frame.value?.previous);
 const text = computed<RainText | null>(() => line.value ? {
   line: line.value,
   previous: previous.value,
+  ink: ink.get(line.value),
+  previousInk: previous.value ? ink.get(previous.value) : undefined,
   fontSize: settings.lyricFontSize,
   translation: settings.showTranslation,
   romanization: settings.showRomanization,
   karaoke: props.motion && settings.lyricRenderMode === 'karaoke',
-  style: settings.rainLyricStyle,
 } : null);
 const intensity = computed(() => props.rain ?? settings.rainIntensity);
 const tint = computed(() => props.lightColor ?? (player.palette.hasCoverColor === false || !/^#[0-9a-f]{6}$/i.test(player.palette.accentDark)
@@ -37,6 +40,7 @@ const image = ref<HTMLImageElement>();
 const canvas = ref<HTMLCanvasElement>();
 const ready = ref(false);
 const simple = ref(false);
+const canvasLyrics = computed(() => ready.value || (simple.value && settings.rainLyricStyle === 'scatter'));
 let glass: ReturnType<typeof createGlass> | undefined;
 let drawSimple: ReturnType<typeof simpleGlass> | undefined;
 let field: RainField | undefined;
@@ -52,10 +56,10 @@ function paint() {
   }
   lastTime = props.positionMs;
   if (glass) {
-    glass.draw(text.value, lastTime, frame.value, tint.value);
+    glass.draw(text.value, lastTime, frame.value, tint.value, settings.rainLyricStyle);
     ready.value = true;
   } else if (drawSimple) {
-    drawSimple(field);
+    drawSimple(field, settings.rainLyricStyle === 'scatter' ? text.value : null, lastTime, frame.value?.opacity ?? 0);
     simple.value = true;
   }
 }
@@ -108,6 +112,7 @@ onUnmounted(() => {
   observer?.disconnect();
   release();
 });
+watch(() => settings.rainLyricStyle, paint);
 watch(intensity, intensity => {
   field?.setIntensity(intensity);
   paint();
@@ -132,15 +137,15 @@ watch([text, tint, () => props.motion, () => props.positionMs], ([cue, color, mo
     <div
       v-if="text"
       data-stage-rain-lyric
-      :class="ready ? 'sr-only' : 'fallback'"
-      :style="ready ? undefined : {
+      :class="canvasLyrics ? 'sr-only' : 'fallback'"
+      :style="canvasLyrics ? undefined : {
         opacity: frame?.opacity,
         '--scale': frame?.scale,
         '--size': { standard: 1, large: 1.1, xlarge: 1.2 }[text.fontSize],
       }"
     >
       <div :style="{ fontFamily: POEM_SCRIPT }">
-        <template v-if="!ready && text.karaoke && text.line.words.length">
+        <template v-if="!canvasLyrics && text.karaoke && text.line.words.length">
           <span
             v-for="(word, i) in text.line.words"
             :key="i"
