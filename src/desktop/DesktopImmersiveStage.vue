@@ -3,7 +3,6 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { Icon } from '@iconify/vue';
 import iconChevronDown from '@iconify/icons-tabler/chevron-down';
 import iconChevronRight from '@iconify/icons-tabler/chevron-right';
-import iconListDetails from '@iconify/icons-tabler/list-details';
 import iconArrowsMaximize from '@iconify/icons-tabler/arrows-maximize';
 import iconArrowsMinimize from '@iconify/icons-tabler/arrows-minimize';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
@@ -45,7 +44,6 @@ import { advanceMonotonicLyricTime } from '@/utils/lyricClock';
 import DesktopRainStage from './components/DesktopRainStage.vue';
 import DesktopKtvStage from './components/DesktopKtvStage.vue';
 import DesktopKaraokeControls from './components/DesktopKaraokeControls.vue';
-import DesktopStageLayout from './components/DesktopStageLayout.vue';
 import { stageModeLabels } from './stageLayout';
 import KtvNeonSign from './components/KtvNeonSign.vue';
 import StageDirector from './ai/StageDirector.vue';
@@ -55,6 +53,7 @@ import { useDesktopText } from './desktopText';
 import DesktopSoloLine from './components/DesktopSoloLine.vue';
 import DesktopTheaterLine from './components/DesktopTheaterLine.vue';
 import { useDesktopStore, type DesktopImmersiveMode } from './desktopState';
+import { useScrubPreview } from './useScrubPreview';
 
 const STAGE_ENTER_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const STAGE_LEAVE_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
@@ -80,7 +79,7 @@ const stageAudioFxOpen = ref(false);
 const karaokeOpen = ref(false);
 const stageLyricAppearanceOpen = ref(false);
 const stageModeMenuOpen = ref(false);
-type StageMenuPage = 'quick' | 'more' | 'edit';
+type StageMenuPage = 'quick' | 'more';
 const stageModePage = ref<StageMenuPage>('quick');
 const stageModeMenu = ref<HTMLElement | null>(null);
 const stageModeTrigger = ref<HTMLButtonElement | null>(null);
@@ -360,7 +359,6 @@ const quickModes = computed(() => settings.desktopStageLayout.filter(mode => mod
 const moreModes = computed(() => settings.desktopStageLayout.filter(mode => !mode.quick));
 const stageModes = computed(() => stageModePage.value === 'more' ? moreModes.value : quickModes.value);
 const moreLabel = computed(() => tr('更多舞台', '更多舞台', 'More stages'));
-const customizeLabel = computed(() => tr('自定义舞台', '自訂舞台', 'Customize stages'));
 
 function showStagePage(page: StageMenuPage) {
   const previous = stageModePage.value;
@@ -370,8 +368,8 @@ function showStagePage(page: StageMenuPage) {
     if (!menu) return;
     menu.scrollTop = 0;
     if (!keyboardNavigation) return;
-    const back = page === 'quick' && previous !== 'quick'
-      ? menu.querySelector<HTMLButtonElement>('[data-stage-' + previous + ']') : null;
+    const back = page === 'quick' && previous === 'more'
+      ? menu.querySelector<HTMLButtonElement>('[data-stage-more]') : null;
     (back ?? menu.querySelector<HTMLButtonElement>('[aria-selected="true"]') ?? menu.querySelector('button'))?.focus();
   });
 }
@@ -379,7 +377,7 @@ function showStagePage(page: StageMenuPage) {
 function stepStageMenu(event: KeyboardEvent, step: number) {
   const menu = stageModeMenu.value;
   if (!menu) return;
-  const items = Array.from(menu.querySelectorAll<HTMLElement>('button:enabled, input'));
+  const items = Array.from(menu.querySelectorAll<HTMLElement>('button:enabled'));
   const index = items.indexOf(event.target as HTMLElement);
   items[(index + step + items.length) % items.length]?.focus();
 }
@@ -704,6 +702,8 @@ const progressRatio = computed(() => {
   return Math.max(0, Math.min(1, smoothTimeMs.value / durationMs.value));
 });
 
+useScrubPreview(() => scrubbing.value || vinylPreview.value !== null ? progressRatio.value : null);
+
 const vinylLyric = computed(() => currentVinylLyric(
   player.lyrics.lines, displayedCurrentMs.value + currentLyricOffsetMs.value,
 ));
@@ -924,63 +924,45 @@ function onScrubCancel() {
             <div
               v-if="stageModeMenuOpen"
               ref="stageModeMenu"
-              class="absolute left-1/2 top-[46px] -translate-x-1/2 z-[60] max-h-[min(420px,calc(100vh-120px))] overflow-y-auto rounded-[16px] border border-white/18 bg-[#12141c]/94 backdrop-blur-2xl shadow-2xl"
-              :class="stageModePage === 'edit' ? 'w-[288px] p-2.5' : 'w-[202px] p-1.5'"
+              class="absolute left-1/2 top-[46px] -translate-x-1/2 z-[60] w-[202px] p-1.5 max-h-[min(420px,calc(100vh-120px))] overflow-y-auto rounded-[16px] border border-white/18 bg-[#12141c]/94 backdrop-blur-2xl shadow-2xl"
               role="dialog"
               :aria-label="t('desktop.settings.stageLayout')"
               data-stage-mode-menu
               @keydown.up.stop.prevent="stepStageMenu($event, -1)"
               @keydown.down.stop.prevent="stepStageMenu($event, 1)"
             >
-              <template v-if="stageModePage === 'edit'">
-                <div class="flex items-center justify-between pl-1.5 mb-1 text-[13px] font-semibold">
-                  {{ customizeLabel }}
-                  <button type="button" class="cursor-pointer rounded-full bg-white/14 hover:bg-white/24 px-3 py-1 text-[12px]"
-                    data-stage-done @click="showStagePage('quick')">{{ t('common.done') }}</button>
-                </div>
-                <DesktopStageLayout class="on-stage" />
-              </template>
-              <template v-else>
-                <button v-if="stageModePage === 'more'" type="button" class="stage-menu-action mb-1"
-                  :aria-label="t('common.back')" data-stage-back @click="showStagePage('quick')">
-                  <Icon :icon="iconChevronRight" class="w-4 h-4 rotate-180" />{{ moreLabel }}
+              <button v-if="stageModePage === 'more'" type="button" class="stage-menu-action mb-1"
+                :aria-label="t('common.back')" data-stage-back @click="showStagePage('quick')">
+                <Icon :icon="iconChevronRight" class="w-4 h-4 rotate-180" />{{ moreLabel }}
+              </button>
+              <div v-if="stageModes.length" role="listbox" class="space-y-0.5" :aria-label="t('desktop.settings.stageLayout')">
+                <button
+                  v-for="mode in stageModes"
+                  :key="mode.id"
+                  type="button"
+                  role="option"
+                  class="w-full h-9 px-3 rounded-[11px] border-0 flex items-center justify-between gap-2 text-left text-[12.5px] font-semibold cursor-pointer transition-colors"
+                  :class="
+                    desktop.immersiveMode === mode.id
+                      ? 'bg-white text-[#10131e] shadow-sm'
+                      : 'bg-transparent text-white/78 hover:bg-white/12 hover:text-white'
+                  "
+                  :aria-selected="desktop.immersiveMode === mode.id"
+                  :data-stage-mode-btn="mode.id"
+                  :data-stage-mode-option="mode.id"
+                  @click="selectStageMode(mode.id)"
+                >
+                  <span class="truncate">{{ t(stageModeLabels[mode.id]) }}</span>
+                  <Icon v-if="desktop.immersiveMode === mode.id" :icon="iconCheck" class="w-3.5 h-3.5 shrink-0" />
                 </button>
-                <div v-if="stageModes.length" role="listbox" class="space-y-0.5" :aria-label="t('desktop.settings.stageLayout')">
-                  <button
-                    v-for="mode in stageModes"
-                    :key="mode.id"
-                    type="button"
-                    role="option"
-                    class="w-full h-9 px-3 rounded-[11px] border-0 flex items-center justify-between gap-2 text-left text-[12.5px] font-semibold cursor-pointer transition-colors"
-                    :class="
-                      desktop.immersiveMode === mode.id
-                        ? 'bg-white text-[#10131e] shadow-sm'
-                        : 'bg-transparent text-white/78 hover:bg-white/12 hover:text-white'
-                    "
-                    :aria-selected="desktop.immersiveMode === mode.id"
-                    :data-stage-mode-btn="mode.id"
-                    :data-stage-mode-option="mode.id"
-                    @click="selectStageMode(mode.id)"
-                  >
-                    <span class="truncate">{{ t(stageModeLabels[mode.id]) }}</span>
-                    <Icon v-if="desktop.immersiveMode === mode.id" :icon="iconCheck" class="w-3.5 h-3.5 shrink-0" />
-                  </button>
-                </div>
-                <template v-if="stageModePage === 'quick'">
-                  <button v-if="moreModes.length" type="button" class="stage-menu-action justify-between"
-                    data-stage-more @click="showStagePage('more')">
-                    {{ moreLabel }}
-                    <span class="flex items-center gap-1">
-                      {{ moreModes.length }}<Icon :icon="iconChevronRight" class="w-3.5 h-3.5" />
-                    </span>
-                  </button>
-                  <div class="border-t border-white/14 mt-1 pt-1">
-                    <button type="button" class="stage-menu-action" data-stage-edit @click="showStagePage('edit')">
-                      <Icon :icon="iconListDetails" class="w-4 h-4" />{{ customizeLabel }}
-                    </button>
-                  </div>
-                </template>
-              </template>
+              </div>
+              <button v-if="stageModePage === 'quick' && moreModes.length" type="button" class="stage-menu-action justify-between"
+                data-stage-more @click="showStagePage('more')">
+                {{ moreLabel }}
+                <span class="flex items-center gap-1">
+                  {{ moreModes.length }}<Icon :icon="iconChevronRight" class="w-3.5 h-3.5" />
+                </span>
+              </button>
             </div>
           </Transition>
         </div>

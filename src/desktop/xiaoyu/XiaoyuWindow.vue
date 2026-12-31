@@ -4,7 +4,8 @@ import { emitTo, listen } from '@tauri-apps/api/event';
 import { Menu } from '@tauri-apps/api/menu';
 import { isDesktopRuntime, tauriInvoke } from '@/platform/runtime';
 import { tauriPlayerBridge } from '@/platform/tauriBridges';
-import { commandEvent, statusEvent, sizes, petSettings, type CompanionStatus, type PetCommand } from './companion';
+import { commandEvent, neutralCues, reactionEvent, statusEvent, sizes, petSettings, type CompanionStatus, type PetCommand } from './companion';
+import type { SongReaction } from './motion';
 import { petTaps, volumeWheel } from './gestures';
 import { LiveMotion } from './liveMotion';
 import XiaoyuCharacter from './XiaoyuCharacter.vue';
@@ -14,7 +15,7 @@ const motion = new LiveMotion(now());
 const liveFrame = (seed: number) => motion.frame(now(), seed);
 const native = isDesktopRuntime();
 const status = shallowRef<CompanionStatus>({
-  settings: petSettings(), volume: .5, playing: false, singing: false, hidden: false, locale: 'zh-CN',
+  ...neutralCues, settings: petSettings(), playing: false, hidden: false, locale: 'zh-CN',
 });
 const dragging = ref(false);
 const volume = ref<number>();
@@ -33,8 +34,7 @@ const taps = petTaps(shy => motion.touch(now(), shy), () => send('toggle'));
 const volumeStep = volumeWheel();
 function sync() {
   const s = status.value;
-  motion.playback(s.playing, now());
-  motion.preferences(s.settings.quiet || reduced.matches, s.singing, now());
+  motion.sync(s, s.hidden || s.settings.quiet || reduced.matches, now());
   if (s.hidden || s.settings.clickThrough) {
     cancel();
     motion.gaze();
@@ -54,13 +54,14 @@ onMounted(async () => {
       if (volume.value !== undefined) volume.value = payload.volume;
       sync();
     }, { target: 'xiaoyu' })),
+    subscribe(listen<SongReaction>(reactionEvent, ({ payload }) => {
+      if (!status.value.hidden) motion.react(payload, now());
+    }, { target: 'xiaoyu' })),
     subscribe(tauriPlayerBridge.onTimeUpdate(ev => {
-      if (status.value.hidden || !ev.isPlaying) return;
-      motion.playback(true, now());
-      motion.meter(ev, now());
+      if (!status.value.hidden) motion.meter(ev, now());
     })),
     subscribe(tauriPlayerBridge.onStateChange(ev => {
-      motion.playback(ev.isPlaying && !ev.ended && !ev.isBuffering, now());
+      motion.playback(ev.isPlaying && !ev.ended && !ev.isBuffering, now(), ev.trackSeq);
     })),
   ]);
   if (!disposed) send('ready');

@@ -7,6 +7,7 @@ import iconPlayerPauseFilled from '@iconify/icons-tabler/player-pause-filled';
 import iconPlayerTrackPrevFilled from '@iconify/icons-tabler/player-track-prev-filled';
 import iconPlayerTrackNextFilled from '@iconify/icons-tabler/player-track-next-filled';
 import { usePlayerStore } from '@/stores/player';
+import { useScrubPreview } from './useScrubPreview';
 import { useDesktopShortcutLabels } from '@/desktop/useDesktopShortcutLabels';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
@@ -51,6 +52,7 @@ const scrubberRef = ref<HTMLElement | null>(null);
 const cardSizePx = ref(300);
 const scrubbing = ref(false);
 const scrubRatio = ref(0);
+useScrubPreview(() => scrubbing.value ? scrubRatio.value : null);
 
 // Cover rail display positions map to queue indices. In shuffle mode the rail
 // follows the active shuffle cycle playback order instead of the raw playlist order.
@@ -898,6 +900,7 @@ onUnmounted(() => {
           @pointermove="onScrubMove"
           @pointerup="onScrubUp"
           @pointercancel="onScrubCancel"
+          @lostpointercapture="scrubbing && onScrubCancel()"
         >
           <div class="cr-track">
             <div

@@ -101,14 +101,6 @@ function endDrag(event: PointerEvent) {
   user-select: none;
   font-size: 13px;
 }
-.stage-layout.on-stage {
-  --muted: rgb(255 255 255 / 70%);
-  --hover: rgb(255 255 255 / 12%);
-  --line: rgb(255 255 255 / 14%);
-  --lift: #353740;
-  color: white;
-  color-scheme: dark;
-}
 p, .layout-footer { font-size: 12px; color: var(--muted); }
 p { line-height: 1.5; margin: 0 6px 6px; }
 .stage-row, label, .layout-footer { display: flex; align-items: center; }

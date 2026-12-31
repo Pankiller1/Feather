@@ -49,6 +49,8 @@ export interface PlayerTimeEvent {
   sampledAt: number;
   energy?: number;
   spectrum?: number[];
+  /** Desktop mixer peaks since the previous tick: normalized RMS, bass, treble. */
+  rhythmPeaks?: [number, number, number];
 }
 
 export interface PlayerStateEvent {

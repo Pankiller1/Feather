@@ -10,6 +10,7 @@ import iconAppWindow from '@iconify/icons-tabler/app-window';
 import iconPlayerPlay from '@iconify/icons-tabler/player-play';
 import iconAdjustments from '@iconify/icons-tabler/adjustments';
 import iconMusic from '@iconify/icons-tabler/music';
+import iconFeather from '@iconify/icons-tabler/feather';
 import iconPuzzle from '@iconify/icons-tabler/puzzle';
 import iconDatabase from '@iconify/icons-tabler/database';
 import iconInfoCircle from '@iconify/icons-tabler/info-circle';
@@ -92,6 +93,7 @@ const VALID_CATEGORIES = new Set<CategoryId>([
   'playback',
   'eq',
   'lyrics',
+  'personalization',
   'ai',
   'storage',
   'about',
@@ -213,6 +215,13 @@ const categories = computed<
     icon: iconMusic,
     gradient: 'linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)',
     keywords: 'lyrics karaoke translation floating desktop window lock dual line color 歌词 逐字 翻译 桌面歌词 悬浮 双行',
+  },
+  {
+    id: 'personalization',
+    label: t('desktop.settings.catPersonalization'),
+    icon: iconFeather,
+    gradient: 'linear-gradient(135deg, #14b8a6, #0284c7)',
+    keywords: 'personalization xiaoyu desktop pet immersive stage 个性化 個人化 小羽 桌宠 沉浸舞台 快捷切换',
   },
   {
     id: 'ai',
@@ -1156,19 +1165,6 @@ function bandHeightPct(db: number): number {
               </div>
             </div>
 
-            <div class="space-y-2.5" data-setting="xiaoyu">
-              <div class="dt-settings-outer-label">{{ layoutText('桌宠', '桌寵', 'Desktop pet') }}</div>
-              <XiaoyuPreview :dark="settings.isDark" />
-              <XiaoyuSettings v-if="isDesktopRuntime()" />
-            </div>
-
-            <div class="space-y-2.5" data-setting="stageLayout">
-              <div class="dt-settings-outer-label">{{ t('desktop.settings.stageLayout') }}</div>
-              <div class="dt-settings-group p-3">
-                <DesktopStageLayout />
-              </div>
-            </div>
-
             <!-- Sidebar Visibility & Pinned Extensions Customizer -->
             <div class="space-y-2.5" data-settings-sidebar-customizer>
               <div class="flex items-center justify-between gap-2">
@@ -1972,11 +1968,26 @@ function bandHeightPct(db: number): number {
             </div>
           </section>
 
+          <section v-if="shows('personalization')" class="space-y-4">
+            <div class="space-y-2.5" data-setting="xiaoyu">
+              <div class="dt-settings-outer-label">{{ layoutText('桌宠', '桌寵', 'Desktop pet') }}</div>
+              <XiaoyuPreview :dark="settings.isDark" />
+              <XiaoyuSettings v-if="isDesktopRuntime()" />
+            </div>
+
+            <div class="space-y-2.5" data-setting="stageLayout">
+              <div class="dt-settings-outer-label">{{ t('desktop.settings.stageLayout') }}</div>
+              <div class="dt-settings-group p-3">
+                <DesktopStageLayout />
+              </div>
+            </div>
+          </section>
+
           <section v-if="shows('ai')" data-setting="intelligence">
             <IntelligenceSettings />
           </section>
 
-          <!-- ==================== 6. APPLE STORAGE & BACKUP CENTER (REDESIGNED) ==================== -->
+          <!-- ==================== 8. APPLE STORAGE & BACKUP CENTER (REDESIGNED) ==================== -->
           <section v-if="shows('storage')" class="space-y-4">
             <!-- Sub-Group A: Apple Storage Overview Bar & Cache Controls -->
             <div class="space-y-2.5">

@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { createPinia } from 'pinia';
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it } from 'vitest';
 import { buildSettingIndex, findSettingTargets } from '@/desktop/desktopSettingSearch';
+import DesktopSettingsView from '@/desktop/views/DesktopSettingsView.vue';
+import { useSettingsStore } from '@/stores/settings';
 
 const context = {
   locale: 'zh-CN' as const, mac: true,
@@ -46,6 +52,32 @@ describe('Desktop setting search', () => {
     expect(findSettingTargets(english, '歌曲列表密度')[0].label).toBe('Song list density');
     expect(english.some((item) => ['menubar', 'immersiveKeepAwake'].includes(item.id))).toBe(false);
     expect(first('菜单栏')).toBe('menubar');
+  });
+
+  it('opens the pet and stage editor together between Lyrics and AI services', async () => {
+    const pinia = createPinia();
+    useSettingsStore(pinia).locale = 'zh-CN';
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/desktop/settings', component: DesktopSettingsView }],
+    });
+    const render = async (cat: string) => {
+      await router.push({ path: '/desktop/settings', query: { cat } });
+      return renderToString(createSSRApp(DesktopSettingsView).use(pinia).use(router));
+    };
+    const appearance = await render('appearance');
+    expect(appearance).not.toContain('data-xiaoyu-preview');
+    expect(appearance).not.toContain('data-stage-layout');
+    const html = await render('personalization');
+    const categories = [...html.matchAll(/data-settings-cat="([^"]+)"/g)].map(match => match[1]);
+    const lyrics = categories.indexOf('lyrics');
+    expect(categories.slice(lyrics, lyrics + 3)).toEqual(['lyrics', 'personalization', 'ai']);
+    expect(html).toContain('aria-label="个性化"');
+    expect(html).toContain('data-xiaoyu-preview');
+    expect(html).toContain('data-stage-layout');
+    for (const term of ['小羽', '自定义舞台', 'Endless Rain']) {
+      expect(findSettingTargets(index, term)[0].category).toBe('personalization');
+    }
   });
 
   it('keeps every indexed row reachable within its own preferences section', () => {

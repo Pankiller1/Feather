@@ -51,9 +51,12 @@ function tail(c: Context, art: XiaoyuArt, angle: number) {
 
 function foot(c: Context, side: number, rise: number, lift: number) {
   c.save();
-  c.translate(side * 30, 253 - rise - lift);
-  c.rotate(side * (.085 + .026 * (rise - lift)));
-  oval(c, 0, -6, 5, 11, '#774542');
+  const forward = lift ? 0 : Math.max(0, Math.min(1, rise / 20));
+  c.translate(side * (30 + 11 * forward), 253 - rise - lift);
+  c.rotate(side * (.085 + (forward ? .017 : .026) * (rise - lift)));
+  c.scale(1 + .12 * forward, 1 + .1 * forward);
+  if (forward) soft(c, 0, 5, 22, 10, '#462d3d46');
+  else oval(c, 0, -6, 5, 11, '#774542');
   for (const i of [-1, 1, 0]) {
     c.save();
     c.translate(8 * i, 1 - Math.abs(i) * 1.5);
@@ -125,8 +128,13 @@ function face(c: Context, p: XiaoyuPose) {
   c.restore();
 }
 
-function band(c: Context, low: number) {
+function reflection(p: XiaoyuPose) {
+  return `rgb(${Math.round(p.red)},${Math.round(p.green)},${Math.round(p.blue)})`;
+}
+
+function band(c: Context, p: XiaoyuPose) {
   // Rotate the arch behind the head as the cups slide down to the collar.
+  const low = p.phones;
   c.save();
   c.translate(0, -18 + 67 * low);
   c.scale(1 - .23 * low, 1);
@@ -134,10 +142,14 @@ function band(c: Context, low: number) {
   c.beginPath();
   c.moveTo(-91, 0);
   c.bezierCurveTo(-91, top * .65, -55, top, 0, top);
-  c.bezierCurveTo(55, top, 91, top * .65, 91, 0);
+  c.bezierCurveTo(55, top, 91, top * .65, 91, 26 * p.ear);
   stroke(c, '#602635', 17);
   stroke(c, vertical(c, top - 8, top + 7, '#ff8781', '#f9313c', '#ad1224'), 13);
   stroke(c, '#ff71685e', 4);
+  if (p.tint > .005) {
+    c.globalAlpha *= .55 * p.tint;
+    stroke(c, reflection(p), 6);
+  }
   c.restore();
 }
 
@@ -156,10 +168,11 @@ function collar(c: Context, low: number) {
 
 function cup(c: Context, art: XiaoyuArt, side: number, p: XiaoyuPose) {
   const low = p.phones;
+  const slip = side === 1 ? p.ear * (1 - low) : 0;
   const front = .51 - .36 * p.yaw * side + .085 * low;
   c.save();
-  c.translate(side * (86 - 32 * low) + p.yaw * 5, -15 + 65 * low);
-  c.rotate(side * (.035 + low * .78));
+  c.translate(side * (86 - 32 * low) + p.yaw * 5 - 5 * slip, -15 + 65 * low + 27 * slip);
+  c.rotate(side * (.035 + low * .78) + .53 * slip);
   c.scale(side, 1);
   soft(c, -6, 3, 39, 50, '#49202f80');
   oval(c, -5, 0, 10 + 24 * front, 36.5, vertical(c, -37, 37, '#65525a', '#282330', '#14131b'));
@@ -170,11 +183,38 @@ function cup(c: Context, art: XiaoyuArt, side: number, p: XiaoyuPose) {
   oval(c, 0, 0, 31, 31.8, vertical(c, -34, 34, '#ffe1c4', '#ff5555', '#92091c'));
   oval(c, 0, 0, 29.2, 30.1, stops(c.createRadialGradient(-12, -22, 1, 0, 0, 32),
     ['#ff7970', '#ff4149', '#ed182a', '#cc0b23']));
+  if (p.tint > .005) {
+    // Keep the red shell and white feather visible under a soft colored rim.
+    c.save();
+    const color = reflection(p);
+    c.globalAlpha *= .62 * p.tint;
+    stroke(c, color, 5.4);
+    c.globalAlpha *= .48;
+    oval(c, 0, -7, 27, 21, color);
+    c.restore();
+  }
   oval(c, -10, -23, 7, 1.3, '#fff5d68f', -.38);
   c.scale(.625, .625);
   c.translate(-32, -32);
   c.fillStyle = '#fffafa';
   c.fill(art.feather, 'evenodd');
+  c.restore();
+}
+
+function heart(c: Context, p: XiaoyuPose) {
+  c.save();
+  c.translate(264 + 16 * p.heartRise, 83 - 57 * p.heartRise);
+  c.rotate(.15);
+  c.scale(p.heart, p.heart);
+  c.globalAlpha = p.heart;
+  c.beginPath();
+  c.moveTo(0, 17);
+  c.bezierCurveTo(-31, -1, -13, -24, 0, -10);
+  c.bezierCurveTo(13, -24, 31, -1, 0, 17);
+  c.fillStyle = vertical(c, -14, 17, '#ff8792', '#fa294a', '#c71432');
+  c.fill();
+  stroke(c, '#fff3ec', 2.6);
+  oval(c, -9, -7, 3.2, 1.7, '#fff5ea', -.6);
   c.restore();
 }
 
@@ -187,24 +227,38 @@ export function paintXiaoyu(c: Context, art: XiaoyuArt, p: XiaoyuPose) {
   soft(c, 7, 261, 118 + p.lift, 16, '#41233650');
   soft(c, 0, 260, 60, 6.5, '#39243c61');
   c.globalAlpha = 1;
-  foot(c, -1, p.leftFoot, p.lift);
-  foot(c, 1, p.rightFoot, p.lift);
-  c.translate(0, 249 - p.lift);
+  // The planted toes stay on the perch. The lifted foot swings in front
+  // of the belly instead of disappearing behind the lower plumage.
+  const leftForward = p.leftFoot > 0 && !p.lift;
+  const rightForward = p.rightFoot > 0 && !p.lift;
+  if (!leftForward) foot(c, -1, p.leftFoot, p.lift);
+  if (!rightForward) foot(c, 1, p.rightFoot, p.lift);
+  c.save();
+  c.translate(p.shift, 249 - p.lift);
   c.scale(1 + p.squash * .43, 1 - p.squash);
   c.translate(0, -92);
   tail(c, art, p.tail);
   c.save();
   c.rotate(p.lean);
-  band(c, p.phones);
+  band(c, p);
   c.drawImage(art.plumage, 660, 480, 300, 180, -56, -114, 96, 57.6);
   c.drawImage(art.plumage, 0, 0, 660, 660, -110, -110, 220, 220);
   face(c, p);
   c.restore();
   wing(c, art, -1, p.leftWing, p.yaw);
-  wing(c, art, 1, p.rightWing, p.yaw);
+  // The raised wing passes in front of the ear cup when adjusting it.
+  const adjusting = p.rightWing > 1.94;
+  if (!adjusting) wing(c, art, 1, p.rightWing, p.yaw);
+  c.save();
   c.rotate(p.lean);
   collar(c, p.phones);
   cup(c, art, -1, p);
   cup(c, art, 1, p);
   c.restore();
+  if (adjusting) wing(c, art, 1, p.rightWing, p.yaw);
+  c.restore();
+  if (leftForward) foot(c, -1, p.leftFoot, 0);
+  if (rightForward) foot(c, 1, p.rightFoot, 0);
+  c.restore();
+  if (p.heart > .001) heart(c, p);
 }

@@ -60,13 +60,13 @@ describe('Xiaoyu', () => {
     ['zh-CN', '戴着红耳机的小羽', '伸懒腰'],
     ['zh-TW', '戴著紅耳機的小羽', '伸懶腰'],
     ['en', 'Xiaoyu in red headphones', 'Stretch'],
-  ] as const)('exposes all eight preview actions in %s without a desktop or player', async (locale, label, stretch) => {
+  ] as const)('exposes all twelve preview actions in %s without a desktop or player', async (locale, label, stretch) => {
     const pinia = createPinia();
     useSettingsStore(pinia).locale = locale;
     const html = await renderToString(createSSRApp(XiaoyuPreview, { dark: true }).use(pinia));
     expect(html).toContain(label);
     expect(html).toContain(stretch);
-    expect(html.match(/data-motion=/g)).toHaveLength(8);
+    expect(html.match(/data-motion=/g)).toHaveLength(12);
     for (const [action] of routine) expect(html).toContain(`data-motion="${action}"`);
   });
 });

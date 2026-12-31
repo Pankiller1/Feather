@@ -104,6 +104,7 @@ pub struct PlayerTimeEvent {
     pub sampled_at: u64,
     pub energy: f32,
     pub spectrum: Vec<u8>,
+    pub rhythm_peaks: [f32; 3],
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -522,6 +523,8 @@ impl AudioEngineState {
             loop {
                 thread::sleep(Duration::from_millis(100));
                 tick_count = tick_count.wrapping_add(1);
+                // Drain every interval, even when stopped or previewing vinyl.
+                let rhythm_peaks = engine.mixer.take_rhythm_peaks();
 
                 let ctrl = engine.active_control.lock().ok().and_then(|g| g.clone());
                 if let Some(c) = ctrl {
@@ -562,6 +565,7 @@ impl AudioEngineState {
                             sampled_at,
                             energy,
                             spectrum,
+                            rhythm_peaks,
                         },
                     );
 
@@ -1494,6 +1498,7 @@ impl AudioEngineState {
                         sampled_at,
                         energy,
                         spectrum,
+                        rhythm_peaks: self.mixer.take_rhythm_peaks(),
                     },
                 );
                 self.send_smtc(SmtcMsg::Playback {

@@ -38,7 +38,7 @@ async function reset() {
         <strong>{{ title }}</strong>
         <p v-if="pet.enabled && pet.clickThrough">{{ tr('鼠标会穿过小羽。要恢复互动，请在这里关闭鼠标穿透。', '滑鼠會穿過小羽。要恢復互動，請在這裡關閉滑鼠穿透。', 'Turn off click-through here to interact with Xiaoyu again.') }}</p>
         <p v-else-if="pet.enabled">{{ tr('单击摸头，长按拖动，双击播放或暂停。滚轮调音量，右键打开菜单。', '按一下摸頭，長按拖曳，按兩下播放或暫停。滾輪調音量，右鍵開啟選單。', 'Click to pet, drag to move, double-click to play or pause. Scroll for volume, right-click for more.') }}</p>
-        <p v-else>{{ tr('跟着音乐轻摇、踩拍，休息时陪你一起放松。', '跟著音樂輕搖、踩拍，休息時陪你一起放鬆。', 'Xiaoyu sways to your music and rests when you pause.') }}</p>
+        <p v-else>{{ tr('慢歌时轻摇，快歌时踩拍。换首歌，看看小羽怎么回应。', '慢歌時輕搖，快歌時踩拍。換首歌，看看小羽怎麼回應。', 'Xiaoyu sways to slow songs and taps along to faster ones. Try switching tracks to see how Xiaoyu reacts.') }}</p>
       </div>
       <button type="button" role="switch" class="dt-switch" :class="{ 'is-on': pet.enabled }"
         :aria-label="title" :aria-checked="pet.enabled" @click="pet.enabled = !pet.enabled"><span class="dt-switch-thumb" /></button>

@@ -35,6 +35,7 @@ import { useUiStore } from '@/stores/ui';
 import { useDesktopShortcutLabels } from '@/desktop/useDesktopShortcutLabels';
 import { useI18n } from '@/i18n';
 import { useDesktopStore } from './desktopState';
+import { useScrubPreview } from './useScrubPreview';
 import DesktopAudioFxPopover from './components/DesktopAudioFxPopover.vue';
 import DesktopPlayModeButton from './components/DesktopPlayModeButton.vue';
 import DesktopPlaybackOptionsPopover from './components/DesktopPlaybackOptionsPopover.vue';
@@ -59,6 +60,7 @@ const moreAnchor = ref<HTMLButtonElement>();
 
 const scrubbing = ref(false);
 const scrubRatio = ref(0);
+useScrubPreview(() => scrubbing.value ? scrubRatio.value : null);
 const hoverRatio = ref<number | null>(null);
 const deviceMenuOpen = ref(false);
 const devicePopoverRef = ref<HTMLElement | null>(null);

@@ -102,15 +102,14 @@ describe('Desktop preference, album and stage interactions', () => {
     desktop.openImmersive('ktv');
     const stage = mountSetup<{
       stageModes: { id: string }[]; activeStageModeLabel: string; stageModeMenuOpen: boolean;
-      toggleStageModeMenu(): void; showStagePage(page: string): void; selectStageMode(mode: string): void;
+      toggleStageModeMenu(): void; showStagePage(page: 'quick' | 'more'): void; selectStageMode(mode: string): void;
     }>(DesktopImmersiveStage, pinia);
     const ids = () => stage.stageModes.map(mode => mode.id);
     const escape = () => window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
-    stage.toggleStageModeMenu();
-    stage.showStagePage('edit');
     settings.desktopStageLayout.reverse();
     for (const mode of settings.desktopStageLayout) mode.quick = ['studio', 'theater'].includes(mode.id);
-    escape();
+    stage.toggleStageModeMenu();
+    expect(stage.stageModeMenuOpen).toBe(true);
     expect(ids()).toEqual(['theater', 'studio']);
     expect(desktop.immersiveMode).toBe('ktv');
     expect(stage.activeStageModeLabel).toBe('音你而在');

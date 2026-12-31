@@ -1,7 +1,7 @@
 import { MESSAGES, type EffectiveLocale, type I18nKey } from '@/i18n/messages';
 import { stageModeLabels } from './stageLayout';
 
-export type SettingCategory = 'appearance' | 'window' | 'playback' | 'eq' | 'lyrics' | 'ai' | 'storage' | 'about';
+export type SettingCategory = 'appearance' | 'window' | 'playback' | 'eq' | 'lyrics' | 'personalization' | 'ai' | 'storage' | 'about';
 
 export interface SettingTarget {
   category: SettingCategory;
@@ -41,12 +41,6 @@ export function buildSettingIndex({ locale, mac, shortcuts, options }: SettingSe
   row('appearance', 'language');
   row('appearance', 'ambientGlow', 'ambient 氛围光');
   row('appearance', 'immersiveMotion', '动画 动效 motion');
-  add('appearance', 'xiaoyu', { 'zh-CN': '小羽 · 自由桌宠', 'zh-TW': '小羽 · 自由桌寵', en: 'Xiaoyu · Desktop pet' },
-    '银喉长尾山雀 銀喉長尾山雀 雪团子 雪糰子 桌面宠物 桌宠动作预览 桌寵動作預覽 鼠标穿透 滑鼠穿透 安静模式 安靜模式 桌宠置顶 全屏隐藏 desktop companion long-tailed tit quiet mode click-through pet size');
-  row('appearance', 'stageLayout', [
-    '自定义舞台 更多舞台 舞台模式 排序 顺序 快速 自訂舞台 順序 stage order quick access customize',
-    ...Object.values(MESSAGES).flatMap(dict => Object.values(stageModeLabels).map(key => dict[key])),
-  ].join(' '));
   if (mac) row('appearance', 'immersiveKeepAwake', '常亮 不休眠 sleep');
   add('appearance', 'glass', { 'zh-CN': '液态玻璃材质强度', 'zh-TW': '液態玻璃材質強度', en: 'Liquid Glass' }, '柔和磨砂 折射 frosted soft frost refraction');
   row('appearance', 'searchHotwords');
@@ -93,6 +87,12 @@ export function buildSettingIndex({ locale, mac, shortcuts, options }: SettingSe
   row('lyrics', 'floatingLyrics', '桌面歌词 悬浮 锁定 穿透 重置位置 lock');
   row('lyrics', 'lyricsDualLine', '双行 下一句');
   row('lyrics', 'lyricsColor', '歌词颜色');
+  add('personalization', 'xiaoyu', { 'zh-CN': '小羽 · 自由桌宠', 'zh-TW': '小羽 · 自由桌寵', en: 'Xiaoyu · Desktop pet' },
+    '银喉长尾山雀 銀喉長尾山雀 雪团子 雪糰子 桌面宠物 桌宠动作预览 桌寵動作預覽 鼠标穿透 滑鼠穿透 安静模式 安靜模式 桌宠置顶 全屏隐藏 desktop companion long-tailed tit quiet mode click-through pet size');
+  row('personalization', 'stageLayout', [
+    '自定义舞台 更多舞台 舞台模式 排序 顺序 快速 自訂舞台 順序 stage order quick access customize stages',
+    ...Object.values(MESSAGES).flatMap(dict => Object.values(stageModeLabels).map(key => dict[key])),
+  ].join(' '));
   add('ai', 'intelligence', { 'zh-CN': '智能服务', 'zh-TW': '智慧服務', en: 'AI services' },
     'OpenCode API Key 大模型 智能 一句话听歌 AI 歌单整理师 曲风 舞台导演 昨日回响 音乐杂志 stage director magazine genre playlist organizer');
   row('storage', 'storageOverviewTitle');

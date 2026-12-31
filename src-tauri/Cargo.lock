@@ -1556,7 +1556,7 @@ dependencies = [
 
 [[package]]
 name = "feather-desktop"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "aes-gcm 0.10.3",
  "base64 0.22.1",

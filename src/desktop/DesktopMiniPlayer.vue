@@ -21,6 +21,7 @@ import { usePlayerStore } from '@/stores/player';
 import { useDesktopShortcutLabels } from '@/desktop/useDesktopShortcutLabels';
 import { useI18n } from '@/i18n';
 import { useDesktopStore } from './desktopState';
+import { useScrubPreview } from './useScrubPreview';
 import DesktopIpodMarquee from './components/DesktopIpodMarquee.vue';
 import { useDesktopQueue } from './useDesktopQueue';
 
@@ -35,6 +36,7 @@ const durationMs = computed(() => Math.max(0, player.durationMs || (song.value?.
 const smoothTimeMs = ref(player.currentTimeMs);
 const scrubbing = ref(false);
 const scrubRatio = ref(0);
+useScrubPreview(() => scrubbing.value ? scrubRatio.value : null);
 const progressBarRef = ref<HTMLElement | null>(null);
 const volumeHudVisible = ref(false);
 const queueExpanded = ref(false);
@@ -431,6 +433,7 @@ function onWheelVolume(e: WheelEvent) {
       @pointermove="onScrubMove"
       @pointerup="onScrubUp"
       @pointercancel="onScrubCancel"
+      @lostpointercapture="onScrubCancel"
     >
       <div
         v-if="climaxSpan"

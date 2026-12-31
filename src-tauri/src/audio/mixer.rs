@@ -364,6 +364,9 @@ pub struct MixerSharedState {
     pub output_sample_rate: AtomicU32,
     pub rms_energy_milli: AtomicU32,
     pub spectrum_bins: [AtomicU8; MIXER_SPECTRUM_BANDS],
+    // Peak RMS and low/high band levels between the 100ms player events.
+    // No locks, allocation or additional audio processing on the output thread.
+    rhythm_peaks: [AtomicU32; 3],
     pub dsp_atomics: Arc<DspAtomics>,
     pub dsp: Mutex<MeluneDspProcessor>,
     pub decks: Mutex<DualDeckSlots>,
@@ -398,6 +401,7 @@ impl MixerSharedState {
             output_sample_rate: AtomicU32::new(sr),
             rms_energy_milli: AtomicU32::new(0),
             spectrum_bins: std::array::from_fn(|_| AtomicU8::new(0)),
+            rhythm_peaks: std::array::from_fn(|_| AtomicU32::new(0)),
             dsp: Mutex::new(MeluneDspProcessor::with_atomics(sr, dsp_atomics.clone())),
             dsp_atomics,
             decks: Mutex::new(DualDeckSlots::default()),
@@ -415,6 +419,14 @@ impl MixerSharedState {
             .iter()
             .map(|b| b.load(Ordering::Relaxed))
             .collect()
+    }
+
+    pub fn take_rhythm_peaks(&self) -> [f32; 3] {
+        let [energy, low, high] = self
+            .rhythm_peaks
+            .each_ref()
+            .map(|v| v.swap(0, Ordering::Relaxed) as f32);
+        [energy / 1000.0, low / 765.0, high / 765.0]
     }
 
     pub fn update_meter_from_stereo(&self, stereo: &[f32]) {
@@ -440,6 +452,7 @@ impl MixerSharedState {
         };
         self.rms_energy_milli
             .store(smoothed.min(1000), Ordering::Relaxed);
+        self.rhythm_peaks[0].fetch_max(smoothed, Ordering::Relaxed);
 
         let total_frames = stereo.len() / 2;
         if total_frames < 8 || rms < 1e-5 {
@@ -466,6 +479,8 @@ impl MixerSharedState {
         let nyquist = sr * 0.48;
         let inv_n = 4.0 / (n as f32);
 
+        let mut low = 0;
+        let mut high = 0;
         for (band_idx, &center_hz) in SPECTRUM_CENTER_FREQS_HZ.iter().enumerate() {
             let clamped_hz = center_hz.min(nyquist);
             let omega = 2.0 * std::f32::consts::PI * clamped_hz / sr;
@@ -489,7 +504,14 @@ impl MixerSharedState {
                 (prev_bin * 5 + target * 3) / 8
             };
             self.spectrum_bins[band_idx].store(next_bin.min(255) as u8, Ordering::Relaxed);
+            match band_idx {
+                0..=2 => low += next_bin as u32,
+                9..=11 => high += next_bin as u32,
+                _ => {}
+            }
         }
+        self.rhythm_peaks[1].fetch_max(low, Ordering::Relaxed);
+        self.rhythm_peaks[2].fetch_max(high, Ordering::Relaxed);
     }
 
     /// Core real-time dual-deck mixing callback (shared by F32/I16/U16 cpal output streams & unit tests).
@@ -920,6 +942,23 @@ pub fn create_deck_ringbuf() -> (HeapProd<f32>, HeapCons<f32>) {
 mod tests {
     use super::*;
     use ringbuf::traits::Producer;
+
+    #[test]
+    fn short_attacks_survive_between_player_ticks_only_once() {
+        let mixer = MixerSharedState::new(48_000);
+        let mut block = [0.0; 1024];
+        for (i, frame) in block.chunks_exact_mut(2).enumerate() {
+            frame.fill(0.4 * (i as f32 * 90.0 * std::f32::consts::TAU / 48_000.0).sin());
+        }
+        mixer.update_meter_from_stereo(&block);
+        for _ in 0..8 {
+            mixer.update_meter_from_stereo(&[0.0; 1024]);
+        }
+        let [energy, bass, treble] = mixer.take_rhythm_peaks();
+        assert!(mixer.rms_energy_milli.load(Ordering::Relaxed) < 15);
+        assert!(energy > 0.3 && bass > 0.3 && treble < bass);
+        assert_eq!(mixer.take_rhythm_peaks(), [0.0; 3]);
+    }
 
     #[test]
     fn karaoke_controls_mix_already_buffered_stems_and_keep_a_single_clock() {
