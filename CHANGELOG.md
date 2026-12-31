@@ -1,5 +1,11 @@
 # Feather 更新日志
 
+## feather-v1.2.7 · 2026-12-31
+
+新增桌宠小羽，可随音乐节奏改变动作。黑胶舞台支持拖动唱针定位和搓碟。「关于 Feather」页面可查看版本信息并检查更新。
+
+[桌面端更新详情](CHANGELOG-DESKTOP.md#feather-v127--2026-12-31) · [下载 DMG、EXE 和校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.7)
+
 ## feather-v1.2.6 · 2026-12-31
 
 网易云音乐新增「排行榜」，支持按名称筛选、预览热门榜单和整榜播放。「新歌速递」可按地区浏览，再按歌名、歌手或专辑筛选。雨夜舞台的手写歌词按阅读顺序展开，长句自动换行。

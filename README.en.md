@@ -24,22 +24,28 @@ Feather is an open-source music player for macOS and Windows with support for Ku
 ## Download
 
 <p align="center">
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
 </p>
 
 | Platform | Installer | How to install |
 | --- | --- | --- |
-| macOS 12 or later · Apple silicon | [DMG 1.2.6](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
-| Windows x64 | [EXE 1.2.6](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/Feather_1.2.6_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.6/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+| macOS 12 or later · Apple silicon | [DMG 1.2.7](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows x64 | [EXE 1.2.7](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
 
-[1.2.6 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.6) · [All releases](https://github.com/Pankiller1/Feather/releases)
+[1.2.7 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.7) · [All releases](https://github.com/Pankiller1/Feather/releases)
+
+Open **Settings → About Feather** to view or copy version details. Select **Check for Updates** to find a stable release for your operating system and processor, then download the installer from GitHub Releases.
 
 ## Features
 
 ### Immersive stages and lyrics
 
-Click the album cover in the player bar to watch a record spin, browse the cover gallery or sing along. Reorder the eight stage layouts and keep your favorites in the shortcut menu. In the rain scene, handwritten lyrics appear in reading order and long lines wrap. In portrait windows, lines made up entirely of Chinese characters can run vertically.
+Click the album cover in the player bar to open an immersive stage. Reorder the eight layouts and add your favorites to the shortcut menu.
+
+On the vinyl stage, click the record label to play or pause, or drag the grooves to scratch. Drag the needle to seek or return it to its rest to pause.
+
+In the rain scene, handwritten lyrics appear in reading order and long lines wrap. In portrait windows, lines made up entirely of Chinese characters can run vertically.
 
 Lyrics support translations, romanization, timing adjustments, word-level karaoke highlighting and classic line highlighting. The share control at the top of the stage exports one to four selected lines as a 1080p poster.
 
@@ -69,6 +75,12 @@ Quality settings include standard, high, lossless and Hi-Res. The player display
 **KuGou** provides daily recommendations, Personal FM, charts, new releases and playlists. Personal FM includes personalized recommendations, Indie Gems for less familiar tracks and Chorus Preview for direct access to the chorus. Feather attempts to claim daily listening VIP benefits by default when signed in. KuGou determines eligibility. To disable this feature, search settings for **Automatically claim Kugou VIP**.
 
 On the home page, **Because you like** recommends related songs based on recent repeat plays and displays the reason for each selection. **Long time no see** highlights a favorite each day and shows the number of days since its last play.
+
+### Xiaoyu, the desktop companion
+
+Enable **Show Xiaoyu on the desktop** in **Settings → Personalization**. Xiaoyu sways to slower songs, taps along to faster tracks and reacts when you change tracks, favorite a song or drag the progress bar.
+
+Double-click Xiaoyu to play or pause, scroll to adjust the volume, or press and hold to drag Xiaoyu across the desktop. You can change the size, keep Xiaoyu on top, enable quiet mode or click-through, and hide Xiaoyu automatically in fullscreen or on stage.
 
 ### Mini player, desktop lyrics and shortcuts
 
@@ -124,7 +136,7 @@ API keys and generated results are encrypted locally. Connection tests and gener
 
 ### Appearance
 
-Themes include light, dark and system modes. The accent color can be fixed or derived from album artwork, which also sets the ambient glow at the top of the window. The player bar supports frosted glass, liquid glass or no glass effect.
+The app icon is available in black and yellow or white and red. Themes include light, dark and system modes. The accent color can be fixed or derived from album artwork, which also sets the ambient glow at the top of the window. The player bar supports frosted glass, liquid glass or no glass effect.
 
 Font presets use locally installed fonts, including PingFang, Source Han Sans, HarmonyOS Sans and LXGW WenKai. Use `Ctrl/⌘` with plus or minus to scale the interface.
 
