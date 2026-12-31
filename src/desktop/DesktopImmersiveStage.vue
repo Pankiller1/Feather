@@ -96,6 +96,8 @@ watch([stageAudioFxOpen, stageModeMenuOpen, stageLyricAppearanceOpen, directorOp
   if (audio || mode || lyrics || director) karaokeOpen.value = false;
 });
 const vinylLyricsOpen = ref(false);
+const vinylDeck = ref<InstanceType<typeof DesktopVinylDeck>>();
+const vinylPreview = ref<number | null>(null);
 const isRain = computed(() => desktop.immersiveMode === 'rain');
 const isKtv = computed(() => desktop.immersiveMode === 'ktv');
 const showKaraoke = computed(() => desktop.immersiveOpen && isKtv.value &&
@@ -152,7 +154,7 @@ function clearIdleTimer() {
   }
 }
 
-const hudBusy = computed(() => directorOpen.value || karaokeOpen.value || pointerHeld.value || scrubbing.value || stageLyricAppearanceOpen.value ||
+const hudBusy = computed(() => directorOpen.value || karaokeOpen.value || pointerHeld.value || scrubbing.value || vinylPreview.value !== null || stageLyricAppearanceOpen.value ||
   stageAudioFxOpen.value || stageModeMenuOpen.value || Boolean(ui.lyricPosterSong));
 
 function wakeHud() {
@@ -275,6 +277,12 @@ function onStageEscapeCapture(e: KeyboardEvent) {
   keyboardNavigation = true;
   wakeHud();
   if (e.key !== 'Escape') return;
+  if (vinylPreview.value !== null) {
+    vinylDeck.value?.cancel();
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    return;
+  }
   if (karaokeOpen.value) {
     karaokeOpen.value = false;
     stageRootRef.value?.querySelector<HTMLButtonElement>('[data-karaoke-trigger]')?.focus();
@@ -467,7 +475,7 @@ function cancelStageAnimations() {
 }
 
 const displayedCurrentMs = computed(() =>
-  scrubbing.value ? Math.round(scrubRatio.value * durationMs.value) : Math.round(smoothTimeMs.value),
+  vinylPreview.value ?? (scrubbing.value ? Math.round(scrubRatio.value * durationMs.value) : Math.round(smoothTimeMs.value)),
 );
 const scene = computed(() => plan.value ? sceneAt(plan.value, displayedCurrentMs.value) : undefined);
 const color = computed(() => scene.value ? stageTint(scene.value) : undefined);
@@ -690,6 +698,7 @@ function openLyricPoster() {
 }
 
 const progressRatio = computed(() => {
+  if (vinylPreview.value !== null && durationMs.value > 0) return Math.min(1, vinylPreview.value / durationMs.value);
   if (scrubbing.value) return scrubRatio.value;
   if (durationMs.value <= 0) return 0;
   return Math.max(0, Math.min(1, smoothTimeMs.value / durationMs.value));
@@ -701,8 +710,7 @@ const vinylLyric = computed(() => currentVinylLyric(
 const vinylType = computed(() => ({
   fontFamily: resolveLyricFontStack(settings.lyricFontFamily),
   '--caption-rgb': resolveLyricHighlightRgb(settings.lyricHighlightColor, 'dark', player.palette.accentDark),
-  '--detail-count': Number(settings.showTranslation && player.lyrics.hasTranslation)
-    + Number(Boolean(settings.showRomanization && player.lyrics.hasRomanization)),
+  '--detail-count': Number(settings.showTranslation || settings.showRomanization),
   '--caption-scale': settings.lyricFontSize === 'xlarge' ? 1.24 : settings.lyricFontSize === 'large' ? 1.12 : 1,
 }));
 
@@ -776,6 +784,15 @@ function onScrubUp(e: PointerEvent) {
   if (durationMs.value > 0) {
     seekStage(Math.round(finalRatio * durationMs.value));
   }
+}
+
+function onVinylPreview(ms: number | null, commit = false) {
+  // Keep the last preview on screen while the native hold and seek finish.
+  if (commit && vinylPreview.value !== null) {
+    smoothTimeMs.value = postSeekTargetMs = vinylPreview.value;
+    postSeekLockUntil = performance.now() + 120;
+  }
+  vinylPreview.value = ms;
 }
 
 function seekStage(ms: number) {
@@ -1323,13 +1340,17 @@ function onScrubCancel() {
           <div class="dt-vinyl-scene" :inert="vinylLyricsOpen">
             <div ref="stageCoverSlotRef" class="dt-vinyl-art">
               <DesktopVinylDeck
+                ref="vinylDeck"
                 :cover-url="displayedCoverUrl"
-                :progress="Math.round(progressRatio * 1000) / 1000"
-                :motion="settings.desktopImmersiveMotion"
+                :progress="progressRatio"
+                :motion="stageMotion"
+                :active="desktop.immersiveOpen && !vinylLyricsOpen && !scrubbing && !ui.lyricPosterSong"
+                :duration="durationMs"
+                @preview="onVinylPreview"
               />
             </div>
-            <div v-if="player.lyrics.lines.length" ref="stageLyricsColRef" class="dt-vinyl-caption" :style="vinylType">
-              <Transition name="dt-caption" :css="settings.desktopImmersiveMotion && !scrubbing">
+            <div ref="stageLyricsColRef" class="dt-vinyl-caption" :style="vinylType">
+              <Transition name="dt-caption" :css="stageMotion && !scrubbing && vinylPreview === null">
                 <button
                   v-if="vinylLyric"
                   :key="currentTrackOffsetKey + ':' + vinylLyric.startMs"
@@ -1923,10 +1944,12 @@ function onScrubCancel() {
 
 .dt-vinyl-caption {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   --line-size: calc(clamp(17px, min(2.35cqw, 3.65cqh), 36px) * var(--caption-scale));
   --detail-size: clamp(12px, 2.1cqh, 19px);
-  /* Reserve the same space across cues so a wrapped line never resizes the record. */
+  /* Keep the deck at its playing size even between lyric requests. When both
+     detail lines are shown the extra line shares the margins above and below. */
   flex: none;
   height: max(clamp(80px, 14cqh, 142px), calc(2.6 * var(--line-size) + var(--detail-count) * (1.35 * var(--detail-size) + 3px) + 8px));
   width: min(86%, 1140px);

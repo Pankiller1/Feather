@@ -17,7 +17,7 @@ if (typeof document !== 'undefined') {
 const windowRole =
   typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('window') : null;
 
-if (windowRole === 'desktop-lyrics' || windowRole === 'tray-menu') {
+if (windowRole === 'desktop-lyrics' || windowRole === 'tray-menu' || windowRole === 'xiaoyu') {
   // Synchronously force transparent root canvas before mount so WebView2 never flashes #000/#fff outer boxes
   document.documentElement.classList.add('is-transparent-window');
   document.documentElement.style.background = 'transparent';
@@ -26,7 +26,11 @@ if (windowRole === 'desktop-lyrics' || windowRole === 'tray-menu') {
   if (appEl) appEl.style.background = 'transparent';
 }
 
-if (windowRole === 'desktop-lyrics') {
+if (windowRole === 'xiaoyu') {
+  void import('./desktop/xiaoyu/XiaoyuWindow.vue').then(({ default: XiaoyuWindow }) => {
+    createApp(XiaoyuWindow).mount('#app');
+  });
+} else if (windowRole === 'desktop-lyrics') {
   void Promise.all([
     import('./desktop/DesktopLyricsOverlayWindow.vue'),
     import('./desktop/desktop-glass.css'),

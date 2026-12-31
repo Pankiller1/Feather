@@ -5,6 +5,7 @@ export interface SegmentedOption<T extends string = string> {
   id: T;
   label: string;
   dotStyle?: string;
+  image?: string;
 }
 
 const props = defineProps<{
@@ -91,12 +92,14 @@ onUnmounted(() => {
       class="relative z-10 border-0 bg-transparent rounded-full font-medium flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
       :class="[
         fullWidth ? 'flex-1 min-w-0' : '',
-        compact ? 'h-6.5 px-2.5 text-[11.5px]' : 'h-7 px-3.5 text-[12px]',
+        opt.image ? 'h-9 pl-2 pr-3.5 text-[12px]' : compact ? 'h-6.5 px-2.5 text-[11.5px]' : 'h-7 px-3.5 text-[12px]',
         modelValue === opt.id ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
       ]"
       :data-segment-id="opt.id"
+      :aria-pressed="modelValue === opt.id"
       @click="emit('update:modelValue', opt.id)"
     >
+      <img v-if="opt.image" :src="opt.image" width="32" height="32" alt="" draggable="false" />
       <span
         v-if="opt.dotStyle"
         class="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-black/15"

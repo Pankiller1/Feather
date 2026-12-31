@@ -1275,6 +1275,9 @@ fn run_deck_decoder(
         }
 
         if prod.vacant_len() < 4096 {
+            if control.preview_only {
+                return Ok(());
+            }
             thread::sleep(Duration::from_millis(5));
             continue;
         }
@@ -1284,6 +1287,9 @@ fn run_deck_decoder(
             Err(SymphoniaError::IoError(ref io_err))
                 if io_err.kind() == std::io::ErrorKind::UnexpectedEof =>
             {
+                if control.preview_only {
+                    return Ok(());
+                }
                 if let Some(vocal) = &vocal {
                     if report_spec.is_some() || vocal.has_unpaired_packets() {
                         return Err("K 歌音轨不完整，缺少对应的伴奏或人声".into());
@@ -1459,7 +1465,7 @@ fn run_deck_decoder(
             let out_r = r0 + (r1 - r0) * frac;
 
             while prod.vacant_len() < samples_per_frame {
-                if control.stop_flag.load(Ordering::Relaxed) {
+                if control.preview_only || control.stop_flag.load(Ordering::Relaxed) {
                     return Ok(());
                 }
                 if control.seek_request_ms.load(Ordering::Acquire) != u64::MAX {

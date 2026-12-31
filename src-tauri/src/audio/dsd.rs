@@ -512,6 +512,9 @@ pub fn decode_dsd_file_into_deck(
         }
 
         if cur_ch_byte >= total_channel_bytes {
+            if control.preview_only {
+                return Ok(());
+            }
             control.eof_reached.store(true, Ordering::Release);
             while !control.stop_flag.load(Ordering::Relaxed) {
                 let reseek = control.seek_request_ms.swap(u64::MAX, Ordering::AcqRel);
@@ -671,7 +674,7 @@ pub fn decode_dsd_file_into_deck(
             let out_r = r0 + (r1 - r0) * frac;
 
             while prod.vacant_len() < 2 {
-                if control.stop_flag.load(Ordering::Relaxed) {
+                if control.preview_only || control.stop_flag.load(Ordering::Relaxed) {
                     return Ok(());
                 }
                 if control.seek_request_ms.load(Ordering::Acquire) != u64::MAX {

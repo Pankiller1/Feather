@@ -8,6 +8,7 @@ pub mod karaoke_session;
 pub mod loudness;
 pub mod mixer;
 pub mod smtc;
+pub mod vinyl;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -524,6 +525,11 @@ impl AudioEngineState {
 
                 let ctrl = engine.active_control.lock().ok().and_then(|g| g.clone());
                 if let Some(c) = ctrl {
+                    // A held record has its own preview cursor. The queue, listening
+                    // clock and automatic transition must stay at the real playhead.
+                    if c.vinyl_id.load(Ordering::Acquire) != 0 {
+                        continue;
+                    }
                     let is_playing = c.playing.load(Ordering::Relaxed);
                     let rebuf_now = is_playing && c.rebuffering.load(Ordering::Acquire);
                     if rebuf_now != last_rebuffering_state {
@@ -608,6 +614,9 @@ impl AudioEngineState {
         if let Some(item) = upcoming_opt {
             if let Ok(mut fg) = self.active_file.lock() {
                 *fg = Some(item.local_file.path().to_path_buf());
+            }
+            if let Ok(mut index) = self.active_audio_track_index.lock() {
+                *index = item.payload.audio_track_index;
             }
             self.update_metadata(item.payload.metadata.clone());
             let _ = self.app.emit(
@@ -1399,6 +1408,7 @@ impl AudioEngineState {
         let seq = self.track_seq.load(Ordering::Relaxed);
         if let Ok(guard) = self.active_control.lock() {
             if let Some(ctrl) = guard.as_ref() {
+                ctrl.vinyl_id.store(0, Ordering::Release);
                 if let Ok(mut dsp) = self.mixer.dsp.lock() {
                     dsp.start_fade(0.0, 0);
                     dsp.start_fade(1.0, 120);
@@ -1418,6 +1428,7 @@ impl AudioEngineState {
         let seq = self.track_seq.load(Ordering::Relaxed);
         if let Ok(guard) = self.active_control.lock() {
             if let Some(ctrl) = guard.as_ref() {
+                ctrl.vinyl_id.store(0, Ordering::Release);
                 ctrl.playing.store(false, Ordering::Relaxed);
                 let pos = ctrl.current_position_ms();
                 self.emit_state(false, false, false, seq);

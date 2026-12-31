@@ -5,7 +5,8 @@ import github from '@iconify/icons-tabler/brand-github-filled';
 import arrow from '@iconify/icons-tabler/arrow-up-right';
 import copy from '@iconify/icons-tabler/copy';
 import loader from '@iconify/icons-tabler/loader-2';
-import appIcon from '../../../src-tauri/icons/128x128@2x.png';
+import { appIcons } from '../appIcons';
+import { useSettingsStore } from '@/stores/settings';
 import { isDesktopRuntime, isMacDesktopRuntime } from '@/platform/runtime';
 import { tauriSystemBridge, type DesktopBuildInfo } from '@/platform/tauriBridges';
 import { echoSystem } from '@/native/echoSystem';
@@ -16,6 +17,7 @@ import { checkFeatherUpdates, describeBuild, releasesUrl, type UpdateResult } fr
 
 const tr = useDesktopText();
 const ui = useUiStore();
+const settings = useSettingsStore();
 const build = ref<DesktopBuildInfo>();
 const checking = ref(false);
 const result = ref<UpdateResult>();
@@ -81,7 +83,7 @@ async function copyInfo() {
 <template>
   <div class="about space-y-4" data-feather-about>
     <div class="dt-settings-group about-brand">
-      <div class="mark"><img :src="appIcon" alt="" width="112" height="112" draggable="false" /></div>
+      <div class="mark"><img :src="appIcons[settings.appIcon]" alt="" width="112" height="112" draggable="false" /></div>
       <h2>Feather</h2>
       <p class="version">v{{ build?.version || FALLBACK_APP_VERSION }}</p>
       <p class="tagline" lang="en">Where Music Becomes Memory</p>

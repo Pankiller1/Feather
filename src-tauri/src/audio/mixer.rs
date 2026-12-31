@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use super::dsp::{DspAtomics, MeluneDspProcessor};
 use super::karaoke::{KaraokeControl, StemFader};
+use super::vinyl::Vinyl;
 
 pub const MIXER_SPECTRUM_BANDS: usize = 16;
 
@@ -61,6 +62,9 @@ pub struct AudioStreamSpec {
 /// Per-deck playback control shared between a Symphonia decoder thread and the persistent cpal mixer.
 pub struct DeckControl {
     pub track_seq: u64,
+    pub(super) vinyl_id: AtomicU64,
+    /// A non-consuming preview queue never drains. Stop at capacity or EOF.
+    pub(super) preview_only: bool,
     pub karaoke: Option<KaraokeControl>,
     pub playing: AtomicBool,
     pub rebuffering: AtomicBool,
@@ -85,6 +89,8 @@ impl DeckControl {
     pub fn new(track_seq: u64, output_sample_rate: u32) -> Self {
         Self {
             track_seq,
+            vinyl_id: AtomicU64::new(0),
+            preview_only: false,
             karaoke: None,
             playing: AtomicBool::new(false),
             rebuffering: AtomicBool::new(false),
@@ -133,6 +139,7 @@ impl DeckControl {
     }
 
     pub fn request_seek(&self, target_ms: u64) -> u64 {
+        self.vinyl_id.store(0, Ordering::Release);
         let dur = self.duration_ms.load(Ordering::Relaxed);
         let clamped = if dur > 0 { target_ms.min(dur) } else { target_ms };
         self.eof_reached.store(false, Ordering::Release);
@@ -149,6 +156,7 @@ impl DeckControl {
             return;
         }
         let cur = self.current_position_ms();
+        self.vinyl_id.store(0, Ordering::Release);
         self.speed_milli.store(speed, Ordering::Release);
         if self.karaoke.is_some() {
             // The buffered stems were resampled at the old playback speed.
@@ -179,6 +187,7 @@ impl DeckControl {
         let clamped = new_rate.max(8_000);
         let prev = self.output_sample_rate.load(Ordering::Relaxed);
         if prev != clamped {
+            self.vinyl_id.store(0, Ordering::Release);
             let cur = self.current_position_ms();
             self.output_sample_rate.store(clamped, Ordering::Release);
             if let Ok(mut spec) = self.spec.lock() {
@@ -291,6 +300,7 @@ impl DeckEnvelope {
 
 pub struct MixerDeckSlot {
     pub consumer: HeapCons<f32>,
+    pub(super) vinyl: Vinyl,
     pub control: Arc<DeckControl>,
     pub envelope: DeckEnvelope,
     pub seen_flush_gen: u64,
@@ -312,6 +322,7 @@ impl MixerDeckSlot {
         let stem_fader = control.karaoke.as_ref().map(StemFader::new);
         Self {
             consumer,
+            vinyl: Vinyl::new(control.output_sample_rate.load(Ordering::Relaxed)),
             control,
             envelope,
             seen_flush_gen,
@@ -338,6 +349,7 @@ impl MixerDeckSlot {
         let cur = self.control.flush_generation.load(Ordering::Acquire);
         if cur != self.seen_flush_gen {
             self.consumer.clear();
+            self.vinyl.clear_history();
             self.seen_flush_gen = cur;
             self.control
                 .flushed_generation
@@ -534,7 +546,9 @@ impl MixerSharedState {
 
             if let Some(primary) = slots.primary.as_mut() {
                 let flushed = primary.flush_if_needed();
-                if !flushed && primary.control.playing.load(Ordering::Relaxed) {
+                if !flushed && primary.control.vinyl_id.load(Ordering::Acquire) != 0 {
+                    any_audio_frames = primary.vinyl.render(&primary.control, &primary.consumer, stereo);
+                } else if !flushed && primary.control.playing.load(Ordering::Relaxed) {
                     let eof_now = primary.control.eof_reached.load(Ordering::Acquire);
                     // Adaptive weak-network re-buffer hysteresis (ExoPlayer-style):
                     // When the ring buffer drains mid-stream on slow Wi-Fi, pause cleanly
@@ -563,6 +577,7 @@ impl MixerSharedState {
                     if !hold_for_rebuffer {
                         for f in 0..frames {
                             if let Some((l, r)) = primary.pop_frame() {
+                                primary.vinyl.remember([l, r]);
                                 let g = primary.envelope.next_gain();
                                 stereo[f * 2] += l * g;
                                 stereo[f * 2 + 1] += r * g;
@@ -629,6 +644,7 @@ impl MixerSharedState {
                     let mut next_played = 0usize;
                     for f in primary_played..frames {
                         if let Some((l, r)) = next_deck.pop_frame() {
+                            next_deck.vinyl.remember([l, r]);
                             stereo[f * 2] += l;
                             stereo[f * 2 + 1] += r;
                             next_played += 1;

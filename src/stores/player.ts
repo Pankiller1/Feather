@@ -43,6 +43,7 @@ import {
 } from '@/constants/songEffects';
 import { decidePlaybackRecovery, MAX_STREAM_RECOVERY_ATTEMPTS } from '@/services/playback/playbackRecovery';
 import { createDesktopKaraoke } from '@/services/playback/desktopKaraoke';
+import { createVinylTransport } from '@/services/playback/vinyl';
 import { fetchLyricsForSong, type FetchLyricsOptions } from '@/services/playback/krcParser';
 import {
   DEFAULT_APPLE_PALETTE,
@@ -3870,6 +3871,15 @@ export const usePlayerStore = defineStore('player', () => {
     useUiStore().showToast('已恢复纯音原声');
   }
 
+  const holdVinyl = createVinylTransport({
+    sequence: () => trackSeq,
+    ready: () => isDesktopRuntime() && !sessionSuspended && trackSeq !== idleSeq && !atQueueEnd
+      && karaoke.value.status !== 'active',
+    playing: () => isPlaying.value,
+    toggle: togglePlay,
+    seek,
+  });
+
   function getInterpolatedTimeMs(): number {
     if (!isPlaying.value || isBuffering.value) return currentTimeMs.value;
     if (lastSampleAt.value <= 0) return currentTimeMs.value;
@@ -3878,6 +3888,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   return {
+    holdVinyl,
     queue,
     currentIndex,
     currentSong,

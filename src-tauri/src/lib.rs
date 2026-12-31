@@ -8,6 +8,7 @@ mod rain_ink;
 mod replay_lan;
 mod storage;
 mod web_auth;
+mod xiaoyu;
 
 use std::fs;
 use std::path::PathBuf;
@@ -491,6 +492,9 @@ pub(crate) fn exit_app_cleanly(app: &AppHandle) {
     }
     if let Some(tw) = app.get_webview_window("tray-menu") {
         let _ = tw.destroy();
+    }
+    if let Some(pet) = app.get_webview_window("xiaoyu") {
+        let _ = pet.destroy();
     }
     if let Some(lw) = app.get_webview_window("desktop-lyrics") {
         let _ = lw.destroy();
@@ -1684,6 +1688,45 @@ fn echo_sys_set_close_to_tray(desktop: State<'_, DesktopAppState>, enabled: bool
     desktop.close_to_tray.store(enabled, Ordering::Relaxed);
 }
 
+#[tauri::command]
+fn echo_sys_set_app_icon(app: AppHandle, white_red: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::{AllocAnyThread, MainThreadMarker};
+        use objc2_app_kit::{NSApplication, NSImage};
+        use objc2_foundation::NSData;
+
+        // AppKit owns the Dock icon. Leave the menu bar template monochrome.
+        let bytes: &'static [u8] = if white_red {
+            include_bytes!("../icons/white-red.png")
+        } else {
+            include_bytes!("../icons/icon.icns")
+        };
+        app.run_on_main_thread(move || {
+            let mtm = MainThreadMarker::new().expect("Tauri main thread");
+            if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(bytes)) {
+                // SAFETY: AppKit receives a non-nil image on the main thread.
+                unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&icon)) };
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let icon = if white_red {
+            tauri::include_image!("icons/white-red-256.png")
+        } else {
+            tauri::include_image!("icons/128x128@2x.png")
+        };
+        let window = app.get_webview_window("main").ok_or("Missing main window")?;
+        window.set_icon(icon.clone()).map_err(|e| e.to_string())?;
+        if let Some(tray) = app.tray_by_id("melune-tray") {
+            tray.set_icon(Some(icon)).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 /// Formats a compact, notch-safe macOS Menu Bar live lyric title (<= 24 chars, empty when paused).
 pub fn format_menubar_lyric_title(text: &str, playing: bool) -> String {
     if !playing {
@@ -2121,6 +2164,7 @@ pub fn run() {
             audio::echo_player_fade_out_pause,
             audio::echo_player_stop,
             audio::echo_player_seek,
+            audio::vinyl::echo_player_vinyl,
             audio::echo_player_set_volume,
             audio::karaoke_session::echo_player_start_karaoke,
             audio::karaoke_session::echo_player_set_karaoke_mix,
@@ -2180,12 +2224,17 @@ pub fn run() {
             echo_sys_desktop_lyrics_reset_pos,
             echo_sys_desktop_lyrics_state,
             echo_sys_desktop_lyrics_sync,
+            xiaoyu::echo_sys_xiaoyu_configure,
+            xiaoyu::echo_sys_xiaoyu_drag,
+            xiaoyu::echo_sys_xiaoyu_reset,
+            xiaoyu::echo_sys_xiaoyu_fullscreen,
             echo_sys_sync_tray_state,
             echo_sys_get_tray_state,
             echo_sys_hide_tray_menu,
             echo_sys_tray_action,
             echo_sys_set_keep_screen_on,
             echo_sys_set_theme,
+            echo_sys_set_app_icon,
             echo_sys_set_close_to_tray,
             echo_sys_set_menubar_lyrics_enabled,
             echo_sys_update_menubar_lyric,

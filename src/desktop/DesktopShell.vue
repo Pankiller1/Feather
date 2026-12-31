@@ -43,6 +43,7 @@ import { useDesktopStore } from './desktopState';
 import { useIntelligence } from './ai/service';
 import { useDesktopShortcuts } from './useDesktopShortcuts';
 import { useDesktopTooltips } from './useDesktopTooltips';
+import { useXiaoyu } from './xiaoyu/useXiaoyu';
 import { useDesktopOverlayScrollbars } from './useDesktopOverlayScrollbars';
 import { importDroppedAudioFiles } from './localAudioHelper';
 import { generateTpdfDitherDataUrl } from '@/utils/liquidGlassLens';
@@ -124,6 +125,7 @@ watch(() => platforms.switching, switching => {
 });
 useDesktopOverlayScrollbars();
 useDesktopTooltips();
+useXiaoyu();
 
 // macOS: keep the display awake ONLY while the expanded immersive fullscreen stage is
 // visible and playback is active. Normal window playback/fullscreen never triggers this.
@@ -141,6 +143,17 @@ watch(
   (enabled) => {
     if (!isDesktopRuntime() || !isMacDesktopRuntime()) return;
     void echoSystem.setKeepScreenOn(enabled).catch(() => {});
+  },
+  { immediate: true },
+);
+
+watch(
+  () => settings.appIcon,
+  (icon, previous) => {
+    if (!isDesktopRuntime() || (!previous && icon === 'black-yellow')) return;
+    void tauriSystemBridge.setAppIcon(icon === 'white-red').catch(() => {
+      if (settings.appIcon === icon) ui.showToast(t('desktop.settings.appIconError'));
+    });
   },
   { immediate: true },
 );

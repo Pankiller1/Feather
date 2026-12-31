@@ -315,6 +315,9 @@ export const tauriPlayerBridge = {
   seek(positionMs: number): Promise<void> {
     return tauriInvoke<void>('echo_player_seek', { positionMs });
   },
+  vinyl(trackSeq: number, sessionId: number, action: 'hold' | 'move' | 'release', positionMs: number) {
+    return tauriInvoke<boolean>('echo_player_vinyl', { trackSeq, sessionId, action, positionMs });
+  },
   setVolume(volume: number): Promise<void> {
     return tauriInvoke<void>('echo_player_set_volume', { volume });
   },
@@ -663,6 +666,9 @@ export const tauriSystemBridge = {
     return tauriInvoke<boolean>('echo_sys_set_keep_screen_on', { enabled }).then((active) => ({
       enabled: Boolean(active),
     }));
+  },
+  setAppIcon(whiteRed: boolean): Promise<void> {
+    return tauriInvoke<void>('echo_sys_set_app_icon', { whiteRed });
   },
   setCloseToTray(enabled: boolean): Promise<void> {
     return tauriInvoke<void>('echo_sys_set_close_to_tray', { enabled });

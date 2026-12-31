@@ -419,6 +419,43 @@ function buildIcnsBuffer(base1024) {
   return { icns: Buffer.concat([fileHdr, body]), png1024: pngBySize.get(1024) };
 }
 
+// Compile just the alternate palette without rebuilding the shipped icons or tray.
+// Both native sizes retain their original antialiasing, rim, shadow and alpha.
+if (process.argv.includes('--white-red')) {
+  const design = path.join(repoRoot, 'design/feather-air/line');
+  const palette = {
+    '#1B1C1E': '#FFFFFF', '#0B0B0D': '#F6F6F6',
+    '#F5FF05': '#FF343D', '#DDFF00': '#E82231', '#C7FC00': '#CE0E23',
+    '#111214': '#FFFFFF', '#DFFF00': '#E82231',
+  };
+  for (const name of ['Feather', 'Feather-small']) {
+    const svg = fs.readFileSync(path.join(design, name + '.svg'), 'utf8');
+    fs.writeFileSync(path.join(design, name + '-white-red.svg'),
+      svg.replace(/#[0-9A-F]{6}/g, color => palette[color] ?? color));
+  }
+  for (const [source, output] of [
+    [path.join(design, 'Feather.png'), 'white-red.png'],
+    [path.join(iconsDir, '128x128@2x.png'), 'white-red-256.png'],
+  ]) {
+    const { width, height, data } = decodePng(fs.readFileSync(source));
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      if (!g) continue; // Transparent canvas and black Dock shadow.
+      // The graphite surface is neutral. Green minus blue isolates the feather,
+      // including partial coverage at its edges. Red tracks the original gradient.
+      const coverage = g > b ? Math.min(1, (g - b + 2) / 254) : 0;
+      const tint = Math.min(coverage, Math.max(0, (r - b - 199 * coverage) / 41));
+      const white = Math.min(255, 246 + (b - 13) / 2);
+      const surface = white * (1 - coverage);
+      data[i] = Math.round(surface + 206 * coverage + 49 * tint);
+      data[i + 1] = Math.round(surface + 14 * coverage + 38 * tint);
+      data[i + 2] = Math.round(surface + 35 * coverage + 26 * tint);
+    }
+    fs.writeFileSync(path.join(iconsDir, output), encodePng(width, height, data));
+  }
+  process.exit(0);
+}
+
 const src = decodePng(fs.readFileSync(srcIconPath));
 const mac1024 = buildMacosHigIcon1024(src);
 const { icns, png1024 } = buildIcnsBuffer(mac1024);

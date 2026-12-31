@@ -148,6 +148,10 @@
               window.matchMedia &&
               window.matchMedia('(prefers-color-scheme: dark)').matches);
           var root = document.documentElement;
+          if (new URLSearchParams(location.search).get('window') === 'xiaoyu') {
+            root.classList.add('is-transparent-window');
+            return;
+          }
           if (dark) root.classList.add('dark');
           else root.classList.remove('dark');
           var bg = dark ? '#000000' : '#ffffff';
@@ -167,6 +171,9 @@
       html.dark,
       html.dark body {
         background-color: #000000;
+      }
+      html.is-transparent-window, html.is-transparent-window body {
+        background: transparent;
       }
     </style>
   </head>

@@ -1,63 +1,201 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { Icon } from '@iconify/vue';
 import iconMusic from '@iconify/icons-tabler/music';
 import { useI18n } from '@/i18n';
 import { usePlayerStore } from '@/stores/player';
-import { vinylArmAngle } from '@/utils/vinylStage';
+import { getTrackKey } from '@/services/playback/trackUtils';
+import { useDesktopText } from '../desktopText';
+import { useVinylDeck } from '../useVinylDeck';
 
 const props = defineProps<{
   coverUrl: string;
   progress: number;
   motion: boolean;
+  active: boolean;
+  duration: number;
 }>();
+const emit = defineEmits<{ preview: [ms: number | null, commit?: boolean] }>();
 const player = usePlayerStore();
 const { t } = useI18n();
+const tr = useDesktopText();
+const sleeve = ref<HTMLElement>();
+const disc = ref<HTMLButtonElement>();
+const pressing = ref<HTMLElement>();
 const failedCover = ref('');
-const artwork = computed(() => props.coverUrl === failedCover.value ? '' : props.coverUrl);
-const title = computed(() => player.currentSong?.title || t('app.fullName'));
-const byline = computed(() =>
-  [player.currentSong?.artist, player.currentSong?.album].filter(Boolean).join(' · '),
-);
-const playing = computed(() => Boolean(player.currentSong && player.isPlaying));
-const armAngle = computed(() => vinylArmAngle(props.progress, playing.value).toFixed(2));
+const record = computed(() => {
+  const song = player.currentSong;
+  return {
+    key: song ? getTrackKey(song) : '',
+    title: song?.title || t('app.fullName'),
+    byline: [song?.artist, song?.album].filter(Boolean).join(' · '),
+    cover: props.coverUrl === song?.coverUrl?.trim() ? props.coverUrl : '',
+  };
+});
+const outgoing = ref<typeof record.value>();
+const display = computed(() => outgoing.value ?? record.value);
+const artwork = computed(() => display.value.cover === failedCover.value ? '' : display.value.cover);
+const changing = ref(false);
+const { platter, holding, degrees, sleeveOffset, position, playing, armAngle, arm, previewing,
+  begin, move, release, lost, cancel, armKey } = useVinylDeck(props, (ms, commit) => emit('preview', ms, commit), stopExchange);
+const angle = computed(() => (changing.value ? -4 : armAngle.value).toFixed(2));
+const spinning = computed(() => playing.value && !player.isBuffering && !previewing.value && !changing.value);
+// Ramp only the artwork back up to speed, never the user's playback speed.
+watch(spinning, (moving, _, onCleanup) => {
+  if (!moving || !props.motion) return;
+  const rotation = pressing.value?.getAnimations?.()[0];
+  if (!rotation?.updatePlaybackRate) return;
+  const start = performance.now();
+  let frame = 0;
+  const ramp = (now: number) => {
+    const t = Math.max(0, Math.min(1, (now - start) / 320));
+    rotation.updatePlaybackRate(1 - (1 - t) ** 2);
+    if (t < 1) frame = requestAnimationFrame(ramp);
+  };
+  ramp(start);
+  onCleanup(() => {
+    cancelAnimationFrame(frame);
+    rotation.updatePlaybackRate(1);
+  });
+}, { flush: 'post' });
+const hint = computed(() => tr('点击唱片中心播放或暂停，拖动外圈搓碟', '點選唱片中心播放或暫停，拖曳外圈刷碟', 'Click the label to play or pause. Drag the grooves to scratch.'));
+const armHint = computed(() => tr('拖动唱针定位，移回支架暂停', '拖曳唱針定位，移回支架暫停', 'Drag the needle to seek or return it to its rest to pause.'));
+const sleeveHint = computed(() => tr('向左滑动切到下一首，向右滑动返回上一首', '向左滑動切到下一首，向右滑動回到上一首', 'Swipe left for next track or right for previous.'));
+function clock(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+let generation = 0;
+let animations: Animation[] = [];
+function stopExchange() {
+  generation++;
+  animations.forEach(animation => animation.cancel());
+  animations = [];
+  outgoing.value = undefined;
+  changing.value = false;
+}
+
+// All dimensions are percentages of the square deck. Keep the two centers
+// fixed and leave a 2% margin on each side of the record inside its sleeve.
+const jacket = { center: 7, size: 92 };
+const recordBox = { center: 78, size: 88 };
+function square({ center, size }: { center: number; size: number }) {
+  return { left: (center - size / 2) + '%', top: (50 - size / 2) + '%', width: size + '%', height: size + '%' };
+}
+const sleeveStyle = square(jacket);
+const platterStyle = square(recordBox);
+// At contact the two edges coincide. At full insertion the two centers do.
+const travel = recordBox.center - jacket.center;
+const lip = (jacket.size + recordBox.size) / 2;
+const overlap = lip - travel;
+const slideMs = 1000;
+const coverFadeMs = 280;
+const clearEdge = .38;
+const glide = 'cubic-bezier(.4,0,.3,1)';
+// In narrow windows share the travel so the sleeve keeps a 20px margin.
+const reach = 50 - jacket.center + jacket.size / 2 + overlap;
+const edgeInset = `max(0px, ${reach}cqw - 50vw + 20px)`;
+const sleeveFrames: Keyframe[] = [
+  { transform: 'translateX(0) rotate(-6deg)', easing: glide },
+  { transform: `translateX(calc(-${overlap}cqw + ${edgeInset})) rotate(0deg)`, offset: clearEdge, easing: glide },
+  { transform: 'translateX(0) rotate(0deg)' },
+];
+const discFrames: Keyframe[] = [
+  { transform: 'translateX(0)', clipPath: 'inset(-25% -25% -25% -25%)', easing: glide },
+  { transform: `translateX(${edgeInset})`, clipPath: 'inset(-25% -25% -25% 0%)', offset: clearEdge, easing: glide },
+  { transform: `translateX(-${travel}cqw)`, clipPath: `inset(-25% 0% -25% ${lip}cqw)` },
+];
+
+// Only the printed artwork waits for the disc. Repeated skips update the
+// destination in place without restarting the movement or delaying playback.
+watch(record, async (next, previous) => {
+  if (next.key === previous.key) return;
+  cancel();
+  if (!props.active || !props.motion || !next.key || !previous.key || !disc.value?.animate || !sleeve.value) {
+    stopExchange();
+    degrees.value = 0;
+    return;
+  }
+  if (changing.value) return;
+  const token = generation;
+  const paper = sleeve.value;
+  const lp = disc.value;
+  const timing: KeyframeAnimationOptions = { fill: 'both', duration: slideMs };
+  changing.value = true;
+  outgoing.value = previous;
+  try {
+    animations = [paper.animate(sleeveFrames, timing), lp.animate(discFrames, timing)];
+    await Promise.all(animations.map(a => a.finished));
+    if (token !== generation) return;
+    degrees.value = 0;
+    outgoing.value = undefined;
+    await nextTick();
+    if (token !== generation) return;
+    animations.forEach(a => a.cancel());
+    const returning: KeyframeAnimationOptions = { ...timing, direction: 'reverse', delay: coverFadeMs };
+    animations = [paper.animate(sleeveFrames, returning), lp.animate(discFrames, returning)];
+    await Promise.all(animations.map(a => a.finished));
+  } catch {
+    // Web Animations rejects finished when cancelled on a skip or pointer down.
+  } finally {
+    if (token === generation) stopExchange();
+  }
+});
+watch(() => props.motion && props.active, enabled => { if (!enabled) stopExchange(); });
+onBeforeUnmount(stopExchange);
+defineExpose({ cancel });
 </script>
 
 <template>
-  <div class="vd-deck" :class="{ 'is-still': !motion }" data-vinyl-deck>
-    <div class="vd-sleeve">
-      <div class="vd-print">
-        <img v-if="artwork" :key="artwork" :src="artwork" alt="" draggable="false" @error="failedCover = artwork" />
-        <Icon v-else :icon="iconMusic" class="w-1/4 h-1/4 opacity-60" />
-      </div>
-      <div class="vd-imprint">
-        <h2 class="truncate" :title="title">{{ title }}</h2>
-        <p v-if="byline" class="truncate" :title="byline">{{ byline }}</p>
-      </div>
+  <div class="vd-deck" :class="{ 'is-still': !motion, 'is-lifted': holding === 'arm', 'is-changing': changing }"
+    data-vinyl-deck @pointermove="move" @pointerup="release" @pointercancel="lost" @lostpointercapture="lost">
+    <div ref="sleeve" class="vd-sleeve" data-vinyl-sleeve :title="sleeveHint"
+      :class="{ 'is-swiping': holding === 'sleeve' }" :style="[sleeveStyle, { translate: (changing ? 0 : sleeveOffset) + 'px 0' }]"
+      @pointerdown.prevent="begin($event, 'sleeve')">
+      <Transition name="vd-cover" :css="changing && motion">
+        <div :key="display.key" class="vd-face">
+          <div class="vd-print">
+            <img v-if="artwork" :key="artwork" :src="artwork" alt="" draggable="false" @error="failedCover = artwork" />
+            <Icon v-else :icon="iconMusic" class="w-1/4 h-1/4 opacity-60" />
+          </div>
+          <div class="vd-imprint">
+            <h2 class="truncate" :title="display.title">{{ display.title }}</h2>
+            <p v-if="display.byline" class="truncate" :title="display.byline">{{ display.byline }}</p>
+          </div>
+        </div>
+      </Transition>
     </div>
 
-    <div class="vd-platter">
+    <div ref="platter" class="vd-platter" :style="platterStyle">
       <button
+        ref="disc"
         type="button"
         class="vd-disc"
-        :class="{ 'is-spinning': playing && !player.isBuffering }"
+        :class="{ 'is-spinning': spinning, 'is-held': holding === 'record' }"
         :aria-label="t('desktop.dock.playPause')"
+        :title="hint"
         :disabled="!player.currentSong"
         data-vinyl-record
-        @click="player.togglePlay()"
+        @pointerdown="begin($event, 'record')"
+        @click="!$event.detail && player.togglePlay()"
       >
         <!-- The lighting stays in the room. Only the pressing and centre label turn. -->
         <span class="vd-grooves" aria-hidden="true" />
-        <span class="vd-pressing" aria-hidden="true">
+        <span :key="display.key" ref="pressing" class="vd-pressing" :style="{ rotate: degrees + 'deg' }" aria-hidden="true">
           <span class="vd-label">
             <img v-if="artwork" :key="artwork" :src="artwork" alt="" draggable="false" />
             <Icon v-else :icon="iconMusic" class="w-1/2 h-1/2 opacity-50" />
           </span>
         </span>
         <span class="vd-spindle" aria-hidden="true" />
+        <span v-if="previewing" class="vd-time" data-vinyl-preview aria-hidden="true">
+          <span v-if="arm?.parked">{{ tr('归位', '歸位', 'Park') }}</span>
+          <span v-else>{{ clock(position) }}<small v-if="holding === 'record'">.{{ String(Math.floor(position / 10) % 100).padStart(2, '0') }}</small></span>
+        </span>
       </button>
 
-      <svg viewBox="0 0 1000 1000" class="vd-arm" aria-hidden="true">
+      <svg viewBox="0 0 1000 1000" class="vd-arm">
         <defs>
           <linearGradient id="vd-chrome">
             <stop stop-color="#3c3935"/><stop offset=".1" stop-color="#afa99d"/>
@@ -74,6 +212,11 @@ const armAngle = computed(() => vinylArmAngle(props.progress, playing.value).toF
             <stop offset=".58" stop-color="#262628"/><stop offset="1" stop-color="#0d0d0e"/>
           </linearGradient>
         </defs>
+        <g v-once transform="translate(1093 630) rotate(-4)" aria-hidden="true">
+          <rect x="-37" y="-19" width="74" height="38" rx="11" fill="url(#vd-black)" stroke="#12100e" stroke-width="3" />
+          <rect x="-33" y="-14" width="66" height="28" rx="7" fill="url(#vd-chrome)" />
+          <rect x="-22" y="-14" width="44" height="28" rx="6" fill="#161512" />
+        </g>
         <g transform="translate(1060 160)">
           <g v-once>
             <circle r="78" fill="#131312" stroke="#111" stroke-width="6" />
@@ -83,8 +226,12 @@ const armAngle = computed(() => vinylArmAngle(props.progress, playing.value).toF
             <circle cx="-53" r="5" fill="#aaa79f" />
             <circle cx="53" r="5" fill="#aaa79f" />
           </g>
-          <g class="vd-moving-arm" :style="{ transform: 'rotate(' + armAngle + 'deg)' }" data-vinyl-arm>
-            <g v-once>
+          <g class="vd-moving-arm" :style="{ transform: 'rotate(' + angle + 'deg)' }" data-vinyl-arm
+            role="slider" tabindex="0" :aria-label="armHint" :aria-valuemin="0" :aria-valuemax="duration"
+            :aria-valuenow="Math.round(progress * duration)" :aria-valuetext="clock(progress * duration)"
+            @keydown.stop="armKey" @pointerdown.prevent="begin($event, 'arm')">
+            <title>{{ armHint }}</title>
+            <g class="vd-arm-metal" v-once>
               <path d="M0 -125 V430 Q0 481 -16 533 L-4 566" stroke="#0d0b09" stroke-width="29" fill="none" />
               <rect x="-13" y="-132" width="26" height="580" rx="12" fill="url(#vd-chrome)" />
               <rect x="-34" y="-137" width="68" height="69" rx="8" fill="url(#vd-black)" stroke="#171514" stroke-width="3" />
@@ -108,6 +255,8 @@ const armAngle = computed(() => vinylArmAngle(props.progress, playing.value).toF
                 <circle cy="580" cx="12" r="4" fill="#c7bda5" />
               </g>
             </g>
+            <path class="vd-hit" d="M0 65V478L-10 630" stroke="transparent" stroke-width="82" fill="none" stroke-linecap="round" />
+            <circle class="vd-hit" cy="595" r="79" fill="transparent" />
           </g>
         </g>
       </svg>
@@ -123,13 +272,12 @@ const armAngle = computed(() => vinylArmAngle(props.progress, playing.value).toF
   container-type: inline-size;
   color: #fff6e7;
 }
+.vd-sleeve, .vd-disc, .vd-hit { touch-action: none; -webkit-user-select: none; }
+.vd-sleeve { cursor: ew-resize; transition: translate .26s cubic-bezier(.18,.9,.23,1.25); }
+.vd-sleeve.is-swiping { transition: none; cursor: grabbing; }
 
 .vd-sleeve {
   position: absolute;
-  left: -39%;
-  top: 4%;
-  width: 92%;
-  height: 92%;
   transform: rotate(-6deg);
   background: linear-gradient(115deg, #fff9ec, #e7e1d4 64%, #b9ad99);
   border-radius: 0.7%;
@@ -146,6 +294,14 @@ const armAngle = computed(() => vinylArmAngle(props.progress, playing.value).toF
     linear-gradient(125deg, #fff2, transparent 34%, #10090725);
   box-shadow: inset 0 1px 1px #ffffffbf;
 }
+
+.vd-face { position: absolute; inset: 0; background: inherit; }
+.vd-cover-leave-active {
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity v-bind("coverFadeMs + 'ms'") ease-in-out;
+}
+.vd-cover-leave-to { opacity: 0; }
 
 .vd-print {
   position: absolute;
@@ -190,14 +346,12 @@ const armAngle = computed(() => vinylArmAngle(props.progress, playing.value).toF
 
 .vd-platter {
   position: absolute;
-  inset: 0;
-  left: 28%;
-  width: 100%;
   border-radius: 50%;
-  box-shadow: -4px 12px 22px #0007, 0 24px 44px #0008, -2px 4px 6px #000a;
+  pointer-events: none;
 }
 
 .vd-disc {
+  --vd-rim: inset 1px 1px 2px #ffffff90, inset -2px -2px 4px #000;
   display: block;
   position: absolute;
   inset: 0;
@@ -206,9 +360,32 @@ const armAngle = computed(() => vinylArmAngle(props.progress, playing.value).toF
   overflow: hidden;
   background: radial-gradient(circle closest-side, #080809 88%, #201f1f 97%, #070708 98%);
   border: 1px solid #827b73;
-  box-shadow: inset 1px 1px 2px #ffffff90, inset -2px -2px 4px #000;
-  cursor: pointer;
+  box-shadow: var(--vd-rim),
+    -4px 12px 22px #0007, 0 24px 44px #0008, -2px 4px 6px #000a;
+  pointer-events: auto;
+  cursor: grab;
 }
+/* Fade the broad cast shadow before the sleeve clips the disc. */
+.vd-deck:not(.is-still) .vd-disc { transition: box-shadow 380ms ease; }
+.is-changing .vd-disc { box-shadow: var(--vd-rim), 0 3px 6px #0006; }
+.vd-disc.is-held, .is-lifted .vd-hit { cursor: grabbing; }
+.vd-disc:not(.is-held) .vd-label { cursor: pointer; pointer-events: auto; }
+.vd-time {
+  position: absolute;
+  inset: 33%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, #110d0ac9 5%, #130e0ae0);
+  box-shadow: inset 0 0 0 1px #f6ddaf75;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(13px, 6cqw, 35px);
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: #fff0da;
+  pointer-events: none;
+}
+.vd-time small { font-size: .68em; opacity: .8; }
 
 .vd-disc:focus-visible { outline: 2px solid #ffe2b2; outline-offset: 5px; }
 
@@ -277,11 +454,21 @@ const armAngle = computed(() => vinylArmAngle(props.progress, playing.value).toF
   transform-origin: 0 0;
   transition: transform 640ms cubic-bezier(.25,.8,.3,1);
 }
+.vd-hit { pointer-events: all; cursor: grab; }
+.vd-moving-arm:focus-visible { outline: none; }
+.vd-moving-arm:focus-visible .vd-arm-metal, .vd-moving-arm:hover .vd-arm-metal {
+  filter: drop-shadow(0 0 6px #ffe0a996);
+}
+.vd-arm { transition: filter .22s; }
+.is-lifted .vd-arm { filter: drop-shadow(1cqw 2.3cqw 1.2cqw #000b); }
+.is-changing .vd-moving-arm { transition-duration: 380ms; }
+.is-lifted .vd-moving-arm, .vd-deck:has(.vd-disc.is-held) .vd-moving-arm { transition: none; }
 
 @keyframes vd-turn { to { transform: rotate(360deg); } }
 
 .vd-deck.is-still .vd-pressing { animation: none; }
 .vd-deck.is-still .vd-moving-arm { transition: none; }
+.vd-deck.is-still .vd-sleeve, .vd-deck.is-still .vd-arm { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .vd-pressing { animation: none; }
   .vd-moving-arm { transition: none; }

@@ -14,6 +14,8 @@ import iconPuzzle from '@iconify/icons-tabler/puzzle';
 import iconDatabase from '@iconify/icons-tabler/database';
 import iconInfoCircle from '@iconify/icons-tabler/info-circle';
 import DesktopAbout from '../components/DesktopAbout.vue';
+import XiaoyuPreview from '../xiaoyu/XiaoyuPreview.vue';
+import XiaoyuSettings from '../xiaoyu/XiaoyuSettings.vue';
 import iconCheck from '@iconify/icons-tabler/check';
 import iconChevronDown from '@iconify/icons-tabler/chevron-down';
 import iconRefresh from '@iconify/icons-tabler/refresh';
@@ -38,6 +40,7 @@ import {
 import { SONG_EFFECT_OPTIONS, type SongEffectId } from '@/constants/songEffects';
 import {
   useSettingsStore,
+  sanitizeAppIcon,
   type AccentThemeMode,
   type AppearanceMode,
   type AppLocale,
@@ -67,6 +70,7 @@ import DesktopStageLayout from '../components/DesktopStageLayout.vue';
 import { useDesktopText } from '../desktopText';
 import { useDesktopQuality } from '../useDesktopQuality';
 import DesktopSegmentedGlider from '../components/DesktopSegmentedGlider.vue';
+import { appIcons } from '../appIcons';
 import AudioSourcePriorityCard from '@/components/AudioSourcePriorityCard.vue';
 import { getDesktopVisibleInstalledPlugins } from '../desktopPlugins';
 import {
@@ -246,6 +250,10 @@ const themeOptions = computed(() => [
 ]);
 
 const layoutText = useDesktopText();
+const appIconOptions = computed(() => [
+  { id: 'black-yellow', label: layoutText('黑黄', '黑黃', 'Black & Yellow'), image: appIcons['black-yellow'] },
+  { id: 'white-red', label: layoutText('白红', '白紅', 'White & Red'), image: appIcons['white-red'] },
+]);
 const liquidGlassOptions = computed(() => [
   { id: 'off', label: t('settings.glassPresetOff') },
   { id: 'frosted', label: layoutText('柔和磨砂', '柔和磨砂', 'Soft Frost') },
@@ -427,6 +435,7 @@ const settingIndex = computed(() => buildSettingIndex({
   shortcuts: shortcutItems.value,
   options: {
     themeMode: themeOptions.value.map((option) => option.label),
+    appIcon: appIconOptions.value.map((option) => option.label),
     accentColor: accentOptions.value.map((option) => option.label),
     language: localeOptions.value.map((option) => option.label),
     glass: liquidGlassOptions.value.map((option) => option.label),
@@ -498,6 +507,12 @@ async function revealSetting(result: SettingTarget) {
   if (!row.matches('button')) row.tabIndex = -1;
   row.focus({ preventScroll: true });
 }
+
+watch(() => route.query.xiaoyu, value => {
+  if (!value) return;
+  const pet = settingIndex.value.find(item => item.id === 'xiaoyu');
+  if (pet) void revealSetting(pet);
+}, { immediate: true });
 
 function onResultKeydown(event: KeyboardEvent) {
   const button = event.currentTarget as HTMLButtonElement;
@@ -989,6 +1004,17 @@ function bandHeightPct(db: number): number {
                   />
                 </div>
 
+                <div class="dt-settings-row" data-setting="appIcon">
+                  <span class="text-[13.5px] font-medium">{{ t('desktop.settings.appIcon') }}</span>
+                  <DesktopSegmentedGlider
+                    role="group"
+                    :aria-label="t('desktop.settings.appIcon')"
+                    :model-value="settings.appIcon"
+                    :options="appIconOptions"
+                    @update:model-value="value => settings.appIcon = sanitizeAppIcon(value)"
+                  />
+                </div>
+
                 <div class="dt-settings-row" data-setting="density">
                   <span class="text-[13.5px] font-medium">{{ layoutText('歌曲列表密度','歌曲列表密度','Song list density') }}</span>
                   <DesktopSegmentedGlider :model-value="settings.desktopRowDensity" :options="[
@@ -1128,6 +1154,12 @@ function bandHeightPct(db: number): number {
                   </button>
                 </div>
               </div>
+            </div>
+
+            <div class="space-y-2.5" data-setting="xiaoyu">
+              <div class="dt-settings-outer-label">{{ layoutText('桌宠', '桌寵', 'Desktop pet') }}</div>
+              <XiaoyuPreview :dark="settings.isDark" />
+              <XiaoyuSettings v-if="isDesktopRuntime()" />
             </div>
 
             <div class="space-y-2.5" data-setting="stageLayout">

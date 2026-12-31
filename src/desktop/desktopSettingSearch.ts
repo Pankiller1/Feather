@@ -35,11 +35,14 @@ export function buildSettingIndex({ locale, mac, shortcuts, options }: SettingSe
   }
   row('appearance', 'themeMode', 'dark light system 主题 外观');
   row('appearance', 'accentColor', 'accent 主题色');
+  row('appearance', 'appIcon', 'Dock logo 黑黄 白红 黑黃 白紅 黑底黄色 白底红色 黑底黃色 白底紅色 配色');
   row('appearance', 'uiScale', 'zoom 缩放');
   add('appearance', 'density', { 'zh-CN': '歌曲列表密度', 'zh-TW': '歌曲列表密度', en: 'Song list density' }, '行距 行高 紧凑 精簡 舒适 舒適 宽松 compact comfortable');
   row('appearance', 'language');
   row('appearance', 'ambientGlow', 'ambient 氛围光');
   row('appearance', 'immersiveMotion', '动画 动效 motion');
+  add('appearance', 'xiaoyu', { 'zh-CN': '小羽 · 自由桌宠', 'zh-TW': '小羽 · 自由桌寵', en: 'Xiaoyu · Desktop pet' },
+    '银喉长尾山雀 銀喉長尾山雀 雪团子 雪糰子 桌面宠物 桌宠动作预览 桌寵動作預覽 鼠标穿透 滑鼠穿透 安静模式 安靜模式 桌宠置顶 全屏隐藏 desktop companion long-tailed tit quiet mode click-through pet size');
   row('appearance', 'stageLayout', [
     '自定义舞台 更多舞台 舞台模式 排序 顺序 快速 自訂舞台 順序 stage order quick access customize',
     ...Object.values(MESSAGES).flatMap(dict => Object.values(stageModeLabels).map(key => dict[key])),

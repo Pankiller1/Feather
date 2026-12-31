@@ -1,5 +1,6 @@
 import { sidebarItemAvailable, sidebarItemLocked, sidebarPreferences, type SidebarPreferences } from '@/desktop/sidebarLayout';
 import { normalizeStageLayout, type StagePreference } from '@/desktop/stageLayout';
+import { petSettings, type XiaoyuSettings } from '@/desktop/xiaoyu/companion';
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import type { AudioQuality, PlaylistSortMode } from '@/types/music';
@@ -54,6 +55,10 @@ export {
 };
 
 export type AppearanceMode = 'system' | 'light' | 'dark';
+export type AppIcon = 'black-yellow' | 'white-red';
+export function sanitizeAppIcon(value: unknown): AppIcon {
+  return value === 'white-red' ? value : 'black-yellow';
+}
 export type AccentThemeMode = 'dynamic' | 'apple-music-red' | 'moonlit-indigo';
 export type DesktopRowDensity = 'compact' | 'standard' | 'comfortable';
 function rowDensity(value: unknown): DesktopRowDensity {
@@ -87,6 +92,8 @@ export type { SongEffectId };
 
 export interface PersistedSettings {
   appearance: AppearanceMode;
+  appIcon?: AppIcon;
+  xiaoyu?: XiaoyuSettings;
   accentMode: AccentThemeMode;
   liquidGlassPreset: LiquidGlassPreset;
   liquidGlassIntensity: number;
@@ -507,6 +514,8 @@ export function sanitizeWetMix(raw: unknown): number {
 
 export const useSettingsStore = defineStore('settings', () => {
   const appearance = ref<AppearanceMode>(DEFAULTS.appearance);
+  const appIcon = ref<AppIcon>('black-yellow');
+  const xiaoyu = ref(petSettings());
   const accentMode = ref<AccentThemeMode>(DEFAULTS.accentMode);
   const desktopGlass = isDesktopUiMode();
   function resolveGlassPreset(raw: unknown): LiquidGlassPreset {
@@ -894,6 +903,8 @@ export const useSettingsStore = defineStore('settings', () => {
   async function hydrate() {
     const saved = await echoSystem.kvGetJson<Partial<PersistedSettings>>(STORAGE_KEY, {});
     appearance.value = saved.appearance ?? DEFAULTS.appearance;
+    appIcon.value = sanitizeAppIcon(saved.appIcon);
+    xiaoyu.value = petSettings(saved.xiaoyu);
     accentMode.value = sanitizeAccentThemeMode(saved.accentMode ?? DEFAULTS.accentMode);
     const savedGlass = sanitizeLiquidGlassPreset(
       saved.liquidGlassPreset !== undefined ? saved.liquidGlassPreset : saved.liquidGlassIntensity,
@@ -1088,6 +1099,8 @@ export const useSettingsStore = defineStore('settings', () => {
   watch(
     [
       appearance,
+      appIcon,
+      xiaoyu,
       accentMode,
       liquidGlassPreset,
       liquidGlassIntensity,
@@ -1220,6 +1233,8 @@ export const useSettingsStore = defineStore('settings', () => {
 
   return {
       appearance: appearance.value,
+      appIcon: appIcon.value,
+      xiaoyu: { ...xiaoyu.value },
       accentMode: accentMode.value,
       liquidGlassPreset: resolveGlassPreset(liquidGlassPreset.value),
       liquidGlassIntensity: presetToLegacyIntensity(resolveGlassPreset(liquidGlassPreset.value)),
@@ -1313,6 +1328,8 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function importSnapshot(saved: Partial<PersistedSettings>) {
     if (saved.appearance) appearance.value = saved.appearance;
+    if (saved.appIcon !== undefined) appIcon.value = sanitizeAppIcon(saved.appIcon);
+    if (saved.xiaoyu !== undefined) xiaoyu.value = petSettings(saved.xiaoyu);
     if (saved.accentMode) accentMode.value = sanitizeAccentThemeMode(saved.accentMode);
     if (saved.liquidGlassPreset !== undefined) {
       liquidGlassPreset.value = resolveGlassPreset(saved.liquidGlassPreset);
@@ -1651,6 +1668,8 @@ export const useSettingsStore = defineStore('settings', () => {
 
   return {
     appearance,
+    appIcon,
+    xiaoyu,
     accentMode,
     liquidGlassPreset,
     liquidGlassIntensity,
