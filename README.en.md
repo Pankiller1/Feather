@@ -4,7 +4,7 @@
 
 <h1 align="center">Feather</h1>
 
-<p align="center">A desktop player that leaves plenty of room for lyrics, vinyl and quiet listening.</p>
+<p align="center">Desktop music player with immersive lyrics, vinyl visualization and dual-track karaoke</p>
 
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="README.zh-TW.md">繁體中文</a></p>
 
@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square&logo=windows" alt="Windows x64">
 </p>
 
-Feather is a music player for macOS and Windows. It streams from KuGou and NetEase Cloud Music, and plays your local files too. It's built with Tauri and Vue, with the audio engine in Rust, so decoding, track transitions and output-device switching don't go through the browser.
+Feather is an open-source music player for macOS and Windows with support for KuGou, NetEase Cloud Music and local libraries. It uses Tauri and Vue for the interface and a native Rust engine for audio decoding, track transitions and output device selection.
 
 <p align="center">
   <img src="docs/screenshots/feather/vinyl.jpg" width="100%" alt="Vinyl Stage">
@@ -24,109 +24,128 @@ Feather is a music player for macOS and Windows. It streams from KuGou and NetEa
 ## Download
 
 <p align="center">
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
 </p>
 
 | Platform | Installer | How to install |
 | --- | --- | --- |
-| macOS 12 or later · Apple silicon | [DMG 1.2.4](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
-| Windows x64 | [EXE 1.2.4](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/Feather_1.2.4_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.4/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+| macOS 12 or later · Apple silicon | [DMG 1.2.5](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows x64 | [EXE 1.2.5](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
 
-[1.2.4 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.4) · [All releases](https://github.com/Pankiller1/Feather/releases)
+[1.2.5 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.5) · [All releases](https://github.com/Pankiller1/Feather/releases)
 
-## What's inside
+## Features
 
-### Lyrics take the lead
+### Immersive stages and lyrics
 
-The immersive stage has eight layouts, and their names lean personal: Studio Split, Soft Glow, Vinyl Stage, Cover Gallery, Solo, Ink & Rouge, Musicman and Endless Rain. Reorder them however you like and keep only the ones you reach for in the quick menu.
+Feather offers eight layouts. The stage menu supports custom ordering and a shortlist of frequently used layouts.
 
-Solo lights lyrics up word by word. Vinyl Stage sets them next to a spinning record. Endless Rain puts them on a rainy night street scene, with rain intensity and font size both adjustable. Translations and romanization show up alongside when available, timing can be nudged if lyrics run ahead or behind, and you can switch between word-by-word karaoke rendering and classic line highlighting.
+| Stage | Display |
+| --- | --- |
+| Studio Split and Soft Glow | Display artwork and lyrics side by side or center the lyrics. Soft Glow offers a choice of handwritten and classic styles. |
+| Vinyl Stage and Cover Gallery | Display a rotating record or browse the queue by album cover. |
+| Solo and Ink & Rouge | Highlight words and their reflections in sequence or reveal a spray-paint effect behind each line. |
+| Musicman | Follow two alternating lines with word-level highlighting and separate vocal and backing tracks. |
+| Endless Rain | Display handwriting on a misted window against a rainy street scene. Scattered reveals characters progressively, while Fade in centers each complete line. Rain intensity and font size are adjustable. |
 
-When a line gets to you, the button at the top of the stage turns 1–4 chosen lyrics into a 1080p poster.
+Lyrics support translations, romanization, timing adjustments, word-level karaoke highlighting and classic line highlighting. The share control at the top of the stage exports one to four selected lines as a 1080p poster.
 
 <p align="center">
   <img src="docs/screenshots/feather/covers.jpg" width="49%" alt="Cover Gallery">
   <img src="docs/screenshots/feather/ktv.jpg" width="49%" alt="Musicman karaoke">
 </p>
 
-### Musicman, where you actually sing
+### Dual-track karaoke
 
-Hit Karaoke in Musicman and you get a two-track mix: separate sliders for vocals and backing track, so you can keep a little vocal to follow or go full accompaniment. Want to check the original singer at the chorus? Hold `V`. Let go and your mix comes back.
+In **Musicman**, enable **Karaoke** to adjust the vocal and backing tracks independently. Set vocals to zero for instrumental playback. Hold `V` to hear the original vocals and release it to restore the mix.
 
-One detail took real work: some NetEase songs only have line-timed lyrics. Musicman searches KuGou by title and artist for word timings and checks the version; if it matches, both audio and lyrics switch over for the performance. When you leave karaoke, playback picks the original NetEase recording back up from the same position. You don't need a KuGou login for this.
+For NetEase tracks with line timings only, Musicman searches KuGou by title and artist for word timings and verifies the recording. When a match is available, karaoke switches both audio and lyrics to KuGou without requiring a KuGou login. Exiting karaoke resumes the original NetEase track at the current position.
 
-### Two platforms, kept out of each other's way
+### Music services and accounts
 
-You can stay signed in to both KuGou and NetEase Cloud Music and switch from the top of the sidebar, and Feather remembers your choice next launch. Switching away and back doesn't throw away your queue or your position in a song.
+Feather supports simultaneous sign-in to KuGou and NetEase Cloud Music. The sidebar switches between services while preserving each queue and playback position. Feather restores the last selected service on launch.
 
-NetEase signs in with a QR code scanned by the NetEase app — no extra server to run. You get daily picks, private roam, new releases and listening history, song and playlist search, and full playlist management: create, rename, add and remove tracks, save other people's playlists, and like a song straight from its heart button. Quality goes from standard and high up to lossless and Hi-Res, and the player labels the quality you actually got. Both LRC and word-timed YRC lyrics are supported. One thing we deliberately kept stubborn: Feather only plays tracks your account can play in full. If a song is preview-only or unavailable, it won't quietly swap platforms on you.
+**NetEase Cloud Music** uses QR code sign-in through the official app and requires no separate server. Features include daily recommendations, Private Roam, new releases, listening rankings, and song and playlist search. Users can create and rename playlists, add or remove tracks, save shared playlists and manage liked songs with the heart button.
 
-KuGou adds the everyday browsing: daily recommendations, personal FM, charts and new releases. Personal FM has three moods — one based on your likes, "Indie Gems" for overlooked tracks, and "Chorus Preview", which drops you straight into the hook. Signed in to KuGou, Feather also tries to claim its daily listening VIP by default; KuGou decides the actual benefit, and you can switch **Automatically claim Kugou VIP** off in settings.
+Quality settings include standard, high, lossless and Hi-Res. The player displays the actual stream quality and supports line-timed LRC and word-timed YRC lyrics. Standard playback requires full access to the recording. Feather does not automatically switch services for unavailable or preview-only tracks.
 
-The home page has a couple of quiet touches. "Because you like" recommends songs adjacent to what you've had on repeat lately, with the reason shown under the heading. "Long time no see" pulls one favorite you haven't played in a long while and tells you how many days it's been.
+**KuGou** provides daily recommendations, Personal FM, charts, new releases and playlists. Personal FM includes personalized recommendations, Indie Gems for less familiar tracks and Chorus Preview for direct access to the chorus. Feather attempts to claim daily listening VIP benefits by default when signed in. KuGou determines eligibility. To disable this feature, search settings for **Automatically claim Kugou VIP**.
 
-### Not every song wants the whole screen
+On the home page, **Because you like** recommends related songs based on recent repeat plays and displays the reason for each selection. **Long time no see** highlights a favorite each day and shows the number of days since its last play.
 
-Click the title bar to swap the main window for an iPod mini player. Drag the wheel for volume, double-click the screen to switch between cover and spectrum, and long titles crawl by in a pixel font. It can stay pinned above other windows too.
+### Mini player, desktop lyrics and shortcuts
 
-Desktop lyrics float in their own borderless always-on-top window. Two lines, four color themes, draggable position — lock it and the mouse clicks right through, so it never gets in the way. On macOS you can go quieter still and just show lyrics in the menu bar. Closing the main window can leave Feather playing in the tray, with track controls in the tray menu.
+The title bar opens the iPod mini player. Drag the wheel to adjust volume or double-click the display to switch between artwork and the spectrum analyzer. The player supports always-on-top mode and scrolling titles in a pixel font.
 
-Keyboard shortcuts cover the basics: Space for play/pause, arrows to seek, `Ctrl/⌘ + K` for search, `Ctrl/⌘ + D` for floating lyrics, `Ctrl/⌘ + L` to jump to the playing track. Every one of them can be rebound in settings. You can also decide whether double-clicking a song in a playlist replaces the queue or just slips that one song in.
+Desktop lyrics appear in a movable, borderless window with four color schemes. The second line can display the next lyric or a translation. Locking the window passes clicks through to underlying applications. macOS also supports menu bar lyrics. Feather can continue playback in the system tray when the main window closes. The tray menu provides track controls and an exit command.
 
-### What your ears get
+| Default shortcut | Action |
+| --- | --- |
+| Space | Play or pause |
+| Left and right arrows | Seek backward or forward |
+| `Ctrl/⌘ + K` | Search |
+| `Ctrl/⌘ + D` | Toggle desktop lyrics |
+| `Ctrl/⌘ + L` | Locate the current track |
 
-The audio chain streams through Rust, so FLAC, MP3 and OGG start playing while they load rather than waiting for the whole file.
+Settings allow shortcut reassignment and control whether double-clicking a playlist track replaces the queue or inserts a single track.
 
-Two things ruin listening: volume jumps between albums and hard cuts between tracks. Loudness normalization evens out album-to-album volume differences, and output gain compensation helps when you're on high-impedance headphones or a quiet recording. Transitions come in four flavors: smart rhythm, a soft crossfade, gapless for live albums and DJ sets, or off.
+### Audio engine and effects
 
-The ten-band equalizer ships with 12 presets — vocal, bass, classical, night and so on. KuGou's multi-track song effects can be toggled right there. Spatial effects work with the market presets or your own imported impulse-response files. You can switch output devices mid-song from the player bar when you move from headphones to speakers.
+The Rust engine streams formats including FLAC, MP3 and OGG. Loudness normalization reduces volume differences between albums. Output gain compensation supports quiet recordings and high-impedance headphones.
 
-### Playlists, downloads, cloud disk and your NAS
+Transition options include Smart Rhythm for track endings, a two-track crossfade, gapless playback for live albums and DJ sets, and an option to disable transitions.
 
-Smart playlists are built from rules, and the built-in recipes are pretty human: "Old Favorites" finds likes you haven't heard in 90 days, "After Hours" picks what you usually play between 10 pm and 5 am, and "A Year Ago" pulls what you were playing this month last year. Every recipe can be edited, or you can write your own rules and ordering.
+The ten-band equalizer includes 12 presets covering vocals, bass, classical music and night listening. Additional options include KuGou multitrack effects, spatial presets and convolution reverb using imported impulse responses. The player bar supports switching output devices during playback.
 
-As playlists pile up, you can reorder, pin and hide items in the sidebar, and sort lists by when tracks were added or by title. Offline snapshots keep playlists available when the connection drops.
+### Playlists, downloads and network storage
 
-The **download manager** queues songs in batches from playlists or the current queue, at FLAC or 320 kbps, with 1–4 concurrent downloads, embedded covers, bilingual `.LRC` lyrics, folders per playlist, and a retry-with-fallback option when a source stalls. The **music cloud** page uploads local audio to KuGou's cloud drive, including whole folders with matching against existing tracks.
+**Smart playlists** use editable rules and sorting criteria. Old Favorites selects liked songs with no plays in 90 days. After Hours collects frequent plays between 10 p.m. and 5 a.m. A Year Ago lists tracks played in the same month last year.
 
-If you have a NAS or more than one computer at home: **LAN relay** finds other devices on your network so you can browse their queue, control playback and stream their lossless library. **Cross-network WebDAV sync** handles keeping data in sync across different networks. The extension store uses the [MELUNE catalog](https://github.com/HaydenXue/melune-plugins), where quite a few plugins focus on playlist import and library tools. If you want to write one, start with the [plugin specification](docs/PLUGIN_SPEC.md).
+Sidebar items can be reordered, pinned or hidden. Playlists support sorting by title or date added. Local snapshots keep playlist contents available for offline browsing.
 
-### Replay: how your listening year went
+- **Downloads** support batch selection from playlists and the queue, FLAC or 320 kbps audio, one to four concurrent transfers, embedded artwork, bilingual `.LRC` files, per-playlist folders and retries from alternate sources.
+- **Music Cloud** uploads local audio to KuGou, with folder uploads and track matching.
+- **LAN relay** discovers devices on the local network for queue browsing, remote playback control and lossless streaming. WebDAV supports data synchronization across networks.
+- **Extensions** use the [MELUNE catalog](https://github.com/HaydenXue/melune-plugins) for playlist import and library tools. See the [plugin specification](docs/PLUGIN_SPEC.md) for development details.
 
-Feather keeps listening statistics on your machine and shapes them into monthly, quarterly and yearly Replay issues. Open the monthly issue and flip through it a page at a time — how many days you listened, which song you played the most, which track started the month — or export a poster and keep that. Statistics and preferences back up to JSON; login credentials are never part of the backup.
+### Replay listening reports
 
-If you have two computers, they can pair with a code on the same network as long as both are signed in to the same KuGou account, and combine their Replay archives without copying files back and forth.
+Feather records listening statistics locally and generates monthly, quarterly and annual reports. Monthly reports include listening days, the most played track and the first track of the month. Reports support poster export. JSON backups include statistics and preferences and exclude login credentials.
 
-### AI is optional and off by default
+Two computers on the same network signed in to the same KuGou account can pair with a code and merge their Replay archives.
 
-In **Preferences → AI services** you can connect [OpenCode Go](https://opencode.ai/docs/console/go/) or any Chat Completions–compatible provider, enter an API key and test the connection. Then you can:
+### AI services and data use
 
-- **Ask for a mix** in plain words — "Pick 45 minutes of my favorites for a night drive" — and look at the preview before saving a playlist.
-- Organize favorites, or rebuild a playlist from pasted text such as a list of song titles copied from a chat.
-- Use the **stage director** to choreograph lighting and stage changes for a song, scrub to a point in time to check it, and keep the arrangement on this device.
-- Read **yesterday's echoes** ("who do I listen to at night?") or generate a **music magazine** you can reread, with a cover you can export as PNG.
+AI features are disabled by default. In **Preferences → AI services**, select [OpenCode Go](https://opencode.ai/docs/console/go/) or a Chat Completions–compatible provider, enter an API key and test the connection.
 
-Keys and generated results are encrypted on this device. Testing and generating use your provider's quota and may cost money. Depending on the feature, your provider receives your request, candidate track details or listening summaries. The stage director only uses track info and lyric timings unless you explicitly allow lyric text.
+- **Ask for a mix** creates a playlist preview from a request such as “Select 45 minutes of favorites for a night drive.”
+- **Playlist organization and text import** group favorites or match tracks from a pasted list of titles.
+- **Stage Director** schedules lighting and stage changes for individual songs. Arrangements support timeline previews and local storage. The selected stage persists across tracks.
+- **Yesterday’s Echoes and Music Magazine** support listening history queries and magazine generation with PNG cover export.
 
-### Local music
+API keys and generated results are encrypted locally. Connection tests and generation requests may consume provider quota or incur charges. The privacy section below describes the data sent for each feature.
 
-Drop audio files into the window and they play. Formats include FLAC, MP3, WAV, M4A, AAC, OGG, Opus, ALAC, and DSD in `.dsf` and `.dff`. Scan a folder and you can browse by tracks, favorites, albums, artists or folders, with covers filled in automatically and filtering by format. Album tracks are ordered by disc and track number, so they don't scramble.
+### Local library
+
+Drag files into the window to play FLAC, MP3, WAV, M4A, AAC, OGG, Opus, ALAC and DSD recordings (`.dsf` and `.dff`). Folder scanning enables browsing by track, favorite, album, artist or folder. The library retrieves missing artwork, filters by format and sorts album tracks by disc and track number.
 
 ### Appearance
 
-Light, dark and system-following themes, accent color fixed or pulled from the current cover, and a soft ambient glow along the top of the window tinted by the album. Alongside the system default there are presets for fonts you already have installed — PingFang, Source Han Sans, HarmonyOS Sans and LXGW WenKai. Zoom the whole interface with `Ctrl/⌘` and plus or minus. The player bar comes with glass off, soft frosted glass or liquid glass — the refraction is quite pronounced, so pick frosted if it distracts you.
+Themes include light, dark and system modes. The accent color can be fixed or derived from album artwork, which also sets the ambient glow at the top of the window. The player bar supports frosted glass, liquid glass or no glass effect.
+
+Font presets use locally installed fonts, including PingFang, Source Han Sans, HarmonyOS Sans and LXGW WenKai. Use `Ctrl/⌘` with plus or minus to scale the interface.
 
 <details>
-<summary>How things work and what leaves your machine</summary>
+<summary>Technical details and privacy</summary>
 
 **How karaoke matches** — When NetEase only provides line timings, Musicman searches KuGou by title and artist for word timings and checks the recording. Starting karaoke switches both audio and lyrics to KuGou; leaving it resumes the original NetEase recording at the current position.
 
-**What AI sees** — AI is off by default, and requests only happen when you test or generate. Depending on the feature, your provider receives your request, candidate track details, pasted text or listening summaries (up to 24 songs at a time). The stage director only sends lyric text if you separately opt in.
+**AI requests** — Connection tests and generation requests require user action. Depending on the feature, providers receive prompts, candidate track details, pasted text or listening summaries of up to 24 tracks. Stage Director uses track metadata and lyric timings by default. Sending lyric text requires separate consent.
 
 **Built-in services** — NetEase API access runs on the bundled [ncm-api-rs](https://github.com/linyisu/ncm-api-rs) inside the app, so no separate server is needed. NetEase login data is encrypted and stored separately on this machine and is never shared with KuGou's session. Feather is an independent third-party client with no affiliation to either service.
 
-**Local first** — Play statistics, playlist caches, settings and AI results live on this device, kept separate per platform and account. Replay LAN sync transfers directly between your two computers.
+**Local first** — Play statistics, playlist caches, settings and AI results are stored locally, kept separate per platform and account. Replay LAN sync transfers directly between your two computers.
 
 </details>
 
@@ -161,8 +180,8 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## Credits and license
 
-Feather is a desktop fork of [MELUNE](https://github.com/HaydenXue/puretone) 2.8.5 by Hayden Xue and contributors, licensed under [GPL-3.0-only](LICENSE). A good part of the glass surfaces, floating lyrics and audio engine builds on the original project, and we're grateful to its authors and the [third-party maintainers](THIRD_PARTY_NOTICES.md).
+Feather is a desktop fork of [MELUNE](https://github.com/HaydenXue/puretone) 2.8.5 by Hayden Xue and contributors. It retains the [GPL-3.0-only license](LICENSE) and builds on the original glass effects, floating lyrics and audio engine. See the [third-party notices](THIRD_PARTY_NOTICES.md) for additional credits.
 
 Follow the terms of the music services you use and only save music you have permission to keep. See also the upstream [“Strict Prohibition on Resale” notice](https://github.com/Pankiller1/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.en.md).
 
-If Feather fits into your listening routine, a star is appreciated — and bug reports or ideas are welcome in [Issues](https://github.com/Pankiller1/Feather/issues).
+To support the project, star the repository or submit bug reports and feature requests through [Issues](https://github.com/Pankiller1/Feather/issues).

@@ -1,5 +1,28 @@
 # Feather 桌面端更新日志
 
+## feather-v1.2.5 · 2026-12-31
+
+### 「雨一直下」新增两种歌词样式
+
+打开沉浸舞台，选择「雨一直下」，在 **Aa → 歌词样式** 中切换显示方式。
+
+- **散落**　歌词随播放进度逐字出现在雾面玻璃的不同位置，笔画处透出背景。仅有逐行时间的歌词也能按句长分配显示时间。
+- **渐显**　整句歌词在画面中央渐显，便于连续阅读。
+- macOS 使用系统 Core Text 绘制手写汉字，改善部分字体在画布中显示为宋体的问题。
+
+### 舞台与歌词海报
+
+- 「浪漫血液」先显示歌词，再展开喷漆涂鸦。短句会缩短动画延迟和持续时间。
+- 精简「为你写诗」「雨一直下」的歌词样式名称和「音你而在」的灯牌选项。
+- 歌词海报使用 Feather 图标作为水印和缺失封面时的默认图案。
+
+### 下载与安装
+
+- [macOS 12 及以上 · Apple Silicon DMG](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_aarch64.dmg)　打开镜像，将 Feather 拖入「应用程序」。应用采用临时签名，未经 Apple 公证。
+- [Windows x64 EXE](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/Feather_1.2.5_x64-setup.exe)　运行安装包并按向导完成安装。安装包未签名，Windows 可能提示发布者未知。
+
+[SHA-256 校验文件](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.5/SHA256SUMS.txt) · [对比 1.2.4 与 1.2.5](https://github.com/Pankiller1/Feather/compare/feather-v1.2.4...feather-v1.2.5)
+
 ## feather-v1.2.4 · 2026-12-30
 
 ### 酷狗每日畅听 VIP

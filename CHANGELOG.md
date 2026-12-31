@@ -1,5 +1,11 @@
 # Feather 更新日志
 
+## feather-v1.2.5 · 2026-12-31
+
+「雨一直下」支持「散落」逐字手写与「渐显」居中整句两种歌词样式。改进 macOS 手写字体显示和「浪漫血液」的喷漆动画，更新歌词海报中的 Feather 标识。
+
+[桌面端更新详情](CHANGELOG-DESKTOP.md#feather-v125--2026-12-31) · [下载 DMG、EXE 和校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.5)
+
 ## feather-v1.2.4 · 2026-12-30
 
 新增酷狗每日畅听 VIP 自动领取，默认开启，可在偏好设置中关闭。扩展网易云推荐、电台和听歌排行，记住音量和 iPod 置顶设置，改进插件安装校验。
