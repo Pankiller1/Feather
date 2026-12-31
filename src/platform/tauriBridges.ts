@@ -174,6 +174,13 @@ export interface OutputDeviceChangedEvent {
 
 export type DesktopMiniMode = 'compact' | 'ipod';
 
+export interface DesktopBuildInfo {
+  version: string;
+  platform: string;
+  osVersion: string;
+  arch: string;
+}
+
 export interface DesktopWindowState {
   maximized: boolean;
   fullscreen: boolean;
@@ -529,6 +536,9 @@ export const tauriConnectBridge = {
 };
 
 export const tauriSystemBridge = {
+  getBuildInfo(): Promise<DesktopBuildInfo> {
+    return tauriInvoke<DesktopBuildInfo>('echo_sys_build_info');
+  },
   kvGet(key: string): Promise<{ value: string | null }> {
     return tauriInvoke<{ value: string | null }>('echo_sys_kv_get', { key });
   },

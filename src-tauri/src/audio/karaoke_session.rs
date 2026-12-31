@@ -143,7 +143,7 @@ impl AudioEngineState {
         let client = http.client_for_downloads();
         let media = self
             .cache
-            .fetch_or_get(&client, &remote.url, None, None, Some(duration))
+            .fetch_karaoke(&client, &remote.url, duration)
             .await?;
         if !remote.accepts(&media) {
             return Err("K 歌音源不完整".into());

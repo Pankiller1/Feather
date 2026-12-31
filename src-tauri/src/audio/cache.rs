@@ -65,6 +65,21 @@ pub struct FetchedTrackMedia {
     pub suspected_short_trial: bool,
 }
 
+#[derive(Debug)]
+pub(super) struct FetchError {
+    message: String,
+    retryable: bool,
+}
+
+impl From<String> for FetchError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            retryable: false,
+        }
+    }
+}
+
 /// Only a file we created exclusively can be owned by a prefetch. Decoder
 /// threads share the owner so clearing a staged track cannot race File::open.
 #[derive(Debug)]
@@ -879,14 +894,31 @@ impl DiskAudioCache {
         })
     }
 
-    pub async fn fetch_or_get(
+    pub(super) async fn fetch_karaoke(
+        &self,
+        client: &Client,
+        url: &str,
+        duration: u64,
+    ) -> Result<FetchedTrackMedia, String> {
+        // Both attempts run under the same session cancellation and 20s timeout.
+        let fetch = || self.fetch_or_get(client, url, None, None, Some(duration));
+        match fetch().await {
+            Err(error) if error.retryable => {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                fetch().await.map_err(|e| e.message)
+            }
+            result => result.map_err(|e| e.message),
+        }
+    }
+
+    pub(super) async fn fetch_or_get(
         &self,
         client: &Client,
         url: &str,
         headers_opt: Option<&std::collections::HashMap<String, String>>,
         cache_key: Option<&str>,
         expected_duration_ms: Option<u64>,
-    ) -> Result<FetchedTrackMedia, String> {
+    ) -> Result<FetchedTrackMedia, FetchError> {
         if let Some(key) = cache_key.filter(|k| !k.trim().is_empty()) {
             if let Some(existing) = self.lookup(key) {
                 let len = fs::metadata(&existing).map(|m| m.len()).unwrap_or(0);
@@ -915,12 +947,20 @@ impl DiskAudioCache {
 
         let resp = client
             .get(url)
-            .headers(hdrs.clone())
+            .headers(hdrs)
             .send()
             .await
-            .map_err(|e| format!("音频流请求失败: {}", e.without_url()))?;
+            .map_err(|e| FetchError {
+                retryable: e.is_connect() || e.is_timeout() || e.is_request(),
+                message: format!("音频流请求失败: {}", e.without_url()),
+            })?;
         if !resp.status().is_success() {
-            return Err(format!("音频流返回 HTTP {}", resp.status().as_u16()));
+            let status = resp.status().as_u16();
+            return Err(FetchError {
+                retryable: matches!(status, 408 | 500 | 502 | 503 | 504)
+                    && !resp.headers().contains_key(reqwest::header::RETRY_AFTER),
+                message: format!("音频流返回 HTTP {status}"),
+            });
         }
 
         let expected_len = resp.content_length().unwrap_or(0);
@@ -944,7 +984,10 @@ impl DiskAudioCache {
         let mut received: u64 = 0;
         let mut stream = resp.bytes_stream();
         while let Some(chunk) = stream.next().await {
-            let bytes = chunk.map_err(|e| format!("音频流传输中断: {}", e.without_url()))?;
+            let bytes = chunk.map_err(|e| FetchError {
+                retryable: true,
+                message: format!("音频流传输中断: {}", e.without_url()),
+            })?;
             file.write_all(&bytes).map_err(|e| format!("写入缓存流失败: {e}"))?;
             received = received.saturating_add(bytes.len() as u64);
         }
@@ -975,6 +1018,45 @@ impl DiskAudioCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn karaoke_retries_one_transient_download_but_not_access_or_rate_limits() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let server = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .await
+            .unwrap();
+        let url = format!("http://{}/fixture", server.local_addr().unwrap());
+        let serve = tokio::spawn(async move {
+            for status in [403, 429, 503, 200, 502, 504] {
+                let (mut socket, _) = server.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    request.push(socket.read_u8().await.unwrap());
+                }
+                let reply = format!(
+                    "HTTP/1.1 {status} Test\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntest"
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            }
+        });
+        let root = std::env::temp_dir().join(format!("feather_ktv_{}", rand::random::<u64>()));
+        let cache = DiskAudioCache::open(&root).unwrap();
+        let client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(3))
+            .build()
+            .unwrap();
+        let fetch = || cache.fetch_karaoke(&client, &url, 1000);
+        assert_eq!(fetch().await.unwrap_err(), "音频流返回 HTTP 403");
+        assert_eq!(fetch().await.unwrap_err(), "音频流返回 HTTP 429");
+        assert_eq!(fetch().await.unwrap().content_length, 4);
+        assert_eq!(fetch().await.unwrap_err(), "音频流返回 HTTP 504");
+        serve.await.unwrap();
+        drop(cache);
+        let _ = fs::remove_dir_all(root);
+    }
 
     #[tokio::test]
     async fn incomplete_stream_is_flagged_on_start_and_prefetch_without_caching_it() {

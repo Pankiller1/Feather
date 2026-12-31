@@ -113,6 +113,7 @@ describe('NetEase playback on the desktop KTV stage', () => {
     vi.spyOn(bridge, 'setKaraokeMix').mockResolvedValue(true);
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     activateMusicScope('kugou', '');
   });
@@ -225,6 +226,99 @@ describe('NetEase playback on the desktop KTV stage', () => {
       expect(bridge.startKaraoke).not.toHaveBeenCalled();
       leave();
     }
+  });
+
+  it('retries only the failed requests and shares two delays with the in-flight lyric lookup', async () => {
+    vi.useFakeTimers();
+    const failed = new Set<string>();
+    request.mockImplementation(async ({ url }) => {
+      if ((url === '/download' || url === '/v5/url') && !failed.has(url)) {
+        failed.add(url);
+        throw { status: 502, body: { status: 0, msg: { response: { status: 503 } } } };
+      }
+      return { status: 200, body: payloads[url] };
+    });
+    const p = setup();
+    const leave = p.enterKtvStage();
+    const start = p.setKaraokeMix(0, 100);
+    await vi.advanceTimersByTimeAsync(299);
+    expect(routes()).toEqual(['/v2/search/song', '/v1/search', '/download']);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(routes().slice(3)).toEqual(['/download', '/v2/get_res_privilege/lite', '/v5/url']);
+    expect(p.karaoke.value.status).toBe('loading');
+    await vi.advanceTimersByTimeAsync(1);
+    await start;
+    expect(routes().slice(6)).toEqual(['/v5/url']);
+    expect(p.karaoke.value.status).toBe('active');
+    leave();
+  });
+
+  it('stops after two retries and allows a fresh manual attempt', async () => {
+    vi.useFakeTimers();
+    const p = setup(null);
+    const leave = p.enterKtvStage();
+    const failure = { status: 502, body: { status: 0, msg: '网络请求失败: connection reset' } };
+    request.mockRejectedValueOnce(failure).mockRejectedValueOnce(failure).mockRejectedValueOnce(failure);
+    const start = p.setKaraokeMix(0, 100);
+    await vi.advanceTimersByTimeAsync(1500);
+    await start;
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(p.karaoke.value.failure).toBe('network');
+    await p.setKaraokeMix(0, 100);
+    expect(p.karaoke.value.status).toBe('active');
+    leave();
+  });
+
+  it('keeps a shared lookup usable on immediate re-entry during backoff', async () => {
+    vi.useFakeTimers();
+    const p = setup(null);
+    const leave = p.enterKtvStage();
+    request.mockRejectedValueOnce(new Error('网络请求失败'));
+    const first = p.setKaraokeMix(0, 100);
+    await vi.advanceTimersByTimeAsync(100);
+    await p.exitKaraoke();
+    const second = p.setKaraokeMix(30, 100);
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.all([first, second]);
+    expect(bridge.startKaraoke).toHaveBeenCalledTimes(1);
+    expect(p.karaoke.value).toMatchObject({ status: 'active', vocal: 30 });
+    leave();
+  });
+
+  it.each(['exit', 'track', 'timeout'])('does not retry after %s during backoff', async cause => {
+    vi.useFakeTimers();
+    const p = setup(null);
+    const leave = p.enterKtvStage();
+    request.mockImplementationOnce(async () => {
+      if (cause === 'timeout') await new Promise(resolve => setTimeout(resolve, 11900));
+      throw new Error('网络请求失败');
+    });
+    const start = p.setKaraokeMix(0, 100);
+    await vi.advanceTimersByTimeAsync(100);
+    if (cause === 'exit') await p.exitKaraoke();
+    if (cause === 'track') p.current.value = { ...song, id: '123' };
+    await vi.advanceTimersByTimeAsync(12500);
+    await start;
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(bridge.startKaraoke).not.toHaveBeenCalled();
+    expect(p.karaoke.value.failure).toBe(cause === 'timeout' ? 'timeout' : '');
+    leave();
+  });
+
+  it.each([
+    { status: 502, body: { status: 0, error_code: 20028 } },
+    { status: 502, body: { status: 0, error_code: 12345 } },
+    { status: 502, body: { msg: { response: { status: 403 } } } },
+    { status: 502, body: { msg: { response: { status: 429 } } } },
+    { status: 502, body: { msg: { response: { status: 503, headers: { 'retry-after': '30' } } } } },
+  ])('does not retry a denial, challenge or business error %#', async error => {
+    const p = setup(null);
+    const leave = p.enterKtvStage();
+    request.mockRejectedValueOnce(error);
+    await p.setKaraokeMix(0, 100);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(bridge.startKaraoke).not.toHaveBeenCalled();
+    leave();
   });
 
   it('retries after network failure and ignores cancelled native preparation', async () => {

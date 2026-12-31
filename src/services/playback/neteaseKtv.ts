@@ -126,8 +126,22 @@ interface Recording {
   lyrics: ParsedLyrics;
 }
 
+const RETRY_DELAYS_MS = [300, 800];
+
 export function createNeteaseKtv(song: Song, current: () => boolean) {
-  const guest = createKtvGuest(current);
+  // A background lyric lookup may already be in flight when singing starts.
+  // Only an explicit activation can spend retries, shared across all its requests.
+  let activation: { active: () => boolean; retries: number } | undefined;
+  async function retry() {
+    const attempt = activation;
+    if (!attempt?.active() || attempt.retries >= RETRY_DELAYS_MS.length) return false;
+    const delay = RETRY_DELAYS_MS[attempt.retries++];
+    await new Promise(resolve => setTimeout(resolve, delay));
+    // The shared recording may have gained a new listener after a quick
+    // exit/re-entry. Stream requests also check their own original session.
+    return !!activation?.active();
+  }
+  const guest = createKtvGuest(current, retry);
   let pending: Promise<Recording | null> | undefined;
   async function find(): Promise<Recording | null> {
     const artist = song.artist.replace(/\s+\/\s+/g, ' ');
@@ -176,10 +190,16 @@ export function createNeteaseKtv(song: Song, current: () => boolean) {
       return match && current() ? alignKtvLyrics(original, match.lyrics, song) : null;
     },
     async prepare(active: () => boolean) {
-      const match = await recording();
-      if (!match || !current() || !active()) return null;
-      const source = await createKtvGuest(() => current() && active()).source(match.song);
-      return source ? { source, lyrics: match.lyrics } : null;
+      const attempt = { active, retries: 0 };
+      activation = attempt;
+      try {
+        const match = await recording();
+        if (!match || !current() || !active()) return null;
+        const source = await createKtvGuest(() => current() && active(), retry).source(match.song);
+        return source ? { source, lyrics: match.lyrics } : null;
+      } finally {
+        if (activation === attempt) activation = undefined;
+      }
     },
   };
 }

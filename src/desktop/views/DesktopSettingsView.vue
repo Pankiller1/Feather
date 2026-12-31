@@ -12,6 +12,8 @@ import iconAdjustments from '@iconify/icons-tabler/adjustments';
 import iconMusic from '@iconify/icons-tabler/music';
 import iconPuzzle from '@iconify/icons-tabler/puzzle';
 import iconDatabase from '@iconify/icons-tabler/database';
+import iconInfoCircle from '@iconify/icons-tabler/info-circle';
+import DesktopAbout from '../components/DesktopAbout.vue';
 import iconCheck from '@iconify/icons-tabler/check';
 import iconChevronDown from '@iconify/icons-tabler/chevron-down';
 import iconRefresh from '@iconify/icons-tabler/refresh';
@@ -88,6 +90,7 @@ const VALID_CATEGORIES = new Set<CategoryId>([
   'lyrics',
   'ai',
   'storage',
+  'about',
 ]);
 
 const LEGACY_CATEGORY_ALIASES: Record<string, CategoryId> = {
@@ -220,6 +223,13 @@ const categories = computed<
     icon: iconDatabase,
     gradient: 'linear-gradient(135deg, #f97316 0%, #d97706 100%)',
     keywords: 'cache folder clean snapshot backup export import restore json paste limit 缓存 上限 清理 备份 导出 导入 还原 粘贴',
+  },
+  {
+    id: 'about',
+    label: t('desktop.settings.catAbout'),
+    icon: iconInfoCircle,
+    gradient: 'linear-gradient(135deg, #68a4ff, #405bd7)',
+    keywords: 'about feather',
   },
 ]);
 
@@ -853,6 +863,7 @@ function bandHeightPct(db: number): number {
                   : 'bg-transparent text-[var(--text-primary)]/85 hover:bg-[var(--dt-hover-row)]'
               "
               :aria-label="cat.label"
+              :aria-pressed="!normalizedSearch && activeCategory === cat.id"
               :data-settings-cat="cat.id"
               @click="
                 searchQuery = '';
@@ -2191,6 +2202,10 @@ function bandHeightPct(db: number): number {
               </div>
             </div>
           </section>
+
+          <section v-if="shows('about')" data-setting="catAbout" :aria-label="t('desktop.settings.catAbout')">
+            <DesktopAbout />
+          </section>
         </div>
       </div>
     </div>
@@ -2230,6 +2245,17 @@ function bandHeightPct(db: number): number {
 
 .dt-settings-cat-label {
   display: none;
+}
+
+[data-settings-cat="about"] {
+  margin-top: 9px;
+}
+
+[data-settings-cat="about"]::before {
+  content: '';
+  position: absolute;
+  inset: -7px 6px auto;
+  border-top: 1px solid var(--dt-hairline);
 }
 
 .dt-rail-tooltip {

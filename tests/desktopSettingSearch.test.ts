@@ -28,6 +28,9 @@ describe('Desktop setting search', () => {
     expect(first('霞鹜文楷')).toBe('fontFamily');
     expect(first('罗马音')).toBe('romanization');
     expect(first('音频引擎')).toBe('catEngine');
+    expect(first('检查更新')).toBe('catAbout');
+    expect(first('GitHub')).toBe('catAbout');
+    expect(first('複製版本資訊')).toBe('catAbout');
     expect(first('  ')).toBeUndefined();
   });
 

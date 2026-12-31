@@ -1948,9 +1948,24 @@ async function lookupSongEffect(
   return null;
 }
 
+function transientKtvError(error: unknown): boolean {
+  // The adapter uses 502 for both business failures and transport errors.
+  // Only the nested exception carries the original HTTP status.
+  const failure = error as Partial<KugouApiResponse>;
+  if (isKugouRiskControlResponse(error).isRisk || failure?.body?.error_code) return false;
+  const cause = failure?.body ? failure.body.msg : error;
+  const response = cause?.response;
+  if (response && (response.data?.error_code || response.headers?.['retry-after'] ||
+      isKugouRiskControlResponse({ body: response.data, headers: response.headers }).isRisk)) return false;
+  const status = response?.status ?? cause?.status;
+  if (status) return [408, 500, 502, 503, 504].includes(status);
+  return /^(网络请求失败|网络请求超时|读取响应(流|文本)失败|network error|failed to fetch|timeout|ECONNRESET|ETIMEDOUT)/i
+    .test(String(cause?.message ?? cause));
+}
+
 // Only the KTV stage can opt in to this guest lookup. Keep the normal route
 // guard, account, device registration, verification UI and URL caches separate.
-export function createKtvGuest(isCurrent: () => boolean) {
+export function createKtvGuest(isCurrent: () => boolean, retry: () => Promise<boolean>) {
   const revision = getScopeRevision();
   function check() {
     if (getMusicScope().platform !== 'netease' || revision !== getScopeRevision() || !isCurrent()) {
@@ -1963,10 +1978,18 @@ export function createKtvGuest(isCurrent: () => boolean) {
   ) {
     check();
     const [handler, send] = await Promise.all([loadKugouModule(route), getCreateRequest()]);
-    check();
-    const result = await handler({ ...params, cookie: { KUGOU_API_MID: '0', dfid: '-' } }, send);
-    check();
-    return result;
+    for (;;) {
+      check();
+      try {
+        const result = await handler({ ...params, cookie: { KUGOU_API_MID: '0', dfid: '-' } }, send);
+        check();
+        return result;
+      } catch (error) {
+        check();
+        // The optional catalogue already has a 2.5s fallback to the stream lookup.
+        if (route === '/privilege/lite' || !transientKtvError(error) || !await retry()) throw error;
+      }
+    }
   }
   return {
     async search(keywords: string): Promise<Song[]> {

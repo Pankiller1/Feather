@@ -1,7 +1,7 @@
 import { MESSAGES, type EffectiveLocale, type I18nKey } from '@/i18n/messages';
 import { stageModeLabels } from './stageLayout';
 
-export type SettingCategory = 'appearance' | 'window' | 'playback' | 'eq' | 'lyrics' | 'ai' | 'storage';
+export type SettingCategory = 'appearance' | 'window' | 'playback' | 'eq' | 'lyrics' | 'ai' | 'storage' | 'about';
 
 export interface SettingTarget {
   category: SettingCategory;
@@ -101,6 +101,7 @@ export function buildSettingIndex({ locale, mac, shortcuts, options }: SettingSe
   row('storage', 'copyJson', '复制备份');
   row('storage', 'importRestore', '导入备份 还原');
   row('storage', 'backupPasteTitle', '粘贴还原');
+  row('about', 'catAbout', '关于Feather 關於Feather 检查更新 檢查更新 复制版本信息 複製版本資訊 问题反馈 問題回報 github releases check for updates copy version info feedback issues');
   return index;
 }
 

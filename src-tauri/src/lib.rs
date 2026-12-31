@@ -827,6 +827,29 @@ fn set_mini_mode_internal(
     st
 }
 
+// Reading About must not consume pending deep links from launch flags.
+#[tauri::command]
+fn echo_sys_build_info(app: AppHandle) -> serde_json::Value {
+    #[cfg(target_os = "macos")]
+    let os_version = {
+        let v = objc2_foundation::NSProcessInfo::processInfo().operatingSystemVersion();
+        format!("{}.{}.{}", v.majorVersion, v.minorVersion, v.patchVersion)
+    };
+    #[cfg(target_os = "windows")]
+    let os_version = {
+        let v = windows_version::OsVersion::current();
+        format!("{}.{}.{}", v.major, v.minor, v.build)
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let os_version = "";
+    serde_json::json!({
+        "version": app.package_info().version.to_string(),
+        "platform": current_platform_name(),
+        "osVersion": os_version,
+        "arch": std::env::consts::ARCH,
+    })
+}
+
 #[tauri::command]
 fn echo_sys_launch_flags(
     app: AppHandle,
@@ -2139,6 +2162,7 @@ pub fn run() {
             connect::echo_connect_send_local_track,
             // Desktop Window, MiniPlayer, Floating Lyrics, System & Theme
             echo_sys_launch_flags,
+            echo_sys_build_info,
             echo_sys_save_image,
             echo_sys_save_text_file,
             echo_sys_open_external,
