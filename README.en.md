@@ -19,30 +19,40 @@
 Feather is an open-source music player. The macOS and Windows apps use Tauri, Vue and a native Rust audio engine to play music from KuGou, NetEase Cloud Music and local libraries. On Android, listen to KuGou and send your listening history to your computer.
 
 <p align="center">
-  <img src="docs/screenshots/feather/vinyl.jpg" width="100%" alt="Vinyl Stage">
+  <img src="docs/screenshots/feather/poem.jpg" width="100%" alt="Soft Glow · immersive lyrics">
 </p>
 
 ## Download
 
 <p align="center">
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_universal.apk"><img src="https://img.shields.io/badge/Download-Android%20APK-26734D?style=for-the-badge&logo=android" alt="Download Android APK"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_universal.apk"><img src="https://img.shields.io/badge/Download-Android%20APK-26734D?style=for-the-badge&logo=android" alt="Download Android APK"></a>
 </p>
 
 | Platform | Installer | How to install |
 | --- | --- | --- |
-| macOS 12 or later · Apple silicon | [DMG 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
-| Windows x64 | [EXE 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
-| Android 6.0+ | [APK 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_universal.apk) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | Open the APK and follow the prompts. If an older build has a different signature, back up your data before uninstalling it. |
+| macOS 12 or later · Apple silicon | [DMG 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows x64 | [EXE 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+| Android 6.0+ | [APK 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_universal.apk) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | Open the APK and follow the prompts. If an older build has a different signature, back up your data before uninstalling it. |
 
-[1.3.0 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.0) · [All releases](https://github.com/Pankiller1/Feather/releases)
+[1.3.1 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.1) · [All releases](https://github.com/Pankiller1/Feather/releases)
 
 On desktop, open **Settings → About Feather** to view or copy version details. Select **Check for Updates** to find a stable release for your operating system and processor, then download the installer from GitHub Releases.
 
 ## Android
 
-Browse recommended playlists, search for music or play your favorites and Personal FM. Swipe across the large cover to change tracks or pull down to collapse the player. Lyric controls hide after five seconds of inactivity. Tap to bring them back.
+<p align="center">
+  <img src="docs/screenshots/feather/player.jpg" width="36%" alt="Android player">
+  <img src="docs/screenshots/feather/queue.jpg" width="36%" alt="Playback queue">
+</p>
+
+Swipe across the cover to change tracks, pull down to collapse the player or tap to see lyrics. Set how long playback controls stay visible or keep the screen awake while listening.
+
+- **Queue** — Search by song, artist or album. Hold a handle to reorder tracks, check the remaining time or save the queue as a playlist.
+- **Library** — Pull to refresh Home, My Music or a playlist. Sort by title or artist and use the alphabetical index to jump through Chinese and international tracks.
+- **Audio** — Choose a playback quality, check the active output and adjust device volume in the player. Options depend on track access and device support.
+- **System lyrics** — Enable lock screen lyrics and ColorOS Fluid Cloud lyrics independently. Adjust timing for each song.
 
 Continuous karaoke remembers vocal and backing levels across tracks. Press and hold to hear the original vocals. If a backing track is unavailable, Feather plays the original recording.
 
@@ -61,11 +71,6 @@ On the vinyl stage, click the record label to play or pause, or drag the grooves
 In the rain scene, handwritten lyrics appear in reading order and long lines wrap. In portrait windows, lines made up entirely of Chinese characters can run vertically.
 
 Lyrics support translations, romanization, timing adjustments, word-level karaoke highlighting and classic line highlighting. The share control at the top of the stage exports one to four selected lines as a 1080p poster.
-
-<p align="center">
-  <img src="docs/screenshots/feather/covers.jpg" width="49%" alt="Cover Gallery">
-  <img src="docs/screenshots/feather/ktv.jpg" width="49%" alt="Musicman karaoke">
-</p>
 
 ### Dual-track karaoke
 
@@ -130,9 +135,15 @@ Sidebar items can be reordered, pinned or hidden. Playlists support sorting by t
 - **LAN relay** discovers devices on the local network for queue browsing, remote playback control and lossless streaming. WebDAV supports data synchronization across networks.
 - **Extensions** use the [community plugin catalog](https://github.com/HaydenXue/melune-plugins) for playlist import and library tools. See the [plugin specification](docs/PLUGIN_SPEC.md) for development details.
 
-### Replay listening reports
+### Echo Cards and Replay
 
-Feather records listening statistics locally. On desktop, Echo Cards collects monthly and annual editions by year. You can hide, reorder or pin the module in sidebar settings. Open a cover, turn pages with the arrow keys and press Esc to close. The last page lets you replay tracks, save a playlist or export a poster. Current editions are previews. Completed months are saved locally. JSON backups include statistics and preferences and exclude login credentials.
+<p align="center">
+  <img src="docs/screenshots/feather/echo-calendar.jpg" width="78%" alt="December listening calendar">
+</p>
+
+Open a monthly edition to see the days you listened. Select a date to check listening time and play count. The annual edition highlights your most played song, favorite listening hour and a track for each month.
+
+Feather records listening statistics locally. On desktop, Echo Cards collects monthly and annual editions by year. You can hide, reorder or pin the module in sidebar settings. Open a cover, turn pages with the arrow keys and press Esc to close. The last page lets you replay tracks, save a playlist or export a poster. Current editions are previews. Completed months are saved locally. JSON backups include statistics, dialogue assignments and preferences and exclude login credentials.
 
 Two computers on the same network signed in to the same KuGou account can pair with a code and merge their Replay archives.
 
@@ -200,7 +211,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 Feather is a fork of [MELUNE](https://github.com/HaydenXue/puretone) 2.8.5 by Hayden Xue and contributors. It retains the [GPL-3.0-only license](LICENSE) and builds on the original glass effects, floating lyrics and audio engine. See the [third-party notices](THIRD_PARTY_NOTICES.md) for additional credits.
 
-The Android player layout and gestures draw inspiration from [Sonify](https://github.com/XiaoZhi0729/Sonify). Echo Cards adapt the page turn and return motion from [SPW-Echo](https://github.com/GaBoron/SPW-Echo). See the [MIT notice](THIRD_PARTY_NOTICES.md#spw-echo).
+The Android player layout, gestures and playlist index draw inspiration from [Sonify](https://github.com/XiaoZhi0729/Sonify). Echo Cards adapt the page turn and return motion from [SPW-Echo](https://github.com/GaBoron/SPW-Echo). See the [MIT notice](THIRD_PARTY_NOTICES.md#spw-echo).
 
 Follow the terms of the music services you use and only save music you have permission to keep. See also the upstream [“Strict Prohibition on Resale” notice](https://github.com/HaydenXue/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.en.md).
 

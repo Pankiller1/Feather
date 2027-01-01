@@ -19,30 +19,40 @@
 Feather 是一款开源音乐播放器。macOS 和 Windows 桌面端支持酷狗音乐、网易云音乐和本地曲库，使用 Tauri、Vue 和 Rust 原生音频引擎。Android 手机端支持酷狗音乐，可将听歌记录同步到电脑。
 
 <p align="center">
-  <img src="docs/screenshots/feather/vinyl.jpg" width="100%" alt="「独家记忆」黑胶舞台">
+  <img src="docs/screenshots/feather/poem.jpg" width="100%" alt="「为你写诗」沉浸歌词舞台">
 </p>
 
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_aarch64.dmg"><img src="https://img.shields.io/badge/下载-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="下载 macOS DMG"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_x64-setup.exe"><img src="https://img.shields.io/badge/下载-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="下载 Windows EXE"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_universal.apk"><img src="https://img.shields.io/badge/下载-Android%20APK-26734D?style=for-the-badge&logo=android" alt="下载 Android APK"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_aarch64.dmg"><img src="https://img.shields.io/badge/下载-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="下载 macOS DMG"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_x64-setup.exe"><img src="https://img.shields.io/badge/下载-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="下载 Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_universal.apk"><img src="https://img.shields.io/badge/下载-Android%20APK-26734D?style=for-the-badge&logo=android" alt="下载 Android APK"></a>
 </p>
 
 | 平台 | 安装包 | 安装方法 |
 | --- | --- | --- |
-| macOS 12 及以上 · Apple Silicon | [DMG 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | 打开镜像，将 Feather 拖入「应用程序」。应用采用临时签名，未经 Apple 公证。 |
-| Windows x64 | [EXE 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | 运行安装包并按向导完成安装。安装包未签名，Windows 可能提示发布者未知。 |
-| Android 6.0+ | [APK 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_universal.apk) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | 打开 APK，按系统提示安装。如果旧版签名不同，请先备份数据，再卸载旧版。 |
+| macOS 12 及以上 · Apple Silicon | [DMG 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | 打开镜像，将 Feather 拖入「应用程序」。应用采用临时签名，未经 Apple 公证。 |
+| Windows x64 | [EXE 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | 运行安装包并按向导完成安装。安装包未签名，Windows 可能提示发布者未知。 |
+| Android 6.0+ | [APK 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_universal.apk) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | 打开 APK，按系统提示安装。如果旧版签名不同，请先备份数据，再卸载旧版。 |
 
-[1.3.0 发行说明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.0) · [全部版本](https://github.com/Pankiller1/Feather/releases)
+[1.3.1 发行说明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.1) · [全部版本](https://github.com/Pankiller1/Feather/releases)
 
 在桌面端的「设置 → 关于 Feather」中可查看并复制版本信息。点击「检查更新」可查询适用于当前系统和架构的正式版，并前往 GitHub Releases 下载安装包。
 
 ## Android 手机端
 
-在首页浏览推荐歌单，或从搜索、私人 FM 和收藏开始播放。在大封面上左右滑动切歌，下拉收起播放器。歌词页静置 5 秒后隐藏控件，轻触即可唤回。
+<p align="center">
+  <img src="docs/screenshots/feather/player.jpg" width="36%" alt="Android 播放器">
+  <img src="docs/screenshots/feather/queue.jpg" width="36%" alt="播放队列">
+</p>
+
+在大封面上左右滑动切歌，下拉收起播放器。轻触封面查看歌词，可调节控件自动隐藏时间，或在播放时保持亮屏。
+
+- **播放队列**　按歌曲、歌手或专辑搜索，长按右侧手柄拖动排序，查看剩余时长，或把当前队列保存为歌单。
+- **曲库**　在首页、「我的」和歌单详情页下拉刷新。按歌名或艺人排序后，可用字母索引快速定位中文和外文歌曲。
+- **音质与输出**　在播放页选择音质、查看当前输出设备和调整设备音量。可用选项取决于歌曲权限和系统支持。
+- **系统歌词**　可单独开启锁屏歌词和 ColorOS 流体云歌词，并按歌曲校正歌词时间。
 
 开启连续 K 歌后，可分别调整人声和伴奏音量，按住听原唱。下一首沿用当前混音。遇到没有可用伴奏的歌曲时，播放器保留原曲。
 
@@ -61,11 +71,6 @@ Feather 是一款开源音乐播放器。macOS 和 Windows 桌面端支持酷狗
 雨夜场景中的手写歌词按阅读顺序逐字展开，长句自动换行。窄长窗口中的纯汉字歌词可纵向排列。
 
 歌词支持译文、罗马音、时间偏移校正，以及逐字卡拉 OK 和经典逐行高亮。通过舞台顶部的分享按钮，可选择 1–4 句歌词生成 1080p 海报。
-
-<p align="center">
-  <img src="docs/screenshots/feather/covers.jpg" width="49%" alt="「一眼万年」封面长廊">
-  <img src="docs/screenshots/feather/ktv.jpg" width="49%" alt="「音你而在」K 歌">
-</p>
 
 ### 双轨 K 歌
 
@@ -130,9 +135,15 @@ Rust 音频引擎支持 FLAC、MP3 和 OGG 等格式的流式播放。响度均�
 - **局域网接力** 可发现并连接同一网络中的设备，查看远端队列、控制播放和切歌，并串流播放无损曲库。不同网络间的数据同步可使用 WebDAV。
 - **扩展商店** 使用 [社区插件目录](https://github.com/HaydenXue/melune-plugins)，提供歌单导入、曲库管理等扩展。开发说明见[插件协议](docs/PLUGIN_SPEC.md)。
 
-### Replay 听歌档案
+### 回响卡片与 Replay
 
-Feather 在本机记录播放统计。桌面端的「回响卡片」按年陈列月度卡片和年度特刊，可在侧边栏设置中隐藏、排序或置顶。点开封面即可翻阅，按左右方向键翻页，按 Esc 收起。封底支持重听、保存歌单和导出海报。当月和当年可预览，已结束月份的卡片保存在本机。播放统计和偏好设置可备份为 JSON 文件，备份不包含登录凭据。
+<p align="center">
+  <img src="docs/screenshots/feather/echo-calendar.jpg" width="78%" alt="十二月听歌日历">
+</p>
+
+翻开月刊，日历会标出听过歌的日子。点选日期查看当天的听歌时长与播放次数。年度特刊收录最常听的歌、常听时段和每月代表曲目。
+
+Feather 在本机记录播放统计。桌面端的「回响卡片」按年陈列月度卡片和年度特刊，可在侧边栏设置中隐藏、排序或置顶。点开封面即可翻阅，按左右方向键翻页，按 Esc 收起。封底支持重听、保存歌单和导出海报。当月和当年可预览，已结束月份的卡片保存在本机。播放统计、对白角色分配和偏好设置可备份为 JSON 文件，备份不包含登录凭据。
 
 同一局域网内登录同一酷狗账号的两台电脑，可通过配对码建立连接并合并 Replay 档案。
 
@@ -200,7 +211,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 Feather 基于 Hayden Xue 和贡献者开发的 [弥音 · MELUNE](https://github.com/HaydenXue/puretone) 2.8.5，沿用 [GPL-3.0-only](LICENSE) 许可。液态玻璃、悬浮歌词和音频引擎均以原项目为基础。感谢原作者及[第三方依赖的维护者](THIRD_PARTY_NOTICES.md)。
 
-感谢 [Sonify](https://github.com/XiaoZhi0729/Sonify) 为 Android 播放界面与手势交互提供设计参考。回响卡片的翻页与回落动画参考了 [SPW-Echo](https://github.com/GaBoron/SPW-Echo)，相关 MIT 许可见[第三方声明](THIRD_PARTY_NOTICES.md#spw-echo)。
+感谢 [Sonify](https://github.com/XiaoZhi0729/Sonify) 为 Android 播放界面、手势交互和歌单索引提供设计参考。回响卡片的翻页与回落动画参考了 [SPW-Echo](https://github.com/GaBoron/SPW-Echo)，相关 MIT 许可见[第三方声明](THIRD_PARTY_NOTICES.md#spw-echo)。
 
 歌曲下载请遵守相应服务的使用条款，只保存自己有权保存的内容。另见[原项目的「严禁倒卖」声明](https://github.com/HaydenXue/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.md)。
 
