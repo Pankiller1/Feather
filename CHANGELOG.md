@@ -1,5 +1,13 @@
 # Feather 更新日志
 
+## feather-v1.3.0 · 2027-01-01
+
+发布 Android 手机端，支持连续 K 歌和向电脑同步听歌记录。桌面端新增「回响卡片」与「消散对白」对唱舞台，支持封面视图切换及独唱灯光调节。
+
+[桌面端更新详情](CHANGELOG-DESKTOP.md#feather-v130--2027-01-01)
+
+[下载 DMG、EXE、APK 和校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.0)
+
 ## feather-v1.2.7 · 2026-12-31
 
 新增桌宠小羽，可随音乐节奏改变动作。黑胶舞台支持拖动唱针定位和搓碟。「关于 Feather」页面可查看版本信息并检查更新。

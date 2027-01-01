@@ -4,7 +4,7 @@
 
 <h1 align="center">Feather</h1>
 
-<p align="center">支持沉浸式歌词、黑胶唱片与双轨 K 歌的桌面音乐播放器</p>
+<p align="center">支持沉浸式歌词、黑胶唱片与双轨 K 歌的音乐播放器</p>
 
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a></p>
 
@@ -13,35 +13,48 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Pankiller1/Feather?style=flat-square" alt="GPL-3.0"></a>
   <img src="https://img.shields.io/badge/macOS-12%2B%20Apple%20Silicon-000000?style=flat-square&logo=apple" alt="macOS 12 及以上 Apple Silicon">
   <img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square&logo=windows" alt="Windows x64">
+  <img src="https://img.shields.io/badge/Android-6%2B-26734D?style=flat-square&logo=android" alt="Android 6+">
 </p>
 
-Feather 是一款适用于 macOS 和 Windows 的开源音乐播放器，支持酷狗音乐、网易云音乐和本地曲库。界面基于 Tauri 和 Vue 构建，音频解码、曲目过渡和输出设备切换由 Rust 原生音频引擎处理。
+Feather 是一款开源音乐播放器。macOS 和 Windows 桌面端支持酷狗音乐、网易云音乐和本地曲库，使用 Tauri、Vue 和 Rust 原生音频引擎。Android 手机端支持酷狗音乐，可将听歌记录同步到电脑。
 
 <p align="center">
-  <img src="docs/screenshots/feather/vinyl.jpg" width="100%" alt="「我怀念的」黑胶舞台">
+  <img src="docs/screenshots/feather/vinyl.jpg" width="100%" alt="「独家记忆」黑胶舞台">
 </p>
 
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_aarch64.dmg"><img src="https://img.shields.io/badge/下载-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="下载 macOS DMG"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_x64-setup.exe"><img src="https://img.shields.io/badge/下载-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="下载 Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_aarch64.dmg"><img src="https://img.shields.io/badge/下载-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="下载 macOS DMG"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_x64-setup.exe"><img src="https://img.shields.io/badge/下载-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="下载 Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_universal.apk"><img src="https://img.shields.io/badge/下载-Android%20APK-26734D?style=for-the-badge&logo=android" alt="下载 Android APK"></a>
 </p>
 
 | 平台 | 安装包 | 安装方法 |
 | --- | --- | --- |
-| macOS 12 及以上 · Apple Silicon | [DMG 1.2.7](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/SHA256SUMS.txt) | 打开镜像，将 Feather 拖入「应用程序」。应用采用临时签名，未经 Apple 公证。 |
-| Windows x64 | [EXE 1.2.7](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/SHA256SUMS.txt) | 运行安装包并按向导完成安装。安装包未签名，Windows 可能提示发布者未知。 |
+| macOS 12 及以上 · Apple Silicon | [DMG 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | 打开镜像，将 Feather 拖入「应用程序」。应用采用临时签名，未经 Apple 公证。 |
+| Windows x64 | [EXE 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | 运行安装包并按向导完成安装。安装包未签名，Windows 可能提示发布者未知。 |
+| Android 6.0+ | [APK 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_universal.apk) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | 打开 APK，按系统提示安装。如果旧版签名不同，请先备份数据，再卸载旧版。 |
 
-[1.2.7 发行说明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.7) · [全部版本](https://github.com/Pankiller1/Feather/releases)
+[1.3.0 发行说明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.0) · [全部版本](https://github.com/Pankiller1/Feather/releases)
 
-在「设置 → 关于 Feather」中可查看并复制版本信息。点击「检查更新」可查询适用于当前系统和架构的正式版，并前往 GitHub Releases 下载安装包。
+在桌面端的「设置 → 关于 Feather」中可查看并复制版本信息。点击「检查更新」可查询适用于当前系统和架构的正式版，并前往 GitHub Releases 下载安装包。
 
-## 主要功能
+## Android 手机端
+
+在首页浏览推荐歌单，或从搜索、私人 FM 和收藏开始播放。在大封面上左右滑动切歌，下拉收起播放器。歌词页静置 5 秒后隐藏控件，轻触即可唤回。
+
+开启连续 K 歌后，可分别调整人声和伴奏音量，按住听原唱。下一首沿用当前混音。遇到没有可用伴奏的歌曲时，播放器保留原曲。
+
+**将听歌记录传到电脑**　两端登录同一酷狗账号，连接同一局域网。在电脑的「Replay → 局域网同步」中选择「配对手机」，再到手机的「设置 → 账号与同步」扫码或输入配对码。配对后，手机自动向电脑发送听歌记录和曲目详情。电脑档案不会回传，解除配对后已归档的记录仍会保留。
+
+## 桌面端功能
 
 ### 沉浸舞台与歌词
 
-点击播放栏的封面可进入沉浸舞台。八种舞台支持自定义排序，常用布局可加入快捷菜单。
+点击播放栏的封面可进入沉浸舞台。九种舞台支持自定义排序，常用布局可加入快捷菜单。
+
+「消散对白」将对唱歌词分列左右。可以选中连续几句手动分配角色，或交换两侧。角色分配会随本地备份保存。「一眼万年」可在长廊与封存之间切换，独唱舞台可调节灯光角度、长度和亮度。
 
 在黑胶舞台中，点击唱片中心可播放或暂停，拖动外圈可搓碟。拖动唱针可调整播放进度，将唱针移回支架即可暂停。
 
@@ -50,7 +63,7 @@ Feather 是一款适用于 macOS 和 Windows 的开源音乐播放器，支持�
 歌词支持译文、罗马音、时间偏移校正，以及逐字卡拉 OK 和经典逐行高亮。通过舞台顶部的分享按钮，可选择 1–4 句歌词生成 1080p 海报。
 
 <p align="center">
-  <img src="docs/screenshots/feather/covers.jpg" width="49%" alt="「独家记忆」封面长廊">
+  <img src="docs/screenshots/feather/covers.jpg" width="49%" alt="「一眼万年」封面长廊">
   <img src="docs/screenshots/feather/ktv.jpg" width="49%" alt="「音你而在」K 歌">
 </p>
 
@@ -119,7 +132,7 @@ Rust 音频引擎支持 FLAC、MP3 和 OGG 等格式的流式播放。响度均�
 
 ### Replay 听歌档案
 
-Feather 在本机记录播放统计，按月、季度和年度生成 Replay 报告。月报包含收听天数、播放次数最多的歌曲和当月首播曲目等信息，支持导出海报。播放统计和偏好设置可备份为 JSON 文件，备份不包含登录凭据。
+Feather 在本机记录播放统计。桌面端的「回响卡片」按年陈列月度卡片和年度特刊，可在侧边栏设置中隐藏、排序或置顶。点开封面即可翻阅，按左右方向键翻页，按 Esc 收起。封底支持重听、保存歌单和导出海报。当月和当年可预览，已结束月份的卡片保存在本机。播放统计和偏好设置可备份为 JSON 文件，备份不包含登录凭据。
 
 同一局域网内登录同一酷狗账号的两台电脑，可通过配对码建立连接并合并 Replay 档案。
 
@@ -171,6 +184,7 @@ npx @tauri-apps/cli@2 dev
 | --- | --- | --- |
 | macOS | `pnpm desktop:dmg` | `Feather.dmg`, `src-tauri/target/release/bundle/macos/Feather.app` |
 | Windows x64 | `npx @tauri-apps/cli@2 build --bundles nsis --ci` | `src-tauri/target/release/bundle/nsis/*-setup.exe` |
+| Android ([JDK 21 · SDK 35 · NDK 27](CONTRIBUTING.md)) | `pnpm apk:debug` | `android/app/build/outputs/apk/debug/app-debug.apk` |
 
 代码检查与测试
 
@@ -185,6 +199,8 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ## 来源与许可
 
 Feather 基于 Hayden Xue 和贡献者开发的 [弥音 · MELUNE](https://github.com/HaydenXue/puretone) 2.8.5，沿用 [GPL-3.0-only](LICENSE) 许可。液态玻璃、悬浮歌词和音频引擎均以原项目为基础。感谢原作者及[第三方依赖的维护者](THIRD_PARTY_NOTICES.md)。
+
+感谢 [Sonify](https://github.com/XiaoZhi0729/Sonify) 为 Android 播放界面与手势交互提供设计参考。回响卡片的翻页与回落动画参考了 [SPW-Echo](https://github.com/GaBoron/SPW-Echo)，相关 MIT 许可见[第三方声明](THIRD_PARTY_NOTICES.md#spw-echo)。
 
 歌曲下载请遵守相应服务的使用条款，只保存自己有权保存的内容。另见[原项目的「严禁倒卖」声明](https://github.com/HaydenXue/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.md)。
 

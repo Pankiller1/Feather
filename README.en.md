@@ -4,7 +4,7 @@
 
 <h1 align="center">Feather</h1>
 
-<p align="center">Desktop music player with immersive lyrics, vinyl visualization and dual-track karaoke</p>
+<p align="center">Music player with immersive lyrics, vinyl visualization and dual-track karaoke</p>
 
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="README.zh-TW.md">繁體中文</a></p>
 
@@ -13,9 +13,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Pankiller1/Feather?style=flat-square" alt="GPL-3.0"></a>
   <img src="https://img.shields.io/badge/macOS-12%2B%20Apple%20Silicon-000000?style=flat-square&logo=apple" alt="macOS 12 or later on Apple silicon">
   <img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square&logo=windows" alt="Windows x64">
+  <img src="https://img.shields.io/badge/Android-6%2B-26734D?style=flat-square&logo=android" alt="Android 6+">
 </p>
 
-Feather is an open-source music player for macOS and Windows with support for KuGou, NetEase Cloud Music and local libraries. It uses Tauri and Vue for the interface and a native Rust engine for audio decoding, track transitions and output device selection.
+Feather is an open-source music player. The macOS and Windows apps use Tauri, Vue and a native Rust audio engine to play music from KuGou, NetEase Cloud Music and local libraries. On Android, listen to KuGou and send your listening history to your computer.
 
 <p align="center">
   <img src="docs/screenshots/feather/vinyl.jpg" width="100%" alt="Vinyl Stage">
@@ -24,24 +25,36 @@ Feather is an open-source music player for macOS and Windows with support for Ku
 ## Download
 
 <p align="center">
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_universal.apk"><img src="https://img.shields.io/badge/Download-Android%20APK-26734D?style=for-the-badge&logo=android" alt="Download Android APK"></a>
 </p>
 
 | Platform | Installer | How to install |
 | --- | --- | --- |
-| macOS 12 or later · Apple silicon | [DMG 1.2.7](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
-| Windows x64 | [EXE 1.2.7](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/Feather_1.2.7_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.2.7/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+| macOS 12 or later · Apple silicon | [DMG 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows x64 | [EXE 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+| Android 6.0+ | [APK 1.3.0](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/Feather_1.3.0_universal.apk) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.0/SHA256SUMS.txt) | Open the APK and follow the prompts. If an older build has a different signature, back up your data before uninstalling it. |
 
-[1.2.7 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.2.7) · [All releases](https://github.com/Pankiller1/Feather/releases)
+[1.3.0 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.0) · [All releases](https://github.com/Pankiller1/Feather/releases)
 
-Open **Settings → About Feather** to view or copy version details. Select **Check for Updates** to find a stable release for your operating system and processor, then download the installer from GitHub Releases.
+On desktop, open **Settings → About Feather** to view or copy version details. Select **Check for Updates** to find a stable release for your operating system and processor, then download the installer from GitHub Releases.
 
-## Features
+## Android
+
+Browse recommended playlists, search for music or play your favorites and Personal FM. Swipe across the large cover to change tracks or pull down to collapse the player. Lyric controls hide after five seconds of inactivity. Tap to bring them back.
+
+Continuous karaoke remembers vocal and backing levels across tracks. Press and hold to hear the original vocals. If a backing track is unavailable, Feather plays the original recording.
+
+**Send listening history to your computer.** Sign in to the same KuGou account on both devices and connect to the same local network. On your computer, open Replay → LAN sync and select the phone pairing option. On Android, open Settings → Account and sync and scan the QR code or enter the pairing code. Your phone automatically sends listening history and track details to the computer. The desktop archive stays on the computer, even after unpairing.
+
+## Desktop features
 
 ### Immersive stages and lyrics
 
-Click the album cover in the player bar to open an immersive stage. Reorder the eight layouts and add your favorites to the shortcut menu.
+Click the album cover in the player bar to open an immersive stage. Reorder the nine layouts and add your favorites to the shortcut menu.
+
+Fading Dialogue places duet lyrics on opposite sides. Assign a range of lines to a singer or swap sides. Local backups include your assignments. Switch between Gallery and Sleeves in the cover view, or adjust the angle, length and brightness of the solo spotlight.
 
 On the vinyl stage, click the record label to play or pause, or drag the grooves to scratch. Drag the needle to seek or return it to its rest to pause.
 
@@ -119,7 +132,7 @@ Sidebar items can be reordered, pinned or hidden. Playlists support sorting by t
 
 ### Replay listening reports
 
-Feather records listening statistics locally and generates monthly, quarterly and annual reports. Monthly reports include listening days, the most played track and the first track of the month. Reports support poster export. JSON backups include statistics and preferences and exclude login credentials.
+Feather records listening statistics locally. On desktop, Echo Cards collects monthly and annual editions by year. You can hide, reorder or pin the module in sidebar settings. Open a cover, turn pages with the arrow keys and press Esc to close. The last page lets you replay tracks, save a playlist or export a poster. Current editions are previews. Completed months are saved locally. JSON backups include statistics and preferences and exclude login credentials.
 
 Two computers on the same network signed in to the same KuGou account can pair with a code and merge their Replay archives.
 
@@ -171,6 +184,7 @@ After stopping the dev server, run the packaging command for your platform from 
 | --- | --- | --- |
 | macOS | `pnpm desktop:dmg` | `Feather.dmg`, `src-tauri/target/release/bundle/macos/Feather.app` |
 | Windows x64 | `npx @tauri-apps/cli@2 build --bundles nsis --ci` | `src-tauri/target/release/bundle/nsis/*-setup.exe` |
+| Android ([JDK 21 · SDK 35 · NDK 27](CONTRIBUTING.md)) | `pnpm apk:debug` | `android/app/build/outputs/apk/debug/app-debug.apk` |
 
 Run the checks after making changes:
 
@@ -184,7 +198,9 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## Credits and license
 
-Feather is a desktop fork of [MELUNE](https://github.com/HaydenXue/puretone) 2.8.5 by Hayden Xue and contributors. It retains the [GPL-3.0-only license](LICENSE) and builds on the original glass effects, floating lyrics and audio engine. See the [third-party notices](THIRD_PARTY_NOTICES.md) for additional credits.
+Feather is a fork of [MELUNE](https://github.com/HaydenXue/puretone) 2.8.5 by Hayden Xue and contributors. It retains the [GPL-3.0-only license](LICENSE) and builds on the original glass effects, floating lyrics and audio engine. See the [third-party notices](THIRD_PARTY_NOTICES.md) for additional credits.
+
+The Android player layout and gestures draw inspiration from [Sonify](https://github.com/XiaoZhi0729/Sonify). Echo Cards adapt the page turn and return motion from [SPW-Echo](https://github.com/GaBoron/SPW-Echo). See the [MIT notice](THIRD_PARTY_NOTICES.md#spw-echo).
 
 Follow the terms of the music services you use and only save music you have permission to keep. See also the upstream [“Strict Prohibition on Resale” notice](https://github.com/HaydenXue/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.en.md).
 
