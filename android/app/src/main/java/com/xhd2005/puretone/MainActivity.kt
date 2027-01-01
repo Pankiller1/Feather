@@ -21,6 +21,7 @@ import com.xhd2005.puretone.overlay.DesktopLyricsOverlayManager
 import com.xhd2005.puretone.player.EchoPlaybackService
 import com.xhd2005.puretone.plugins.DeviceFormFactorDetector
 import com.xhd2005.puretone.plugins.EchoHttpPlugin
+import com.xhd2005.puretone.plugins.AudioOutputPlugin
 import com.xhd2005.puretone.plugins.EchoPlayerPlugin
 import com.xhd2005.puretone.plugins.EchoSystemPlugin
 import com.xhd2005.puretone.plugins.EchoWebAuthPlugin
@@ -79,6 +80,7 @@ class MainActivity : BridgeActivity() {
         // Strictly allow WebView remote debugging in Debug builds only (never leak tokens in Release)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         registerPlugin(EchoHttpPlugin::class.java)
+        registerPlugin(AudioOutputPlugin::class.java)
         registerPlugin(EchoPlayerPlugin::class.java)
         registerPlugin(EchoSystemPlugin::class.java)
         registerPlugin(EchoWebAuthPlugin::class.java)

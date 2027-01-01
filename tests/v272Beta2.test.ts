@@ -162,8 +162,8 @@ describe('MELUNE v2.7.2-beta.2 Unified Wave A + Wave B Release', () => {
     const pkg = JSON.parse(read('package.json')) as { version: string };
     expect(FALLBACK_APP_VERSION).toBe(pkg.version);
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 85');
-    expect(gradle).toContain('versionName "1.3.0"');
+    expect(gradle).toContain('versionCode 86');
+    expect(gradle).toContain('versionName "1.3.1"');
 
     const notes = extractVersionChangelog(read('CHANGELOG.md'), '2.7.2-beta.2');
     expect(notes).toContain('melune-audio-match@1.0.0');

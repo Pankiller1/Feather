@@ -13,6 +13,7 @@ This project incorporates and builds upon the following open-source libraries, f
 | Vue 3 (`vue`) | `^3.5.13` | MIT | https://github.com/vuejs/core |
 | Vue Router (`vue-router`) | `^4.5.0` | MIT | https://github.com/vuejs/router |
 | Pinia (`pinia`) | `^3.0.2` | MIT | https://github.com/vuejs/pinia |
+| pinyin-pro | `3.29.5` | MIT | https://github.com/zh-lx/pinyin-pro |
 | Capacitor Core & Android (`@capacitor/core`, `@capacitor/android`, `@capacitor/cli`) | `^7.6.11` | MIT | https://github.com/ionic-team/capacitor |
 | Tailwind CSS (`tailwindcss`, `@tailwindcss/vite`) | `^4.1.4` | MIT | https://github.com/tailwindlabs/tailwindcss |
 | TypeScript (`typescript`) | `^5.8.3` | Apache-2.0 | https://github.com/microsoft/TypeScript |
@@ -68,6 +69,34 @@ This project incorporates and builds upon the following open-source libraries, f
 MIT License
 
 Copyright (c) 2026 GaBoron
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Android playlist index
+
+The phone playlist index adapts the grouping and gesture behavior of [Sonify](https://github.com/XiaoZhi0729/Sonify) (`MochiIndexBar.kt`, GPL-3.0). Its Chinese spelling dictionary comes from pinyin-pro.
+
+```
+MIT License
+
+Copyright (c) 2022-present zh-lx
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

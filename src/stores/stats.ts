@@ -2,6 +2,7 @@ import type { MusicPlatform } from '@/services/providers/context';
 import { defineStore } from 'pinia';
 import { computed, ref, toRaw } from 'vue';
 import type { Song } from '@/types/music';
+import { echoPlayer } from '@/native/echoPlayer';
 import { echoSystem } from '@/native/echoSystem';
 import { replayReferences } from '@/services/sync/phoneArchive';
 import { formatLocalDate } from '@/utils/date';
@@ -65,6 +66,7 @@ export interface PeerListeningShard {
 
 export interface PersistedListeningStatsV2 {
   version: 2;
+  listeningCursor?: number;
   todayDate: string;
   todaySeconds: number;
   todayPlays: number;
@@ -273,6 +275,8 @@ export const useStatsStore = defineStore('stats', () => {
   const peerShards = ref<Record<string, PeerListeningShard>>({});
   const replayTracks = computed(() => replayReferences(listenedTracks.value, peerShards.value));
 
+  let listeningCursor = 0;
+  let acknowledgedCursor = 0;
   const archiveScope = ref('');
   // The first desktop account uses the legacy empty scope. Keep the actual owner
   // alongside the loaded tracks so consumers can wait through account changes.
@@ -557,6 +561,7 @@ export const useStatsStore = defineStore('stats', () => {
   function exportSnapshot(): PersistedListeningStatsV2 {
     return {
       version: 2,
+      ...(listeningCursor && { listeningCursor }),
       todayDate: todayDate.value,
       todaySeconds: todaySeconds.value,
       todayPlays: todayPlays.value,
@@ -695,6 +700,7 @@ export const useStatsStore = defineStore('stats', () => {
       saveTimer = null;
       await echoSystem.kvSetJson(storageKey.value, exportSnapshot());
     }
+    acknowledgedCursor = listeningCursor = savedV2?.listeningCursor || 0;
     archiveScope.value = scope;
     listenedTracks.value = savedTracks || {};
     tracksAccountId.value = desktopAccount;
@@ -724,10 +730,10 @@ export const useStatsStore = defineStore('stats', () => {
     }
   }
 
-  function recordSongPlay(song: Song) {
+  function recordSongPlay(song: Song, at = new Date(), batch = false) {
     ensureTodayFresh();
-    const today = todayDate.value;
-    const h = new Date().getHours();
+    const today = formatLocalDate(at);
+    const h = at.getHours();
 
     const prevOwnDay = ownDaily.value[today] || { seconds: 0, plays: 0 };
     ownTotalPlays.value += 1;
@@ -738,13 +744,13 @@ export const useStatsStore = defineStore('stats', () => {
 
     const nextHours = hourly.value.slice();
     nextHours[h] = { seconds: nextHours[h].seconds, plays: nextHours[h].plays + 1 };
-    hourly.value = nextHours;
+    if (today === todayDate.value) hourly.value = nextHours;
 
     const key = listeningKey(song);
     const consecutive = previousPlay.key === key && previousPlay.day === today ? previousPlay.consecutive + 1 : 1;
     previousPlay = { key, day: today, consecutive };
-    listenedTracks.value[key] = addListenedTrack(listenedTracks.value[key], song, consecutive);
-    void echoSystem.kvSetJson(TRACKS_KEY + archiveScope.value, toRaw(listenedTracks.value)).catch(() => {});
+    listenedTracks.value[key] = addListenedTrack(listenedTracks.value[key], song, consecutive, at);
+    if (!batch) void echoSystem.kvSetJson(TRACKS_KEY + archiveScope.value, toRaw(listenedTracks.value)).catch(() => {});
     const monthKey = today.slice(0, 7);
     ownMonthly.value = bumpMonthlyPlayMap(ownMonthly.value, monthKey, today, h, song, key);
     const prevOwnSong = ownSongs.value[key];
@@ -754,22 +760,23 @@ export const useStatsStore = defineStore('stats', () => {
       artist: song.artist,
       coverUrl: listenedTracks.value[key].song.coverUrl || prevOwnSong?.coverUrl || '',
       count: (prevOwnSong?.count || 0) + 1,
-      lastPlayedAt: Date.now(),
+      lastPlayedAt: at.getTime(),
     };
 
     const primaryArtist = song.artist.split(/[/、&,，]/)[0]?.trim();
     if (primaryArtist && primaryArtist !== '未知歌手') {
       ownArtists.value[primaryArtist] = (ownArtists.value[primaryArtist] || 0) + 1;
     }
+    if (batch) return;
     recomputeAggregatedFromShards();
     schedulePersist();
   }
 
-  function addListeningDeltaSec(deltaSec: number) {
+  function addListeningDeltaSec(deltaSec: number, at = new Date(), batch = false) {
     if (!Number.isFinite(deltaSec) || deltaSec <= 0 || deltaSec > 15) return;
     ensureTodayFresh();
-    const today = todayDate.value;
-    const h = new Date().getHours();
+    const today = formatLocalDate(at);
+    const h = at.getHours();
 
     const prevOwnDay = ownDaily.value[today] || { seconds: 0, plays: 0 };
     ownTotalSeconds.value += deltaSec;
@@ -780,10 +787,11 @@ export const useStatsStore = defineStore('stats', () => {
 
     const nextHours = hourly.value.slice();
     nextHours[h] = { seconds: nextHours[h].seconds + deltaSec, plays: nextHours[h].plays };
-    hourly.value = nextHours;
+    if (today === todayDate.value) hourly.value = nextHours;
 
     const monthKey = today.slice(0, 7);
     ownMonthly.value = bumpMonthlyDeltaMap(ownMonthly.value, monthKey, today, h, deltaSec);
+    if (batch) return;
     monthly.value = bumpMonthlyDeltaMap(monthly.value, monthKey, today, h, deltaSec);
 
     // These ticks arrive many times a second. Only duration counters changed,
@@ -793,6 +801,42 @@ export const useStatsStore = defineStore('stats', () => {
     todaySeconds.value = daily.value[today].seconds;
     totalSeconds.value += deltaSec;
     schedulePersist();
+  }
+
+  // Only acknowledge a native batch after the account snapshot with its cursor
+  // was saved. Use the timestamp of playback, even after a night in the background.
+  let reading = false;
+  async function collectAndroidListening() {
+    const account = tracksAccountId.value;
+    if (reading || account === undefined || !loaded) return;
+    reading = true;
+    try {
+      while (account === tracksAccountId.value) {
+        const rows = await echoPlayer.readListening(account, acknowledgedCursor);
+        if (!rows.length || account !== tracksAccountId.value) return;
+        const cursor = listeningCursor;
+        for (const row of rows) {
+          if (row.id <= listeningCursor) continue;
+          const at = new Date(row.at);
+          addListeningDeltaSec(row.ms / 1000, at, true);
+          if (row.song) recordSongPlay(row.song, at, true);
+          listeningCursor = row.id;
+        }
+        if (listeningCursor !== cursor) recomputeAggregatedFromShards();
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+        const key = storageKey.value;
+        const snapshot = exportSnapshot();
+        if (rows.some(row => row.song)) {
+          await echoSystem.kvSetJson(TRACKS_KEY + archiveScope.value, toRaw(listenedTracks.value));
+        }
+        await echoSystem.kvSetJson(key, snapshot);
+        if (key !== storageKey.value || account !== tracksAccountId.value) return;
+        acknowledgedCursor = snapshot.listeningCursor || 0;
+        if (rows.length < 256) return;
+      }
+    } finally {
+      reading = false;
+    }
   }
 
   const todayMinutes = computed(() => Math.round(todaySeconds.value / 60));
@@ -850,6 +894,7 @@ export const useStatsStore = defineStore('stats', () => {
     peerShards,
     archiveScope,
     hydrate,
+    collectAndroidListening,
     recordSongPlay,
     addListeningDeltaSec,
     exportOwnShard,

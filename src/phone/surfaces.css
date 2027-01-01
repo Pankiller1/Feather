@@ -1,0 +1,92 @@
+/* The popup is teleported outside .phone. Keep its palette in sync with the
+   player sheets and the three account/library overlays mounted by App. */
+.phone-surface {
+  --phone-ink:var(--accent);
+  --text-secondary:#484b56;
+  --surface-glint:rgba(255,255,255,.8);
+  --surface-body:rgba(249,251,255,.82);
+  --surface-edge:rgba(255,255,255,.86);
+  --surface-shade:0 16px 46px #11172c24,0 3px 10px #13152c0c;
+  color:var(--text-primary);
+}
+.dark .phone-surface {
+  --text-secondary:#c8c9d4;
+  --surface-glint:rgba(255,255,255,.12);
+  --surface-body:rgba(24,26,36,.81);
+  --surface-edge:rgba(255,255,255,.16);
+  --surface-shade:0 18px 48px #0005,0 4px 14px #0002;
+}
+@supports (color:color-mix(in srgb,red,blue)) {
+  .phone-surface { --phone-ink:color-mix(in srgb, var(--accent) 68%, var(--text-primary)); }
+}
+.phone-surface.phone-surface {
+  background:var(--lg-sheet-bg,var(--bg-canvas));
+  border:1px solid var(--glass-border);
+  box-shadow:var(--surface-shade);
+}
+@supports (backdrop-filter:blur(1px)) {
+  .phone-surface.phone-surface {
+    backdrop-filter:blur(24px) saturate(168%);
+    background:linear-gradient(125deg,var(--surface-glint) -42%,transparent 38%,transparent 68%,var(--surface-glint) 195%),var(--surface-body);
+    border-color:var(--surface-edge);
+    box-shadow:var(--surface-shade),inset 0 1px 1px var(--surface-glint),inset 0 -1px 3px var(--surface-glint);
+  }
+  html[data-liquid-glass="frosted"] .phone-surface {
+    background:var(--glass-bg);
+    backdrop-filter:blur(30px) saturate(110%);
+    border-color:var(--hairline);
+    box-shadow:var(--surface-shade);
+  }
+}
+.phone-shade {
+  position:fixed; inset:0; display:flex; flex-direction:column; justify-content:flex-end;
+  overflow:hidden; overscroll-behavior:contain; background:rgba(9,10,21,.38);
+}
+.phone-shade > .lg-sheet-slide {
+  flex:none; align-items:center; width:100%; padding:0; max-height:100%;
+}
+.phone-shade .phone-sheet {
+  width:100%; max-width:580px; min-height:0; max-height:calc(100vh - var(--safe-top,0px) - 12px);
+  max-height:calc(100dvh - var(--safe-top,0px) - 12px);
+  display:flex; flex-direction:column; overflow:hidden; border-radius:28px 28px 0 0;
+  border-bottom:0; padding:0 max(18px,var(--safe-right,0px)) 0 max(18px,var(--safe-left,0px));
+}
+.phone-sheet .sheet-head {
+  flex:none; user-select:none; touch-action:none; padding:0 0 9px;
+}
+.phone-sheet .sheet-handle {
+  height:24px; display:grid; place-items:center; touch-action:none; flex:none;
+}
+.phone-sheet .sheet-handle::before {
+  content:''; width:40px; height:5px; border-radius:5px; background:var(--text-secondary); opacity:.39;
+}
+.phone-sheet .sheet-title {
+  display:flex; align-items:center; gap:10px; min-height:44px; margin-right:-5px;
+}
+.phone-sheet .sheet-title h2 { flex:1; font-weight:680; font-size:20px; letter-spacing:-.5px; }
+.phone-sheet .sheet-title .sheet-close { margin-left:auto; }
+.phone-sheet .sheet-close {
+  display:grid; place-items:center; flex:none; width:44px; height:44px;
+  border-radius:50%; background:radial-gradient(circle closest-side,var(--bg-subtle) 74%,transparent 78%);
+  font-size:18px; color:var(--text-secondary); border:none;
+}
+.phone-sheet .sheet-close:active { transform:scale(.91); }
+.phone-sheet .sheet-body {
+  min-height:0; overflow-y:auto; overscroll-behavior:contain;
+  padding-bottom:calc(var(--safe-bottom,0px) + 18px);
+}
+.phone-sheet .sheet-body::-webkit-scrollbar { display:none; }
+.phone-sheet .sheet-body.queue-body { display:flex; flex-direction:column; overflow:hidden; }
+.phone-shade .phone-sheet.queue-drawer { max-height:min(82vh,calc(100vh - var(--safe-top,0px) - 12px)); }
+@media (max-height:450px) {
+  .phone-shade .phone-sheet.queue-drawer { max-height:calc(100vh - var(--safe-top,0px) - 4px); }
+  .phone-sheet .sheet-body.queue-body { overflow-y:auto; }
+  .phone-sheet .sheet-body.queue-body .queue { min-height:210px; }
+}
+.phone-sheet .sheet-body.order-body { min-height:min(42vh,300px); }
+.phone-sheet .sheet-body button { -webkit-tap-highlight-color:transparent; }
+.phone-sheet .sheet-body :focus-visible { outline-offset:-2px; }
+.phone.reduce ~ .phone-shade,.phone.reduce ~ .phone-shade > .lg-sheet-slide { transition:none; }
+@media (prefers-reduced-motion:reduce) {
+  .phone-shade,.phone-shade > .lg-sheet-slide { transition:none; }
+}

@@ -81,7 +81,7 @@ function open(id: string, nested = false) {
   if (!origin || !cover) return;
   if (nested && opened.value) parent.value = { ...opened.value, start:opened.value.edition.pages.indexOf('months') };
   if (!sample.value && id.length===7) clock.acknowledge(id);
-  opened.value = { edition:buildEdition(id,collection.value,current.value),origin,cover,start:0 };
+  opened.value = { edition:buildEdition(id,collection.value,current.value,sample.value ? {} : stats.replayTracks),origin,cover,start:0 };
 }
 function back() {
   opened.value = parent.value;

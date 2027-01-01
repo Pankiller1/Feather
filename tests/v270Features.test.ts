@@ -359,8 +359,8 @@ describe('v2.7.0-beta.4 Release Deliverables & Regressions', () => {
     const pkg = JSON.parse(read('package.json')) as { version: string };
     expect(JSON.parse(read('src-tauri/tauri.conf.json')).version).toBe(pkg.version);
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 85');
-    expect(gradle).toContain('versionName "1.3.0"');
+    expect(gradle).toContain('versionCode 86');
+    expect(gradle).toContain('versionName "1.3.1"');
   });
 
   it('uses 2-layer GPU CoverFlow deck, centered Studio lyrics, and time-budgeted Folia Portrait Wall', () => {

@@ -25,6 +25,7 @@ const props = withDefaults(
     hideHover?: boolean;
     motion?: boolean;
     controlsHidden?: boolean;
+    browseControls?: boolean;
     theme?: 'dark' | 'light';
   }>(),
   {
@@ -449,11 +450,7 @@ function ensureRafRunning() {
 }
 
 function snapToActiveNow() {
-  userScrolling = false;
-  if (scrollResumeTimer) {
-    clearTimeout(scrollResumeTimer);
-    scrollResumeTimer = null;
-  }
+  resetBrowsing();
   cancelMotion();
   displayTimeMs = -1;
   syncClock(true);
@@ -468,21 +465,46 @@ function snapToActiveNow() {
   });
 }
 
-function scheduleAutoResume() {
+const browsing = ref(false);
+const soon = ref(false);
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+let browseSince = 0;
+
+function clearResume() {
   if (scrollResumeTimer) clearTimeout(scrollResumeTimer);
-  scrollResumeTimer = setTimeout(() => {
-    scrollResumeTimer = null;
-    userScrolling = false;
-    alphasConverging = true;
-    scrollToActive(true);
-    ensureRafRunning();
-  }, 3000);
+  clearTimeout(noticeTimer);
+  scrollResumeTimer = null;
+  soon.value = false;
+}
+function resetBrowsing() {
+  clearResume();
+  browsing.value = userScrolling = false;
+}
+function returnToCurrent() {
+  resetBrowsing();
+  cancelMotion();
+  alphasConverging = true;
+  scrollToActive(!props.browseControls || props.motion);
+  ensureRafRunning();
+}
+function scheduleAutoResume() {
+  clearResume();
+  let delay = 3000;
+  if (props.browseControls) {
+    if (!browsing.value) browseSince = performance.now();
+    browsing.value = true;
+    if (isTouching) return;
+    delay = Math.min(8500, 3500 + performance.now() - browseSince);
+    noticeTimer = setTimeout(() => { soon.value = true; }, delay - 1200);
+  }
+  scrollResumeTimer = setTimeout(returnToCurrent, delay);
 }
 
 function onTouchStart(e: TouchEvent) {
   const t0 = e.touches[0];
   if (!t0) return;
   isTouching = true;
+  if (props.browseControls) clearResume();
   cancelMotion();
   touchStartY = t0.clientY;
   touchStartX = t0.clientX;
@@ -522,11 +544,16 @@ function onTouchMove(e: TouchEvent) {
 }
 
 function onTouchEnd(e: TouchEvent) {
+  if (props.browseControls && e.touches.length) return;
   lastTouchEndAt = Date.now();
   isTouching = false;
   const maxY = getMaxScrollY();
   if (scrollY < 0 || scrollY > maxY) {
     inertiaVelocity = 0;
+    if (props.browseControls && userScrolling) {
+      onTouchCancel();
+      return;
+    }
     springTargetY = clampScrollY(scrollY);
     springActive = true;
     userScrolling = false;
@@ -543,6 +570,7 @@ function onTouchEnd(e: TouchEvent) {
     return;
   }
 
+  if (browsing.value) scheduleAutoResume();
   // Crisp Tap: hit-test Canvas line for instant seek or tapBlank to toggle HUD
   const t0 = e.changedTouches[0];
   if (!t0 || !canvasRef.value || !docLayout) {
@@ -554,6 +582,7 @@ function onTouchEnd(e: TouchEvent) {
 
 function onTouchCancel() {
   isTouching = false;
+  if (browsing.value) scheduleAutoResume();
   didScrollGesture = false;
   scrollY = clampScrollY(scrollY);
   inertiaVelocity = 0;
@@ -635,11 +664,7 @@ function handlePointTap(clientY: number) {
     return;
   }
   echoSystem.haptic('selection');
-  userScrolling = false;
-  if (scrollResumeTimer) {
-    clearTimeout(scrollResumeTimer);
-    scrollResumeTimer = null;
-  }
+  resetBrowsing();
   tapGuardUntilPerf = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 1200;
   displayTimeMs = line.startMs;
   const targetAudioMs = Math.max(0, line.startMs - lyricOffsetMs.value);
@@ -689,6 +714,7 @@ watch(
         ensureRafRunning();
       });
     } else {
+      if (props.browseControls) { isTouching = false; resetBrowsing(); }
       cancelMotion();
       stopRaf();
     }
@@ -722,7 +748,7 @@ watch(lyricOffsetMs, () => {
   displayTimeMs = -1;
   syncClock(true);
   if (props.active) {
-    userScrolling = false;
+    resetBrowsing();
     scrollToActive(true);
     drawNow();
     ensureRafRunning();
@@ -794,7 +820,7 @@ onMounted(() => {
 onUnmounted(() => {
   cancelMotion();
   stopRaf();
-  if (scrollResumeTimer) clearTimeout(scrollResumeTimer);
+  clearResume();
   if (tapPulseTimer) clearTimeout(tapPulseTimer);
   resizeObserver?.disconnect();
   resizeObserver = null;
@@ -839,6 +865,10 @@ onUnmounted(() => {
       @click="onCanvasClick"
     />
 
+    <button v-if="browsing" class="resume-line" :class="{ soon }" aria-label="回到当前" @click.stop="returnToCurrent">
+      <span v-if="soon">即将自动返回 · </span>回到当前
+    </button>
+
     <!-- Desktop Hover Timestamp Seek Indicator Pill (Click anywhere on hovered line to seek) -->
     <div
       v-if="hoverPreview.visible"
@@ -862,6 +892,13 @@ onUnmounted(() => {
   user-select: none;
 }
 
+.resume-line {
+  position:absolute; bottom:8px; right:4px; border-radius:24px; padding:0 16px; min-height:44px;
+  backdrop-filter:blur(20px); color:white; font-size:14px; background:#1d172967;
+  box-shadow:inset 0 0 0 1px #ffffff2b; touch-action:manipulation;
+}
+.resume-line.soon { background:#1d17299c; }
+.resume-line span { opacity:.75; font-size:12px; }
 .krc-canvas {
   display: block;
   width: 100%;

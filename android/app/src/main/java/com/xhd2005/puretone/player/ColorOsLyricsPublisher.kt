@@ -26,6 +26,13 @@ class ColorOsLyricsPublisher(
         if (enabled) runCatching { PlatformLyricsSessionAccess.get(session) }.getOrNull() else null
     private val controller: MediaController? = platformSession?.controller
 
+    private var publishing = true
+    fun setPublishing(value: Boolean) {
+        if (publishing == value) return
+        publishing = value
+        publishMetadata(force = true)
+    }
+
     private var trackTitle: String = ""
     private var trackSongId: String = ""
     private var trackDurationMs: Long = 0L
@@ -131,7 +138,7 @@ class ColorOsLyricsPublisher(
         runCatching {
             val original = ctrl.metadata ?: return
             val metaTitle = original.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
-            val titleMatches = shouldAttachLyricsToMetadata(metaTitle, trackTitle)
+            val titleMatches = publishing && shouldAttachLyricsToMetadata(metaTitle, trackTitle)
             val existingDuration = original.getLong(MediaMetadata.METADATA_KEY_DURATION)
             val needDurationFix = titleMatches && existingDuration <= 0L && trackDurationMs > 0L
             val currentJson = original.getString(LYRIC_INFO_KEY)
@@ -205,6 +212,10 @@ class ColorOsLyricsPublisher(
         const val ANDROID_LYRIC_KEY = "android.media.metadata.LYRIC"
         const val UCAR_LYRICS_WHOLE_KEY = "ucar.media.metadata.LYRICS_WHOLE"
         private const val MAX_METADATA_BYTES = 512 * 1024
+
+        fun alignedLines(lines: List<NativeLyricLine>, offsetMs: Long, showTranslation: Boolean) =
+            lines.map { it.copy(startMs = (it.startMs - offsetMs).coerceAtLeast(0),
+                translation = if (showTranslation) it.translation else "") }
 
         /**
          * Builds standard line-timed LRC text (`[mm:ss.SSS]line`) for OriginOS Atomic Player,
@@ -326,7 +337,7 @@ class ColorOsLyricsPublisher(
             val minutes = safe / 60_000L
             val seconds = (safe % 60_000L) / 1_000L
             val millis = safe % 1_000L
-            return "[%02d:%02d.%03d]".format(minutes, seconds, millis)
+            return "[%02d:%02d.%03d]".format(java.util.Locale.US, minutes, seconds, millis)
         }
     }
 }

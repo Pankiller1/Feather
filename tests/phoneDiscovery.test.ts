@@ -25,6 +25,24 @@ describe('Android home recommendations', () => {
     expect(kugouApi.getEverydayRecommend).not.toHaveBeenCalled();
   });
 
+  it('keeps a manual refresh pending until the last section settles, even when another fails', async () => {
+    const home = useDiscoveryStore();
+    home.start('A');
+    await vi.waitFor(() => expect(home.daily.pending).toBe(false));
+    let finish!: (rows:Song[]) => void;
+    vi.mocked(kugouApi.getEverydayRecommend).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    vi.mocked(kugouApi.getPersonalFm).mockRejectedValueOnce(new Error('offline'));
+    const done = vi.fn();
+    const refresh = home.refresh().then(done);
+    await vi.waitFor(() => expect(home.radio.failed).toBe(true));
+    expect(home.radio.rows).toEqual([song('fm')]);
+    expect(done).not.toHaveBeenCalled();
+    finish([song('fresh')]);
+    await refresh;
+    expect(home.daily.rows).toEqual([song('fresh')]);
+    expect(done).toHaveBeenCalledOnce();
+  });
+
   it('drops late results across account switches, with independent failures', async () => {
     let finish!: (songs: Song[]) => void;
     const old = new Promise<Song[]>(resolve => { finish = resolve; });

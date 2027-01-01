@@ -35,6 +35,8 @@ const lines = ref<LyricLine[]>([]);
 const selectedIndices = ref<number[]>([]);
 const theme = ref<PosterThemeId>('glass');
 const includeTranslation = ref(true);
+const includeCover = ref(true);
+const colors = ref(player.palette.fluidColors);
 const showDateStamp = ref(true);
 
 const song = computed(() => ui.lyricPosterSong);
@@ -117,10 +119,10 @@ function buildRenderConfig(scale: number) {
     title: s.title,
     artist: s.artist,
     album: s.album,
-    coverUrl: s.coverUrl,
+    coverUrl: includeCover.value ? s.coverUrl : undefined,
     lines: selectedItems.value,
     theme: theme.value,
-    fluidColors: player.palette.fluidColors,
+    fluidColors: colors.value,
     showTranslation: includeTranslation.value && hasAnyTranslation.value,
     showDateStamp: showDateStamp.value,
     locale: effectiveLocale.value,
@@ -140,8 +142,12 @@ function schedulePreviewRender(delayMs = 16) {
       if (!song.value || !canvas) return;
       const seq = ++previewSeq;
       try {
-        await renderLyricPosterToCanvas(canvas, buildRenderConfig(0.42));
-        if (seq === previewSeq) {
+        const draft = document.createElement('canvas');
+        await renderLyricPosterToCanvas(draft, buildRenderConfig(0.42));
+        if (seq === previewSeq && canvas === previewCanvasRef.value) {
+          canvas.width = draft.width;
+          canvas.height = draft.height;
+          canvas.getContext('2d')?.drawImage(draft, 0, 0);
           previewReady.value = true;
         }
       } catch {
@@ -167,6 +173,8 @@ watch(
       previewReady.value = false;
       return;
     }
+    colors.value = player.palette.fluidColors;
+    includeCover.value = true;
     dragSheet.reset();
     echoSystem.haptic('light');
     previewReady.value = false;
@@ -208,9 +216,9 @@ watch(
 );
 
 watch(
-  () => [theme.value, selectedItems.value, includeTranslation.value, showDateStamp.value, effectiveLocale.value],
+  () => [theme.value, selectedItems.value, includeCover.value, includeTranslation.value, showDateStamp.value, effectiveLocale.value],
   () => {
-    if (song.value && previewReady.value) {
+    if (song.value) {
       schedulePreviewRender(16);
     }
   },
@@ -480,7 +488,7 @@ watch(
             @touchcancel.passive="dragSheet.onBodyTouchEnd"
           >
             <!-- 5 Curated Editorial Templates with Flicker-Free Sliding Pill -->
-            <div class="pt-seg-group grid-cols-5">
+            <div class="pt-seg-group grid-cols-5 poster-tabs">
               <div
                 class="pt-seg-thumb"
                 :style="{
@@ -500,12 +508,12 @@ watch(
                 "
                 @click="echoSystem.haptic('selection'); theme = item.id"
               >
-                {{ item.label }}
+                {{ item.id === 'melune' && effectiveLocale !== 'en' ? '月色' : item.label }}
               </button>
             </div>
 
             <!-- 100% Direct-Painted Live Canvas Preview (<4ms, zero PNG encoding stall!) -->
-            <div class="relative mx-auto w-full max-w-[266px] aspect-[1080/1520] rounded-[22px] overflow-hidden shadow-2xl bg-[#0b1336] flex items-center justify-center">
+            <div class="relative mx-auto w-full max-w-[min(266px,30vh)] aspect-[1080/1520] rounded-[22px] overflow-hidden shadow-2xl bg-[#0b1336] flex items-center justify-center">
               <canvas
                 ref="previewCanvasRef"
                 class="w-full h-full block transition-opacity duration-220"
@@ -519,8 +527,13 @@ watch(
               </div>
             </div>
 
-            <!-- Studio Quick Toggles: Bilingual Translation & Date Stamp -->
-            <div class="flex items-center justify-center gap-2">
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <button v-if="song.coverUrl" type="button" :aria-pressed="includeCover"
+                class="px-3 h-8 rounded-full text-[12px] font-semibold border-0 am-tap"
+                :class="includeCover ? 'bg-[var(--accent)]/16 am-accent-text' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'"
+                @click="echoSystem.haptic('selection'); includeCover = !includeCover">
+                {{ t('poster.optCover') }}
+              </button>
               <button
                 v-if="hasAnyTranslation"
                 type="button"
@@ -563,7 +576,7 @@ watch(
               <div v-else-if="!lines.length" class="py-4 text-center text-[12px] text-[var(--text-secondary)]">
                 {{ t('poster.noLyrics') }}
               </div>
-              <div v-else class="space-y-1.5 max-h-[175px] am-scroll pr-1">
+              <div v-else class="space-y-1.5">
                 <button
                   v-for="(line, idx) in lines"
                   :key="`${line.startMs}-${idx}`"
@@ -574,7 +587,7 @@ watch(
                       ? 'bg-[var(--accent)]/14 text-[var(--text-primary)] font-semibold'
                       : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
                   "
-                  @click="toggleLine(idx)"
+                  :aria-pressed="selectedIndices.includes(idx)" @click="toggleLine(idx)"
                 >
                   <span class="truncate">{{ line.text }}</span>
                   <Icon
@@ -614,3 +627,7 @@ watch(
   </Transition>
   </Teleport>
 </template>
+
+<style scoped>
+.poster-tabs .pt-seg-btn { padding-inline:1px; font-size:clamp(10px,3.2vw,13px); }
+</style>

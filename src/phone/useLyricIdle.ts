@@ -2,15 +2,15 @@ import { onScopeDispose, ref, watch } from 'vue';
 
 const IDLE_MS = 5000;
 
-export function useLyricIdle(enabled: () => boolean, track: () => string | undefined) {
+export function useLyricIdle(enabled: () => boolean, track: () => string | undefined, delay = () => IDLE_MS) {
   const hidden = ref(false);
   const pointers = new Set<number>();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function arm() {
     clearTimeout(timer);
-    if (enabled() && !hidden.value && !pointers.size) {
-      timer = setTimeout(() => { hidden.value = true; }, IDLE_MS);
+    if (enabled() && delay() > 0 && !hidden.value && !pointers.size) {
+      timer = setTimeout(() => { hidden.value = true; }, delay());
     }
   }
 
@@ -36,7 +36,7 @@ export function useLyricIdle(enabled: () => boolean, track: () => string | undef
     reveal();
   }
 
-  watch([enabled, track], reset, { immediate: true });
+  watch([enabled, track, delay], reset, { immediate: true });
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', reset);
   onScopeDispose(() => {
     clearTimeout(timer);

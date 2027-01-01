@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAndroidRuntime } from '@/platform/runtime';
 import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
@@ -321,7 +322,7 @@ async function copyTitle() {
                 <span class="quick-tile-label">{{ isFav ? t('song.favorited') : t('song.favorite') }}</span>
               </button>
 
-              <button type="button" class="quick-tile am-tap" @click="openPoster">
+              <button type="button" class="quick-tile am-tap" v-if="!isAndroidRuntime()" @click="openPoster">
                 <span class="quick-tile-icon bg-[#ff9500]/14 text-[#e08200]">
                   <Icon :icon="iconPhoto" class="w-5 h-5" />
                 </span>

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, toRaw, watch } from 'vue';
-import { isDesktopRuntime, isDesktopUiMode } from '@/platform/runtime';
+import { isAndroidRuntime, isDesktopRuntime, isDesktopUiMode } from '@/platform/runtime';
 import { useDesktopText } from '@/desktop/desktopText';
 import { useNeteaseStore } from './netease';
 import { createNeteaseReporter } from '@/services/netease/reporting';
@@ -570,6 +570,19 @@ export const usePlayerStore = defineStore('player', () => {
     return queue.value[(currentIndex.value + 1) % len] || null;
   });
 
+  // Manual skips leave repeat-one, and previous follows listening history even
+  // after a queue edit. Keep cover previews in sync with those same targets.
+  const previousIndex = computed(() => playbackHistory.value.at(-1)
+    ?? (currentIndex.value - 1 + queue.value.length) % queue.value.length);
+  const manualNeighbors = computed(() => {
+    const items = queue.value;
+    const i = currentIndex.value;
+    if (items.length < 2 || i < 0) return { previous:null, next:null };
+    const next = playMode.value === 'shuffle' ? items[shuffleBag.value[0]]
+      : items[i + 1] ?? (playMode.value === 'fm' || neteaseRadio.value ? null : items[0]);
+    return { previous:items[previousIndex.value], next };
+  });
+
   const fmSummaryLabel = computed(() => {
     if (fmMode.value === 'radio') {
       return fmStation.value?.name || '风格电台';
@@ -799,6 +812,7 @@ export const usePlayerStore = defineStore('player', () => {
       const effectiveFmStationId =
         effectiveFmMode === 'radio' ? activeFmStationId.value || fmStation.value?.fmid || '' : fmStation.value?.fmid || '';
       void echoPlayer.syncNativePlaybackContext({
+        archiveAccount: getMusicScope().userId,
         dfid: sess.dfid,
         mid: sess.mid,
         userid: sess.userid || activeAcc?.userid || '',
@@ -814,7 +828,10 @@ export const usePlayerStore = defineStore('player', () => {
       const win = buildCenteredNativeCatalogWindow(queue.value, currentIndex.value, 1200);
       nativeCatalogOffset = win.startOffset;
       const catalog = win.tracks.map(songToNativeCatalogTrack);
-      void echoPlayer.syncFullQueueCatalog(catalog, win.mappedIndex);
+      const pending = playMode.value === 'shuffle'
+        ? shuffleBag.value.map(i => i - win.startOffset).filter(i => i >= 0 && i < catalog.length)
+        : [];
+      void echoPlayer.syncFullQueueCatalog(catalog, win.mappedIndex, stopAfterCurrent.value, pending);
     };
     if (nativeCatalogSyncTimer !== null) {
       clearTimeout(nativeCatalogSyncTimer);
@@ -1189,6 +1206,10 @@ export const usePlayerStore = defineStore('player', () => {
       return;
     }
     clearCachedResolvedStream(song);
+    if (isAndroidRuntime()) {
+      void changeStreamQuality(song, nextQ, ++qualityRequest);
+      return;
+    }
     const resumePos = currentTimeMs.value;
     const keepPlaying = isPlaying.value;
     void loadAndPlayCurrent(keepPlaying, undefined, {
@@ -1215,20 +1236,24 @@ export const usePlayerStore = defineStore('player', () => {
 
   // Resolve before replacing the decoder so a failed upgrade leaves the
   // original stream playing. Only the latest request may replace the track.
-  async function changeNeteaseQuality(song: Song, quality: AudioQuality, request: number) {
+  async function changeStreamQuality(song: Song, quality: AudioQuality, request: number) {
     const seq = trackSeq;
     const current = () => request === qualityRequest && trackSeq === seq && !sessionSuspended;
     try {
-      const stream = await resolvePlayableStream(song, quality, { bypassCache: true });
-      if (!current()) return;
-      const ok = await loadAndPlayCurrent(isPlaying.value, stream, {
+      const netease = song.platform === 'netease';
+      const stream = await resolvePlayableStream(song, quality, netease ? { bypassCache: true } : {
+        bypassCache: true, enableUnblock: hasAudioResolvers(), sourcePriority: settingsStore.audioSourcePriority,
+      });
+      if (!current() || song !== currentSong.value) return;
+      const ok = await loadAndPlayCurrent(isPlaying.value, netease ? stream : undefined, {
         startPositionMs: currentTimeMs.value, overrideQuality: quality, isRecovery: true,
+        resolvedStream: netease ? undefined : stream,
       });
       if (ok && request === qualityRequest) {
         useUiStore().showToast(stream.qualityCapReason || '已切换音质：' + stream.sourceTag);
       }
     } catch (error) {
-      if (current()) useUiStore().showToast(error instanceof Error ? error.message : '网易云音质切换失败');
+      if (current()) useUiStore().showToast(error instanceof Error ? error.message : '音质切换失败');
     }
   }
 
@@ -1240,7 +1265,7 @@ export const usePlayerStore = defineStore('player', () => {
       refreshQueuePrefetch();
       return;
     }
-    void changeNeteaseQuality(song, quality, qualityRequest);
+    void changeStreamQuality(song, quality, qualityRequest);
   }
 
   function selectQualityForCurrentTrack(nextQ: AudioQuality) {
@@ -1290,6 +1315,7 @@ export const usePlayerStore = defineStore('player', () => {
       if (!canUseKugou() || qualitySwitchSuppressWatch || !prevQ || nextQ === prevQ) return;
       triggerLiveQualityReload(nextQ);
     },
+    { flush: 'sync' },
   );
 
   let persistQueueTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1365,7 +1391,8 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   function syncLiveLyricLine(posMs: number) {
-    if (!isPlaying.value) return;
+    // Android derives each line from its own decoder position, including when locked.
+    if (!isPlaying.value || isAndroidRuntime()) return;
     const needsNativeLive = Boolean(settingsStore.showLockScreenLyrics || settingsStore.bluetoothCarLyrics);
     if (!needsNativeLive && !settingsStore.desktopLyricsEnabled) return;
     const lines = lyrics.value.lines;
@@ -1744,9 +1771,9 @@ export const usePlayerStore = defineStore('player', () => {
         );
         if (sample && song) {
           if (sample.started) pushRecent(song);
-          if (sample.qualified) statsStore.recordSongPlay(song);
+          if (sample.qualified && !isAndroidRuntime()) statsStore.recordSongPlay(song);
           if (song.platform === 'netease' && karaoke.value.status !== 'active') neteaseReporter.sample(song, sample);
-          statsStore.addListeningDeltaSec(sample.seconds);
+          if (!isAndroidRuntime()) statsStore.addListeningDeltaSec(sample.seconds);
           if (playMode.value === 'repeat-one') lastHandledEndedSeq = -1;
         }
         syncLiveLyricLine(ev.currentTimeMs);
@@ -2333,7 +2360,7 @@ export const usePlayerStore = defineStore('player', () => {
             })
           : undefined,
     }));
-    void echoPlayer.setDesktopLyricsTimeline?.(timeline, offsetMs, settingsStore.showTranslation);
+    void echoPlayer.setDesktopLyricsTimeline?.(timeline, offsetMs, settingsStore.showTranslation, isAndroidRuntime() ? trackSeq : undefined);
   }
 
   watch(
@@ -2427,6 +2454,7 @@ export const usePlayerStore = defineStore('player', () => {
       manualCrossfade?: boolean;
       autoAdvance?: boolean;
       ignoreSongEffect?: boolean;
+      resolvedStream?: Awaited<ReturnType<typeof resolvePlayableStream>>;
     },
   ): Promise<boolean> {
     const song = currentSong.value;
@@ -2521,7 +2549,7 @@ export const usePlayerStore = defineStore('player', () => {
       }
 
       if (!playUrl) {
-        const resolved = await resolvePlayableStream(song, resolvedQuality, {
+        const resolved = resumeOptions?.resolvedStream ?? await resolvePlayableStream(song, resolvedQuality, {
           enableUnblock: hasAudioResolvers(),
           bypassCache: resumeOptions?.bypassCache,
           forceUnblock: resumeOptions?.forceUnblock,
@@ -2645,6 +2673,11 @@ export const usePlayerStore = defineStore('player', () => {
         });
       }
       if (seq === trackSeq) {
+        // Native load replaces metadata, even for same-track quality changes.
+        if (isAndroidRuntime()) {
+          void echoPlayer.setNativeLiveLyricSyncEnabled(settingsStore.showLockScreenLyrics, settingsStore.colorOsLyrics);
+          pushDesktopLyricsTimeline();
+        }
         if (playbackSpeed.value !== 1) {
           void echoPlayer.setSpeed(playbackSpeed.value);
         }
@@ -2655,8 +2688,8 @@ export const usePlayerStore = defineStore('player', () => {
       return seq === trackSeq;
     } catch (err: any) {
       if (seq !== trackSeq) return false;
-      if (!isRecovery || song.platform === 'netease') {
-        if (song.platform === 'netease') {
+      if (!isRecovery || song.platform === 'netease' || (isAndroidRuntime() && !recoveryInFlight)) {
+        if (song.platform === 'netease' || isAndroidRuntime()) {
           // A failed resolution must not leave the previous recording audible.
           await echoPlayer.stop().catch(() => {});
           if (seq !== trackSeq) return false;
@@ -3068,7 +3101,7 @@ export const usePlayerStore = defineStore('player', () => {
     echoSystem.haptic('light');
     resetQueueUndo();
     const departed = currentIndex.value;
-    const target = playbackHistory.value.at(-1) ?? (departed - 1 + queue.value.length) % queue.value.length;
+    const target = previousIndex.value;
     playbackHistory.value = playbackHistory.value.slice(0, -1);
     currentIndex.value = target;
     consumePinnedKeyAt(target);
@@ -3136,7 +3169,7 @@ export const usePlayerStore = defineStore('player', () => {
     upcomingTrackMeta.clear();
     // Cancel even a gapless deck already staged near the end of a song.
     if (trackSeq > 0) void echoPlayer.clearNext();
-    syncNativeContextAndCatalog();
+    syncNativeContextAndCatalog(true);
     if (trackSeq > 0 && queue.value.length > 1) scheduleNextTrackPrefetch(trackSeq, 90);
   }
 
@@ -3236,7 +3269,7 @@ export const usePlayerStore = defineStore('player', () => {
     stopAfterCurrent.value = false;
     const index = queue.value.length;
     queue.value.push(song);
-    if (playMode.value === 'shuffle') shuffleBag.value.push(index);
+    if (playMode.value === 'shuffle') shuffleBag.value = [...shuffleBag.value, index];
     refreshQueuePrefetch();
     void persistQueue();
     useUiStore().showToast('已添加到播放队列');
@@ -3884,6 +3917,7 @@ export const usePlayerStore = defineStore('player', () => {
     currentIndex,
     currentSong,
     upcomingNextSong,
+    manualNeighbors,
     playMode,
     shufflePlaybackOrder,
     queueOrder,

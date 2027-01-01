@@ -5,7 +5,7 @@ import gear from '@iconify/icons-tabler/settings';
 import grid from '@iconify/icons-tabler/layout-grid';
 import rows from '@iconify/icons-tabler/list';
 import plus from '@iconify/icons-tabler/plus';
-import refresh from '@iconify/icons-tabler/refresh';
+import PhonePullRefresh from './PhonePullRefresh.vue';
 import right from '@iconify/icons-tabler/chevron-right';
 import user from '@iconify/icons-tabler/user';
 import { useAccountsStore } from '@/stores/accounts';
@@ -16,15 +16,17 @@ import PhoneCollections from './PhoneCollections.vue';
 
 const emit = defineEmits<{
   open: [list: PlaylistSummary, source: HTMLElement | null];
+  album: [list: PlaylistSummary];
   settings: []; account: [];
 }>();
 const accounts = useAccountsStore();
 const lists = usePlaylistsStore();
 const ui = useUiStore();
 const me = computed(() => accounts.isLoggedIn ? accounts.activeAccount : null);
+const albums = computed(() => lists.playlists.filter(row => row.collectedAlbumId));
 const groups = computed(() => [
-  { title: '我的歌单', rows: lists.createdPlaylists },
-  { title: '收藏的歌单', rows: lists.collectedPlaylists },
+  { title: '我的歌单', rows: lists.createdPlaylists.filter(row => !row.collectedAlbumId) },
+  { title: '收藏的歌单', rows: lists.collectedPlaylists.filter(row => !row.collectedAlbumId) },
 ]);
 const useGrid = ref(localStorage.getItem('feather.phone.playlists') === 'grid');
 watch(useGrid, on => localStorage.setItem('feather.phone.playlists', on ? 'grid' : 'list'));
@@ -59,18 +61,17 @@ defineExpose({ back });
 </script>
 
 <template>
-  <section class="phone-page mine">
+  <PhonePullRefresh class="mine" :refresh="() => lists.fetchPlaylists(true)" :disabled="!me || lists.syncing">
     <header>
       <h1>我的</h1>
-      <button v-if="me" aria-label="刷新歌单" :disabled="lists.loading" @click="lists.fetchPlaylists(true)"><Icon :icon="refresh" /></button>
       <button class="gear" aria-label="设置" @click="emit('settings')"><Icon :icon="gear" /></button>
     </header>
     <button class="identity" @click="me ? emit('account') : ui.loginModalOpen = true">
       <span class="avatar"><img v-if="me?.avatar" :src="me.avatar" alt="" /><Icon v-else :icon="user" /></span>
-      <span class="person">
+      <span class="person" :class="{ vip:me?.isVip }">
         <b>{{ me?.nickname || (me ? '酷狗音乐' : '登录酷狗音乐') }}</b>
-        <small v-if="me"><strong v-if="me.isVip">VIP</strong>{{ lists.playlists.length }} 个歌单</small>
-        <small v-else>同步喜欢的歌曲和歌单</small>
+        <strong v-if="me?.isVip">VIP</strong>
+        <small v-if="!me">同步喜欢的歌曲和歌单</small>
       </span>
       <Icon :icon="right" />
     </button>
@@ -91,8 +92,12 @@ defineExpose({ back });
         <PhoneCollections v-if="group.rows.length" :layout="useGrid ? 'grid' : 'list'" :lists="group.rows" @open="(list,el) => emit('open',list,el)" />
         <p v-else class="empty">{{ lists.loading ? '正在同步…' : i ? '收藏的歌单会显示在这里' : '轻点 ＋ 新建歌单' }}</p>
       </div>
+      <template v-if="albums.length">
+        <div class="section-title">收藏的专辑<small>{{ albums.length }}</small></div>
+        <PhoneCollections :layout="useGrid ? 'grid' : 'list'" :lists="albums" @open="row => emit('album', row)" />
+      </template>
     </template>
-  </section>
+  </PhonePullRefresh>
 </template>
 
 <style scoped>
@@ -106,10 +111,11 @@ header .gear { font-size:24px; }
 .avatar { flex:none; width:72px; height:72px; justify-content:center; background:rgba(var(--accent-rgb),.12); color:var(--ink); border-radius:50%; overflow:hidden; font-size:36px; }
 .avatar img { width:100%; height:100%; object-fit:cover; }
 .person { flex:1; min-width:0; }
+.person.vip { display:flex; align-items:center; flex-wrap:wrap; gap:5px 9px; }
 .person b { display:block; font-size:21px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .identity > svg,small,.empty { color:var(--text-secondary); }
 small { display:block; font-size:14px; font-weight:450; margin-top:6px; }
-strong { font-size:11px; font-weight:750; padding:2px 7px; border-radius:8px; background:#ffdeab; color:#6b3905; margin-right:8px; }
+strong { font-size:11px; font-weight:750; padding:2px 7px; border-radius:8px; background:#ffdeab; color:#6b3905; flex:none; }
 .section-title { margin-right:-9px; }
 .section-title small { margin:1px auto 0 6px; }
 .empty,form { border-radius:18px; background:var(--bg-subtle); font-size:14px; padding:19px 16px; }

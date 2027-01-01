@@ -17,6 +17,8 @@ import { useDraggableSheet } from '@/composables/useDraggableSheet';
 import { echoSystem } from '@/native/echoSystem';
 import PlaylistCover from './PlaylistCover.vue';
 
+defineProps<{ phone?:boolean }>();
+
 const accounts = useAccountsStore();
 const playlistsStore = usePlaylistsStore();
 const ui = useUiStore();
@@ -35,7 +37,10 @@ const primarySong = computed(() => songs.value[0] || null);
 
 const dragSheet = useDraggableSheet({
   scrollElRef: scrollRef,
-  onDismiss: close,
+  onDismiss: () => {
+    if (submittingId.value || creatingAndAdding.value) dragSheet.reset();
+    else close();
+  },
 });
 
 watch(
@@ -112,28 +117,31 @@ async function handleCreateAndAdd() {
   <Transition name="lg-modal" appear>
     <div
       v-if="isOpen"
+      :class="{ 'phone-shade':phone }"
       class="fixed inset-0 z-[96] flex flex-col justify-end lg-scrim"
       @click="close"
     >
       <div class="lg-sheet-slide" @click.stop>
         <div
           :ref="dragSheet.setSheetEl"
-          class="lg-sheet-panel w-full h-[78vh] max-h-[78vh] rounded-t-[28px] flex flex-col overflow-hidden"
+          :class="phone ? 'lg-sheet-panel phone-sheet phone-surface' : 'lg-sheet-panel w-full h-[78vh] max-h-[78vh] rounded-t-[28px] flex flex-col overflow-hidden'"
           :style="dragSheet.sheetStyle.value"
+          role="dialog" aria-modal="true" :aria-label="t('playlist.addTitle')" @keydown.esc="close"
         >
           <!-- Draggable Header -->
           <div
-            class="shrink-0 touch-none select-none"
+            :class="phone ? 'sheet-head' : 'shrink-0 touch-none select-none'"
             @touchstart="dragSheet.onHandleTouchStart"
             @touchmove="dragSheet.onHandleTouchMove"
             @touchend="dragSheet.onHandleTouchEnd"
-            @touchcancel="dragSheet.onHandleTouchEnd"
+            @touchcancel="dragSheet.reset"
           >
-            <div class="pt-2.5 pb-1 flex justify-center">
+            <div v-if="phone" class="sheet-handle" aria-hidden="true" />
+            <div v-else class="pt-2.5 pb-1 flex justify-center">
               <div class="w-11 h-1.5 rounded-full bg-[var(--text-tertiary)]/55" />
             </div>
 
-            <div class="px-5 pt-1 pb-3 flex items-center justify-between gap-3 am-hairline-b">
+            <div :class="phone ? 'sheet-title' : 'px-5 pt-1 pb-3 flex items-center justify-between gap-3 am-hairline-b'">
               <div class="flex items-center gap-3 min-w-0 flex-1">
                 <div class="w-11 h-11 rounded-[10px] overflow-hidden bg-[var(--bg-subtle)] shrink-0 shadow-sm flex items-center justify-center">
                   <img v-if="primarySong?.coverUrl" :src="primarySong.coverUrl" class="w-full h-full object-cover" alt="" />
@@ -156,6 +164,7 @@ async function handleCreateAndAdd() {
               <button
                 type="button"
                 class="w-8 h-8 rounded-full bg-[var(--bg-subtle)] border-0 flex items-center justify-center text-[var(--text-secondary)] am-tap shrink-0"
+                :class="{ 'sheet-close':phone }"
                 :aria-label="t('common.close')"
                 @click="close"
               >
@@ -167,11 +176,11 @@ async function handleCreateAndAdd() {
           <!-- Body -->
           <div
             ref="scrollRef"
-            class="flex-1 am-scroll px-4 pt-3.5 pb-[calc(max(var(--safe-bottom),var(--ime-height))+22px)] space-y-3"
+            :class="phone ? 'sheet-body space-y-3 pt-2' : 'flex-1 am-scroll px-4 pt-3.5 pb-[calc(max(var(--safe-bottom),var(--ime-height))+22px)] space-y-3'"
             @touchstart.passive="dragSheet.onBodyTouchStart"
             @touchmove="dragSheet.onBodyTouchMove"
             @touchend.passive="dragSheet.onBodyTouchEnd"
-            @touchcancel.passive="dragSheet.onBodyTouchEnd"
+            @touchcancel.passive="dragSheet.reset"
           >
             <!-- Not Logged In State -->
             <div v-if="!accounts.isLoggedIn" class="rounded-[20px] bg-[var(--bg-card)] p-6 text-center space-y-3">

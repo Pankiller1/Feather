@@ -18,8 +18,8 @@ import type { EchoEdition } from '../echo/report';
 import { useEchoText } from '../echo/presentation';
 import { theme } from '../echo/art';
 
-const props = defineProps<{ edition: EchoEdition; catalog: ReturnType<typeof useReplayCatalog>; cover: string; sample: boolean }>();
-defineEmits<{ close: [] }>();
+const props = defineProps<{ edition: EchoEdition; catalog: ReturnType<typeof useReplayCatalog>; cover: string }>();
+
 const router = useRouter();
 const player = usePlayerStore();
 const ui = useUiStore();
@@ -33,7 +33,7 @@ const summaryText = computed(() => {
   const { seconds, plays, days } = props.edition.summary;
   return [duration(seconds), t('monthly.playsCount', { count: plays }), days + tr(' 天',' 天',' days')].join(' · ');
 });
-const ranked = computed(() => props.edition.ranking.map(stat => ({ stat, song: props.sample ? undefined : props.catalog.resolve(stat) })));
+const ranked = computed(() => props.edition.ranking.map(stat => ({ stat, song: props.catalog.resolve(stat) })));
 const playable = computed(() => ranked.value.map(item => item.song).filter((s): s is Song => Boolean(s)));
 const missing = computed(() => ranked.value.length - playable.value.length);
 
@@ -76,51 +76,48 @@ async function savePoster() {
 </script>
 
 <template>
-  <div class="ending">
-    <img v-if="!expanded" :src="cover" alt="" />
-    <h3>{{ label }}</h3>
-    <p>{{ summaryText }}</p>
-    <template v-if="!sample">
-      <button v-if="ranked.length" class="play" type="button" :disabled="!playable.length" @click="player.playQueue(playable,0,'sequence')">
-        <Icon :icon="iconPlay" />{{ t('desktop.hero.playAll') }} · {{ playable.length }}
-      </button>
-      <div class="actions">
-        <button v-if="ranked.length" type="button" :disabled="saving || !playable.length" @click="saveMix"><Icon :icon="iconPlaylistAdd" />{{ tr('存为歌单','存為播放列表','Save playlist') }}</button>
-        <button type="button" :disabled="saving" @click="savePoster"><Icon :icon="iconPhoto" />{{ tr('导出海报','匯出海報','Export poster') }}</button>
-      </div>
-      <button v-if="ranked.length" class="text" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
-        {{ expanded ? tr('收起曲目','收起曲目','Hide tracks') : tr('本期曲目','本期曲目','Tracks') }} · {{ ranked.length }}
-      </button>
+  <div class="actions">
+    <button v-if="ranked.length" class="play" type="button" :disabled="!playable.length" @click="player.playQueue(playable,0,'sequence')">
+      <Icon :icon="iconPlay"/>{{ t('desktop.hero.playAll') }} · {{ playable.length }}
+    </button>
+    <button v-if="ranked.length" type="button" :disabled="saving || !playable.length" @click="saveMix">
+      <Icon :icon="iconPlaylistAdd"/>{{ tr('存为歌单','存為播放列表','Save playlist') }}
+    </button>
+    <button type="button" :disabled="saving" @click="savePoster">
+      <Icon :icon="iconPhoto"/>{{ tr('导出海报','匯出海報','Export poster') }}
+    </button>
+    <button v-if="ranked.length" type="button" :aria-expanded="expanded" @click="expanded=!expanded">
+      {{ expanded ? tr('收起曲目','收起曲目','Hide tracks') : tr('本期曲目','本期曲目','Tracks') }} · {{ ranked.length }}
+    </button>
+    <div v-if="expanded" class="details">
+      <strong>{{ label }}</strong>
+      <p>{{ summaryText }}</p>
       <small v-if="missing">{{ missing }} {{ tr('首缺少音源，播放和保存时跳过','首缺少音源，播放和儲存時略過','unavailable and skipped') }}</small>
-      <div v-if="expanded" class="ranking dt-scroll">
-        <button v-for="({ stat, song }, index) in ranked.slice(0,visibleRows)" :key="stat.key" type="button" @click="catalog.play(stat)">
-          <span>{{ index+1 }}</span><strong>{{ stat.title }}<small>{{ stat.artist }}</small></strong>
-          <span>{{ song ? stat.count + '×' : tr('查找','尋找','Find') }}</span>
+      <div class="ranking dt-scroll">
+        <button v-for="({stat,song},i) in ranked.slice(0,visibleRows)" :key="stat.key" type="button" @click="catalog.play(stat)">
+          <span>{{ i+1 }}</span><strong>{{ stat.title }}<small>{{ stat.artist }}</small></strong>
+          <span>{{ song ? stat.count+'×' : tr('查找','尋找','Find') }}</span>
         </button>
-        <button v-if="visibleRows < ranked.length" type="button" @click="visibleRows+=50">{{ tr('显示更多','顯示更多','Show more') }}</button>
+        <button v-if="visibleRows<ranked.length" type="button" @click="visibleRows+=50">{{ tr('显示更多','顯示更多','Show more') }}</button>
       </div>
-    </template>
-    <p v-else>{{ tr('示例卡片仅供预览','範例卡片僅供預覽','Sample edition · Preview only') }}</p>
-    <button class="text" type="button" @click="$emit('close')">{{ tr('收好卡片','收好卡片','Close edition') }}</button>
+    </div>
   </div>
 </template>
-
 <style scoped>
-.ending { display:flex; flex-direction:column; gap:3cqw; align-items:center; justify-content:center; text-align:center; height:100%; }
-img { height:48cqw; min-height:20cqw; box-shadow:0 2cqw 5cqw #16122833; border-radius:2cqw; transform:rotate(-6deg); margin-bottom:3cqw; }
-h3 { font-size:7cqw; letter-spacing:-.04em; margin:0; }
-p { font-size:3.9cqw; margin:0; }
-.actions { display:flex; gap:2cqw; width:100%; }
-.ending button { border:none; border-radius:10cqw; background:color-mix(in srgb,var(--echo-accent) 10%, transparent); color:var(--echo-accent); font-size:3.7cqw; font-weight:600; display:flex; justify-content:center; align-items:center; gap:1.2cqw; cursor:pointer; padding:3cqw 1cqw; width:100%; }
-.ending button:disabled { opacity:.5; cursor:default; }
-.ending button:hover:not(:disabled) { filter:brightness(.84); }
-.ending .play { background:var(--echo-accent); color:white; margin-top:2cqw; font-size:4.2cqw; }
-.ending .text { background:none; padding:1cqw; }
-.ending svg { width:4.7cqw; height:4.7cqw; }
-.ending > small { flex:none; max-width:100%; white-space:normal; }
-.ranking { flex:1; min-height:0; width:100%; overflow-y:auto; overscroll-behavior:contain; }
-.ranking button { border-radius:0; background:none; text-align:left; gap:3cqw; border-bottom:1px solid #0002; }
+.actions { position:absolute; bottom:0; height:max(52px,7vh); display:flex; align-items:center; gap:7px; z-index:5; }
+.actions button { display:flex; gap:5px; align-items:center; justify-content:center; font:500 13px/1.4 -apple-system,sans-serif; color:white; background:#17171ed9; border:1px solid #ffffff33; border-radius:30px; cursor:pointer; padding:7px 14px; }
+.actions .play { color:#141416; background:#fff; }
+.actions button:disabled { opacity:.53; cursor:default; }
+.actions button:hover:enabled { filter:brightness(1.24); }
+.actions svg { font-size:16px; }
+.details { background:var(--echo-paper); color:#21212a; position:absolute; bottom:100%; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; padding:22px; gap:6px; width:min(420px,94vw); max-height:69vh; border-radius:14px; box-shadow:0 15px 58px #0006; }
+.details p { margin:0; font-size:14px; }
+.ranking { overflow-y:auto; overscroll-behavior:contain; }
+.ranking button { background:none; color:inherit; border:0; border-bottom:1px solid #0002; width:100%; border-radius:0; gap:14px; text-align:left; padding:10px 0; }
 .ranking strong { flex:1; }
-small,.ranking strong { display:block; font-size:3.6cqw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-small { font-weight:400; opacity:.8; }
+.ranking button:hover { background:#0001; }
+small,.ranking strong { display:block; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+small { opacity:.8; font-weight:400; }
+.details>small { white-space:normal; flex:none; }
+@media (max-width:560px) { .actions button { padding:6px; font-size:11px; } .actions svg { display:none; } }
 </style>

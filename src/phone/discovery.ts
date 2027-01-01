@@ -53,12 +53,8 @@ export const useDiscoveryStore = defineStore('phoneDiscovery', () => {
   const date = ref(new Date());
   let user = '';
 
-  function refresh() {
-    void featured.load();
-    if (user) {
-      void radio.load();
-      void daily.load();
-    }
+  async function refresh() {
+    await Promise.all(user ? [featured.load(), radio.load(), daily.load()] : [featured.load()]);
   }
   function start(uid: string) {
     daily.reset();
@@ -66,7 +62,7 @@ export const useDiscoveryStore = defineStore('phoneDiscovery', () => {
     featured.reset();
     user = uid;
     date.value = new Date();
-    refresh();
+    void refresh();
   }
   function checkDate(now = new Date()) {
     if (date.value.toDateString() === now.toDateString()) return;

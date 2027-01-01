@@ -123,8 +123,8 @@ describe('v2.6.3 Single-Canvas 3D CoverFlow, Landscape Stage Sync & Folia UX Pol
     const pkg = JSON.parse(read('package.json')) as { version: string };
     expect(FALLBACK_APP_VERSION).toBe(pkg.version);
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 85');
-    expect(gradle).toContain('versionName "1.3.0"');
+    expect(gradle).toContain('versionCode 86');
+    expect(gradle).toContain('versionName "1.3.1"');
   });
 
   it('verifies melune-folia v3.1.0 2-tab panel feedback, short chip labels & one-tap landscape preview when present', async () => {

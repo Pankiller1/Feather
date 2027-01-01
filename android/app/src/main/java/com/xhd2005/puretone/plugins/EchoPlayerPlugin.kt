@@ -467,8 +467,11 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
     @PluginMethod
     fun setNativeLiveLyricSyncEnabled(call: PluginCall) {
         val enabled = call.getBoolean("enabled", false) ?: false
-        EchoPlaybackService.activeService?.setNativeLiveLyricSyncEnabled(enabled)
-        call.resolve()
+        val colorOs = call.getBoolean("colorOs", true) ?: true
+        ensureServiceBound(onTimeout = { call.resolve() }) { service ->
+            service.setNativeLiveLyricSyncEnabled(enabled, colorOs)
+            call.resolve()
+        }
     }
 
     @PluginMethod
@@ -529,7 +532,7 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                 )
             }
         }
-        EchoPlaybackService.activeService?.setDesktopLyricsTimeline(parsed, offsetMs, showTranslation)
+        EchoPlaybackService.activeService?.setDesktopLyricsTimeline(parsed, offsetMs, showTranslation, call.getInt("trackSeq"))
         call.resolve()
     }
 
@@ -1002,6 +1005,17 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
     }
 
     @PluginMethod
+    fun readListening(call: PluginCall) {
+        val account = call.getString("account").orEmpty()
+        val ack = call.getDouble("ack")?.toLong() ?: 0L
+        mainHandler.post {
+            val journal = EchoPlaybackService.activeService?.listeningJournal
+                ?: com.xhd2005.puretone.player.ListeningJournal(context.applicationContext)
+            call.resolve(JSObject().put("entries", JSArray(journal.read(account, ack))))
+        }
+    }
+
+    @PluginMethod
     fun syncNativePlaybackContext(call: PluginCall) {
         val session = NativeKugouSession(
             dfid = call.getString("dfid")?.trim().orEmpty().ifEmpty { "-" },
@@ -1017,6 +1031,8 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
             fmStationType = call.getInt("fmStationType") ?: 2,
         )
         ensureServiceBound(onTimeout = { call.resolve() }) { svc ->
+            val account = call.getString("archiveAccount") ?: session.userid
+            mainHandler.post { svc.listeningJournal.switchAccount(account) }
             svc.syncNativePlaybackContext(session)
             call.resolve()
         }
@@ -1057,8 +1073,12 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
     fun syncFullQueueCatalog(call: PluginCall) {
         val currentIndex = call.getInt("currentIndex") ?: -1
         val catalog = parseCatalogTrackArray(call.getArray("tracks"))
+        val stop = call.getBoolean("stopAfterCurrent") ?: false
+        val pending = call.getArray("shuffleOrder")?.let { order ->
+            List(order.length()) { order.optInt(it, -1) }.filter { it in catalog.indices }
+        }.orEmpty()
         ensureServiceBound(onTimeout = { call.resolve() }) { svc ->
-            svc.syncFullQueueCatalog(catalog, currentIndex)
+            svc.syncFullQueueCatalog(catalog, currentIndex, stop, pending)
             call.resolve()
         }
     }

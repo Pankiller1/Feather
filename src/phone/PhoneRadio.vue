@@ -25,6 +25,7 @@ const color = ref('');
 const offset = ref(0);
 const reverse = ref(false);
 let startX = 0;
+let startY = 0;
 let pointer: number | undefined;
 let lastSwipe = 0;
 
@@ -49,10 +50,15 @@ function press(event: PointerEvent) {
   if (!event.isPrimary || !song.value) return;
   pointer = event.pointerId;
   startX = event.clientX;
+  startY = event.clientY;
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
 }
 function move(event: PointerEvent) {
-  if (pointer === event.pointerId) offset.value = Math.max(-75, Math.min(75, event.clientX - startX));
+  if (pointer !== event.pointerId) return;
+  const dx = event.clientX - startX;
+  const dy = Math.abs(event.clientY - startY);
+  if (dy > 7 && dy > Math.abs(dx)) { cancel(); return; }
+  offset.value = Math.max(-75, Math.min(75, dx));
 }
 function cancel() {
   pointer = undefined;

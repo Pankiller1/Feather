@@ -25,6 +25,8 @@ export interface Song {
   mixSongId?: number;
   fileId?: number;
   addedAt?: number;
+  /** KuGou manual position in the source playlist, including position zero. */
+  playlistOrder?: { position: number; collectedAt: number };
   albumId?: string;
   title: string;
   artist: string;
@@ -71,6 +73,7 @@ export interface PlaylistSummary {
   totalVer?: number;
   createUserId?: string;
   createListId?: string;
+  collectedAlbumId?: string;
   createGid?: string;
 }
 

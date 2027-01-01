@@ -487,6 +487,12 @@ class EchoPlaybackService : MediaLibraryService() {
     private fun isPlayerReady(): Boolean = ::decks.isInitialized
 
     private var mediaSession: MediaLibrarySession? = null
+    internal val listeningJournal by lazy { ListeningJournal(applicationContext) }
+    private fun sampleListening(pos: Long, dur: Long) {
+        val entry = queuedTracks.firstOrNull() ?: return
+        listeningJournal.sample(entry, currentTrackSeq, isCurrentLoadRecovery, pos, dur, exoPlayer.playbackParameters.speed)
+    }
+
     private var colorOsLyricsPublisher: ColorOsLyricsPublisher? = null
     private var externalLyricsBridge: ExternalLyricsBridge? = null
     private var audioCacheDataSourceFactory: CacheDataSource.Factory? = null
@@ -504,6 +510,11 @@ class EchoPlaybackService : MediaLibraryService() {
     private var nativeSession: NativeKugouSession = NativeKugouSession()
     private val nativeQueueCatalog = mutableListOf<NativeCatalogTrack>()
     private var nativeQueueCursor: Int = -1
+    private var stopAfterCurrent = false
+    private var pendingShuffle: List<Int> = emptyList()
+
+    private fun shuffleAfter(index: Int): List<Int> =
+        pendingShuffle.drop(pendingShuffle.indexOf(index) + 1)
     private val nativeFavoritesCatalog = mutableListOf<NativeCatalogTrack>()
     private val nativeLocalCatalog = mutableListOf<NativeCatalogTrack>()
     private val nativeAppendedFmTracks = mutableListOf<NativeCatalogTrack>()
@@ -672,6 +683,7 @@ class EchoPlaybackService : MediaLibraryService() {
     private var lastLiveLyricUpdatedAt: Long = 0L
     @Volatile
     private var lockScreenLyricsEnabled: Boolean = false
+    private var colorOsLyricsEnabled = true
     @Volatile
     private var bluetoothCarLyricsEnabled: Boolean = false
     private var desktopLyricCurrent: String = ""
@@ -1155,6 +1167,7 @@ class EchoPlaybackService : MediaLibraryService() {
                 val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
                 val exoDur = exoPlayer.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
                 val dur = exoDur.takeIf { it > 0L } ?: (currentMetadata?.durationMs ?: 0L)
+                sampleListening(pos, dur)
                 lastPlayingPositionMs = pos
                 if (exoDur > 0L) {
                     lastKnownStreamDurationMs = exoDur
@@ -1839,9 +1852,30 @@ class EchoPlaybackService : MediaLibraryService() {
                 }
             }
 
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (deckIdx != activeDeckIndex) return
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION || reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                        val seq = currentTrackSeq
+                        mainHandler.post {
+                            if (seq == currentTrackSeq && isPlayerReady()) syncDesktopLyricFromTimeline(exoPlayer.currentPosition, true)
+                        }
+                    }
+                    sampleListening(oldPosition.positionMs, currentMetadata?.durationMs ?: 0L)
+                    listeningJournal.interrupt(reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+                        player.repeatMode == Player.REPEAT_MODE_ONE)
+                }
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (deckIdx != activeDeckIndex || isExplicitLoading || mediaItem == null) return
                 if (karaokeSession?.mediaId == mediaItem.mediaId) return
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                    // The same recording restarts. Keep its timeline and bridge sequence intact.
+                    lastPlayingPositionMs = 0L
+                    syncDesktopLyricFromTimeline(0L, forceNotify = true)
+                    return
+                }
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && sleepTimerMode == "track") {
                     sleepTimerMode = "off"
                     sleepDeadlineElapsedMs = 0L
@@ -1927,6 +1961,8 @@ class EchoPlaybackService : MediaLibraryService() {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (deckIdx != activeDeckIndex) return
+                sampleListening(player.currentPosition, currentMetadata?.durationMs ?: 0L)
+                if (!isPlaying) listeningJournal.interrupt()
                 val buffering = player.playbackState == Player.STATE_BUFFERING
                 val effPlaying = effectiveIsPlaying()
                 bridgeListener?.onStateChange(effPlaying, buffering, false, currentTrackSeq)
@@ -2025,6 +2061,16 @@ class EchoPlaybackService : MediaLibraryService() {
                         PlaybackFlightRecorder.record(applicationContext, "SLEEP_TRACK_EOF_PAUSE", "seq=$currentTrackSeq")
                         bridgeListener?.onStateChange(false, false, false, currentTrackSeq)
                         bridgeListener?.onSleepTimerEnded("track")
+                        forceRefreshNotification()
+                        syncWidgetState()
+                        return
+                    }
+                    if (stopAfterCurrent) {
+                        cancelEofAutonomousFallback()
+                        abandonServiceAudioFocus()
+                        releaseContinuousPlaybackLocks()
+                        stopTimeTicker()
+                        bridgeListener?.onStateChange(false, false, true, currentTrackSeq)
                         forceRefreshNotification()
                         syncWidgetState()
                         return
@@ -2403,6 +2449,7 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        listeningJournal.interrupt()
         PlaybackFlightRecorder.record(applicationContext, "SERVICE_DESTROY", "seq=$currentTrackSeq")
         resetTrackVariantStateForNewTrack()
         cancelFade()
@@ -2766,12 +2813,13 @@ class EchoPlaybackService : MediaLibraryService() {
      * foreground or pausing between tracks during screen-off playback.
      */
     private fun launchProactiveNativeLookahead(expectedSeq: Int, replaceStaleSecond: Boolean) {
-        if (proactiveLookaheadJob?.isActive == true) return
+        if (stopAfterCurrent || proactiveLookaheadJob?.isActive == true) return
         val sessionSnap = nativeSession
         val playModeSnap = currentPlayMode
         val curEntry = queuedTracks.firstOrNull()
         val curIdx = curEntry?.queueIndex?.takeIf { it in nativeQueueCatalog.indices } ?: nativeQueueCursor
         val catalogSnapshot = nativeQueueCatalog.toList()
+        val ordered = shuffleAfter(curIdx)
 
         acquireBriefTransitionWakeLock()
         acquireContinuousPlaybackLocks()
@@ -2803,7 +2851,7 @@ class EchoPlaybackService : MediaLibraryService() {
             while (tries < MAX_CONSECUTIVE_NATIVE_SKIPS && tries < workingCatalog.size) {
                 val nextIdx = when (playModeSnap) {
                     "shuffle" -> {
-                        if (workingCatalog.size == 1) 0
+                        ordered.getOrNull(tries) ?: if (workingCatalog.size == 1) 0
                         else ((probeIdx + 1 + tries + (System.nanoTime().toInt() and 0x7FFFFFFF) % (workingCatalog.size - 1)) % workingCatalog.size)
                     }
                     "fm" -> {
@@ -2840,8 +2888,9 @@ class EchoPlaybackService : MediaLibraryService() {
                         albumId = candidateTrack.albumId,
                         mixSongId = candidateTrack.mixSongId,
                     )
+                    val request = coroutineContext[Job]
                     mainHandler.post {
-                        if (expectedSeq != currentTrackSeq || !isPlayerReady()) return@post
+                        if (request?.isCancelled == true || stopAfterCurrent || expectedSeq != currentTrackSeq || !isPlayerReady()) return@post
                         if (replaceStaleSecond && queuedTracks.size >= 2) {
                             queuedTracks[1] = freshEntry
                         } else if (queuedTracks.size < 2) {
@@ -2966,6 +3015,11 @@ class EchoPlaybackService : MediaLibraryService() {
         fallbackErrorCode: String = "NATIVE_QUEUE_EXHAUSTED",
         fallbackErrMsg: String = "后台自动切歌失败，请检查网络连接",
     ) {
+        if (stopAfterCurrent) {
+            scheduleDelayedLockRelease(BACKGROUND_LOCK_GRACE_MS)
+            bridgeListener?.onError(fallbackErrorCode, fallbackErrMsg, expectedSeq)
+            return
+        }
         if (consecutiveNativeSkips >= MAX_CONSECUTIVE_NATIVE_SKIPS) {
             scheduleDelayedLockRelease(BACKGROUND_LOCK_GRACE_MS)
             bridgeListener?.onError(fallbackErrorCode, "连续多首曲目暂不可播，已自动暂停", expectedSeq)
@@ -2977,6 +3031,7 @@ class EchoPlaybackService : MediaLibraryService() {
         val curEntry = queuedTracks.firstOrNull()
         val curIdx = curEntry?.queueIndex?.takeIf { it in nativeQueueCatalog.indices } ?: nativeQueueCursor
         val catalogSnapshot = nativeQueueCatalog.toList()
+        val ordered = shuffleAfter(curIdx)
         acquireBriefTransitionWakeLock()
         acquireContinuousPlaybackLocks()
 
@@ -3029,7 +3084,7 @@ class EchoPlaybackService : MediaLibraryService() {
             while (tries < MAX_CONSECUTIVE_NATIVE_SKIPS && tries < workingCatalog.size) {
                 val nextIdx = when (playModeSnap) {
                     "shuffle" -> {
-                        if (workingCatalog.size == 1) 0
+                        ordered.getOrNull(tries) ?: if (workingCatalog.size == 1) 0
                         else ((probeIdx + 1 + tries + (System.nanoTime().toInt() and 0x7FFFFFFF) % (workingCatalog.size - 1)) % workingCatalog.size)
                     }
                     "fm" -> {
@@ -3066,8 +3121,9 @@ class EchoPlaybackService : MediaLibraryService() {
                         albumId = candidateTrack.albumId,
                         mixSongId = candidateTrack.mixSongId,
                     )
+                    val request = coroutineContext[Job]
                     mainHandler.post {
-                        if (expectedSeq != currentTrackSeq || !isPlayerReady()) return@post
+                        if (request?.isCancelled == true || stopAfterCurrent || expectedSeq != currentTrackSeq || !isPlayerReady()) return@post
                         nativeQueueCursor = nextIdx
                         consecutiveNativeSkips = (tries - 1).coerceAtLeast(0)
                         PlaybackFlightRecorder.record(
@@ -3267,8 +3323,24 @@ class EchoPlaybackService : MediaLibraryService() {
         nativeSession = session
     }
 
-    fun syncFullQueueCatalog(tracks: List<NativeCatalogTrack>, currentIndex: Int) {
+    fun syncFullQueueCatalog(
+        tracks: List<NativeCatalogTrack>, currentIndex: Int,
+        stop: Boolean = false, shuffleOrder: List<Int> = emptyList(),
+    ) {
         mainHandler.post {
+            stopAfterCurrent = stop
+            pendingShuffle = shuffleOrder
+            if (stop) {
+                proactiveLookaheadJob?.cancel()
+                cancelEofAutonomousFallback()
+            }
+            val head = queuedTracks.firstOrNull()
+            val item = tracks.getOrNull(currentIndex)
+            if (head != null && item != null && head.queueIndex != currentIndex &&
+                ((head.songId.isNotBlank() && head.songId == item.id) ||
+                    (head.hash.isNotBlank() && head.hash.equals(item.hash, ignoreCase = true)))) {
+                queuedTracks[0] = head.copy(queueIndex = currentIndex)
+            }
             nativeQueueCatalog.clear()
             nativeQueueCatalog.addAll(tracks)
             nativeQueueCursor = currentIndex.coerceIn(-1, tracks.lastIndex)
@@ -4078,6 +4150,8 @@ class EchoPlaybackService : MediaLibraryService() {
     fun syncUpcomingTracks(entries: List<QueuedTrackEntry>) {
         mainHandler.post {
             if (!isPlayerReady() || exoPlayer.mediaItemCount == 0) return@post
+            if (stopAfterCurrent && entries.isNotEmpty()) return@post
+            proactiveLookaheadJob?.cancel()
             val head = queuedTracks.firstOrNull()
             queuedTracks.clear()
             if (head != null) queuedTracks.add(head)
@@ -4294,6 +4368,10 @@ class EchoPlaybackService : MediaLibraryService() {
         abandonServiceAudioFocus()
         releaseContinuousPlaybackLocks()
         stopTimeTicker()
+        listeningJournal.interrupt(true)
+        colorOsLyricsPublisher?.clear()
+        currentLiveLyric = ""
+        desktopLyricTimeline = emptyList()
         PlaybackFlightRecorder.record(applicationContext, "STOP_PLAYBACK", "seq=$currentTrackSeq")
         pendingStandbyEntry = null
         standbyPreparedMediaId = ""
@@ -5074,13 +5152,19 @@ class EchoPlaybackService : MediaLibraryService() {
         }
     }
 
-    fun setNativeLiveLyricSyncEnabled(enabled: Boolean) = mainHandler.post {
+    fun setNativeLiveLyricSyncEnabled(enabled: Boolean, colorOs: Boolean = true) = mainHandler.post {
+        val changed = colorOsLyricsEnabled != colorOs || lockScreenLyricsEnabled != enabled
         lockScreenLyricsEnabled = enabled
+        colorOsLyricsEnabled = colorOs
+        colorOsLyricsPublisher?.setPublishing(colorOs)
         val btActive = bluetoothCarLyricsEnabled && isBluetoothAudioSinkConnected()
         if (!enabled && !btActive && currentLiveLyric.isNotEmpty()) {
             currentLiveLyric = ""
             currentMetadata?.let { applyMetadataToActiveItem(it, currentArtworkBytes) }
-        } else if (enabled && isPlayerReady() && desktopLyricTimeline.isNotEmpty()) {
+        } else if (changed && isPlayerReady()) {
+            currentMetadata?.let { applyMetadataToActiveItem(it, currentArtworkBytes) }
+        }
+        if (enabled && isPlayerReady() && desktopLyricTimeline.isNotEmpty()) {
             val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
             syncDesktopLyricFromTimeline(pos, forceNotify = true)
         }
@@ -5130,7 +5214,15 @@ class EchoPlaybackService : MediaLibraryService() {
         lines: List<NativeLyricLine>,
         offsetMs: Long = 0L,
         showTranslation: Boolean = true,
+        expectedSeq: Int? = null,
     ) = mainHandler.post {
+        if (expectedSeq != null && expectedSeq != currentTrackSeq) return@post
+        if (lines.isEmpty()) {
+            currentLiveLyric = ""
+            desktopLyricCurrent = ""
+            desktopLyricNext = ""
+            desktopLyricTranslation = ""
+        }
         desktopLyricTimeline = lines.sortedBy { it.startMs }
         desktopLyricOffsetMs = offsetMs
         desktopLyricShowTranslation = showTranslation
@@ -5144,7 +5236,7 @@ class EchoPlaybackService : MediaLibraryService() {
                 title = meta.title,
                 artist = meta.artist,
                 album = meta.album,
-                lines = desktopLyricTimeline,
+                lines = ColorOsLyricsPublisher.alignedLines(desktopLyricTimeline, offsetMs, showTranslation),
                 durationMs = effectiveDur,
                 songId = currentTrackSeq.toString(),
             )
@@ -5170,6 +5262,7 @@ class EchoPlaybackService : MediaLibraryService() {
             showTranslation = desktopLyricShowTranslation,
         )
         if (!forceNotify &&
+            (!lockScreenLyricsEnabled || currentLiveLyric == c || posMs + desktopLyricOffsetMs + 120 < timeline.first().startMs) &&
             c == desktopLyricCurrent &&
             n == desktopLyricNext &&
             tr == desktopLyricTranslation
@@ -5193,13 +5286,10 @@ class EchoPlaybackService : MediaLibraryService() {
             isPlaying = effectiveIsPlaying(),
         )
         val btLyricsActive = bluetoothCarLyricsEnabled && isBluetoothAudioSinkConnected()
-        if ((lockScreenLyricsEnabled || btLyricsActive) && c.isNotBlank() && c != currentLiveLyric) {
-            val now = System.currentTimeMillis()
-            if (forceNotify || (now - lastTrackChangedAt >= 1400L && now - lastLiveLyricUpdatedAt >= 1500L)) {
-                lastLiveLyricUpdatedAt = now
-                currentLiveLyric = c
-                currentMetadata?.let { applyMetadataToActiveItem(it, currentArtworkBytes) }
-            }
+        val line = if (posMs + desktopLyricOffsetMs + 120 < timeline.first().startMs) "" else c
+        if ((lockScreenLyricsEnabled || btLyricsActive) && line != currentLiveLyric) {
+            currentLiveLyric = line
+            currentMetadata?.let { applyMetadataToActiveItem(it, currentArtworkBytes) }
         }
     }
 
@@ -5309,7 +5399,8 @@ class EchoPlaybackService : MediaLibraryService() {
         // Autonomous native catalog skip for locked-screen / HyperOS 4 / Bluetooth controls when WebView is frozen
         if (nativeQueueCatalog.size > 1) {
             val curIdx = resolveActiveCatalogIndex()
-            val targetIdx = resolveNativeCatalogSkipIndex(curIdx, nativeQueueCatalog.size, delta = 1, playMode = currentPlayMode)
+            val targetIdx = shuffleAfter(curIdx).firstOrNull()?.takeIf { currentPlayMode == "shuffle" }
+                ?: resolveNativeCatalogSkipIndex(curIdx, nativeQueueCatalog.size, delta = 1, playMode = currentPlayMode)
             val targetTrack = nativeQueueCatalog.getOrNull(targetIdx)
             if (targetTrack != null) {
                 queuedTracks.firstOrNull()?.let { pushPreviousTrackHistory(previousTracksHistory, it) }
@@ -5580,7 +5671,7 @@ class EchoPlaybackService : MediaLibraryService() {
             lockScreenLyricsEnabled && currentLiveLyric.isNotBlank() -> currentLiveLyric
             else -> meta.artist
         }
-        val lrcWhole = formatTimelineToLrc(desktopLyricTimeline, desktopLyricOffsetMs)
+        val lrcWhole = if (colorOsLyricsEnabled) formatTimelineToLrc(desktopLyricTimeline, desktopLyricOffsetMs) else ""
         return MediaMetadata.Builder()
             .setTitle(resolvedTitle)
             .setDisplayTitle(resolvedTitle)

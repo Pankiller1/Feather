@@ -139,6 +139,8 @@ export interface PersistedSettings {
   showCoverLyricsPreview: boolean;
   coverLyricsFontSize?: LyricFontSize;
   showLockScreenLyrics: boolean;
+  colorOsLyrics: boolean;
+  phoneLyricIdleSeconds: number;
   bluetoothCarLyrics?: boolean;
   defaultPlaylistSort?: PlaylistSortMode;
   keepScreenOnMode: KeepScreenOnMode;
@@ -234,6 +236,8 @@ const DEFAULTS: PersistedSettings = {
   showCoverLyricsPreview: true,
   coverLyricsFontSize: 'large',
   showLockScreenLyrics: false,
+  colorOsLyrics: true,
+  phoneLyricIdleSeconds: 5,
   bluetoothCarLyrics: false,
   defaultPlaylistSort: 'default',
   keepScreenOnMode: 'off',
@@ -573,6 +577,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const showCoverLyricsPreview = ref<boolean>(DEFAULTS.showCoverLyricsPreview);
   const coverLyricsFontSize = ref<LyricFontSize>(DEFAULTS.coverLyricsFontSize ?? 'large');
   const showLockScreenLyrics = ref<boolean>(DEFAULTS.showLockScreenLyrics);
+  const colorOsLyrics = ref<boolean>(DEFAULTS.colorOsLyrics);
+  const phoneLyricIdleSeconds = ref<number>(DEFAULTS.phoneLyricIdleSeconds);
   const bluetoothCarLyrics = ref<boolean>(DEFAULTS.bluetoothCarLyrics ?? false);
   const defaultPlaylistSort = ref<PlaylistSortMode>(DEFAULTS.defaultPlaylistSort ?? 'default');
   const keepScreenOnMode = ref<KeepScreenOnMode>(DEFAULTS.keepScreenOnMode);
@@ -850,8 +856,8 @@ export const useSettingsStore = defineStore('settings', () => {
   watch(outputGainDb, (gainDb) => {
     void echoPlayer.setOutputGainDb?.(sanitizeOutputGainDb(gainDb));
   });
-  watch(showLockScreenLyrics, (enabled) => {
-    void echoPlayer.setNativeLiveLyricSyncEnabled?.(enabled);
+  watch([showLockScreenLyrics, colorOsLyrics], ([enabled]) => {
+    void echoPlayer.setNativeLiveLyricSyncEnabled?.(enabled, colorOsLyrics.value);
     if (!enabled && !bluetoothCarLyrics.value) void echoPlayer.setLiveLyric('');
   });
   watch(bluetoothCarLyrics, (enabled) => {
@@ -983,6 +989,8 @@ export const useSettingsStore = defineStore('settings', () => {
         ? sanitizeLyricFontSize(saved.coverLyricsFontSize)
         : (DEFAULTS.coverLyricsFontSize ?? 'large');
     showLockScreenLyrics.value = saved.showLockScreenLyrics ?? DEFAULTS.showLockScreenLyrics;
+    colorOsLyrics.value = saved.colorOsLyrics ?? DEFAULTS.colorOsLyrics;
+    if (typeof saved.phoneLyricIdleSeconds === 'number' && [0, 3, 5, 8, 10, 15, 30].includes(saved.phoneLyricIdleSeconds)) phoneLyricIdleSeconds.value = saved.phoneLyricIdleSeconds;
     bluetoothCarLyrics.value = typeof saved.bluetoothCarLyrics === 'boolean' ? saved.bluetoothCarLyrics : false;
     defaultPlaylistSort.value = sanitizeDefaultPlaylistSort(saved.defaultPlaylistSort);
     keepScreenOnMode.value = sanitizeKeepScreenOnMode(saved.keepScreenOnMode);
@@ -1092,7 +1100,7 @@ export const useSettingsStore = defineStore('settings', () => {
     pushLoudnessConfigToNative();
     void echoPlayer.setOutputGainDb?.(sanitizeOutputGainDb(outputGainDb.value));
     void echoPlayer.setIgnoreBriefAudioFocusLoss?.(ignoreBriefAudioFocusLoss.value);
-    void echoPlayer.setNativeLiveLyricSyncEnabled?.(showLockScreenLyrics.value);
+    void echoPlayer.setNativeLiveLyricSyncEnabled?.(showLockScreenLyrics.value, colorOsLyrics.value);
     void echoPlayer.setBluetoothCarLyrics?.(bluetoothCarLyrics.value);
     void echoPlayer.setAudioCacheMaxMb(audioCacheMaxMb.value);
     void echoSystem.setDesktopLyricsConfig?.({
@@ -1157,6 +1165,8 @@ export const useSettingsStore = defineStore('settings', () => {
       showCoverLyricsPreview,
       coverLyricsFontSize,
       showLockScreenLyrics,
+      colorOsLyrics,
+      phoneLyricIdleSeconds,
       bluetoothCarLyrics,
       defaultPlaylistSort,
       keepScreenOnMode,
@@ -1294,6 +1304,8 @@ export const useSettingsStore = defineStore('settings', () => {
       showCoverLyricsPreview: showCoverLyricsPreview.value,
       coverLyricsFontSize: coverLyricsFontSize.value,
       showLockScreenLyrics: showLockScreenLyrics.value,
+      colorOsLyrics: colorOsLyrics.value,
+      phoneLyricIdleSeconds: phoneLyricIdleSeconds.value,
       bluetoothCarLyrics: bluetoothCarLyrics.value,
       defaultPlaylistSort: sanitizeDefaultPlaylistSort(defaultPlaylistSort.value),
       keepScreenOnMode: sanitizeKeepScreenOnMode(keepScreenOnMode.value),
@@ -1413,6 +1425,8 @@ export const useSettingsStore = defineStore('settings', () => {
       coverLyricsFontSize.value = sanitizeLyricFontSize(saved.coverLyricsFontSize);
     }
     if (typeof saved.showLockScreenLyrics === 'boolean') showLockScreenLyrics.value = saved.showLockScreenLyrics;
+    if (typeof saved.colorOsLyrics === 'boolean') colorOsLyrics.value = saved.colorOsLyrics;
+    if (typeof saved.phoneLyricIdleSeconds === 'number' && [0, 3, 5, 8, 10, 15, 30].includes(saved.phoneLyricIdleSeconds)) phoneLyricIdleSeconds.value = saved.phoneLyricIdleSeconds;
     if (typeof saved.bluetoothCarLyrics === 'boolean') bluetoothCarLyrics.value = saved.bluetoothCarLyrics;
     if (saved.defaultPlaylistSort !== undefined) {
       defaultPlaylistSort.value = sanitizeDefaultPlaylistSort(saved.defaultPlaylistSort);
@@ -1555,7 +1569,7 @@ export const useSettingsStore = defineStore('settings', () => {
     pushLoudnessConfigToNative();
     void echoPlayer.setOutputGainDb?.(sanitizeOutputGainDb(outputGainDb.value));
     void echoPlayer.setIgnoreBriefAudioFocusLoss?.(ignoreBriefAudioFocusLoss.value);
-    void echoPlayer.setNativeLiveLyricSyncEnabled?.(showLockScreenLyrics.value);
+    void echoPlayer.setNativeLiveLyricSyncEnabled?.(showLockScreenLyrics.value, colorOsLyrics.value);
     void echoPlayer.setBluetoothCarLyrics?.(bluetoothCarLyrics.value);
     void echoPlayer.setAudioCacheMaxMb(audioCacheMaxMb.value);
     void echoSystem.setDesktopLyricsConfig?.({
@@ -1740,6 +1754,8 @@ export const useSettingsStore = defineStore('settings', () => {
     showCoverLyricsPreview,
     coverLyricsFontSize,
     showLockScreenLyrics,
+    colorOsLyrics,
+    phoneLyricIdleSeconds,
     bluetoothCarLyrics,
     defaultPlaylistSort,
     keepScreenOnMode,

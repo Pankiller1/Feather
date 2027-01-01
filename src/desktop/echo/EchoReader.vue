@@ -6,6 +6,7 @@ import next from '@iconify/icons-tabler/chevron-right';
 import x from '@iconify/icons-tabler/x';
 import back from '@iconify/icons-tabler/arrow-back-up';
 import EchoLeaf from './EchoLeaf.vue';
+import DesktopReplayPeriod from '../components/DesktopReplayPeriod.vue';
 import { travelFrames, turnFrames } from './motion';
 import { useEchoText, pad } from './presentation';
 import type { EchoEdition } from './report';
@@ -160,14 +161,15 @@ onBeforeUnmount(() => {
             :inert="busy || layer!==index" :aria-hidden="layer!==index" :class="{departing:layer!==index}">
             <div class="print">
               <EchoLeaf :index="layer" :edition="edition" :catalog="catalog" :cover="cover" :sample="sample"
-                @month="emit('month',$event)" @close="close" />
+                @month="emit('month',$event)" />
             </div>
             <div class="light"></div>
           </div>
         </div>
         <button class="round" type="button" :disabled="busy || index===last" :aria-label="tr('下一页','下一頁','Next page')" @click="turn(index+1)"><Icon :icon="next" /></button>
       </div>
-      <nav :aria-label="name(edition.id)">
+      <DesktopReplayPeriod v-if="index===last && !sample && !busy" :edition="edition" :catalog="catalog" :cover="cover" />
+      <nav :aria-label="name(edition.id)" :class="{above:index===last && !sample}">
         <span v-if="sample">{{ tr('示例','範例','Demo') }}</span>
         <span aria-live="polite">{{ pad(index+1) }} / {{ pad(last+1) }}</span>
         <button v-for="(p,k) in edition.pages" :key="p" type="button" :aria-label="title(p)" :title="title(p)"
@@ -181,7 +183,7 @@ onBeforeUnmount(() => {
 .echo-viewer { position:fixed; inset:0; display:grid; place-items:center; z-index:96; isolation:isolate; color:#fff; overflow:hidden; outline:none; user-select:none; -webkit-user-select:none; }
 .shade { position:absolute; inset:0; background:#0c0c12bc; backdrop-filter:blur(12px); }
 .stage { display:flex; align-items:center; gap:clamp(8px,2vw,32px); pointer-events:none; }
-.deck { width:min(49.5vh,calc(100vw - 118px)); aspect-ratio:9/16; isolation:isolate; position:relative; border-radius:14px; pointer-events:auto; touch-action:pan-y; }
+.deck { width:min(48.25vh,calc(56.25vh - 58.5px),calc(100vw - 118px)); aspect-ratio:9/16; isolation:isolate; position:relative; border-radius:14px; pointer-events:auto; touch-action:pan-y; }
 .deck.still { box-shadow:0 2px #ffffff8a,0 4px #17141a61,0 19px 70px #0005; }
 .sheet,.print,.light { position:absolute; inset:0; border-radius:inherit; overflow:hidden; }
 .sheet { z-index:1; container-type:inline-size; background:var(--echo-bg); box-shadow:0 9px 28px #0003; }
@@ -200,6 +202,7 @@ onBeforeUnmount(() => {
 .return { left:24px; right:auto; display:flex; gap:6px; padding:9px 14px; font-size:13px; }
 nav { position:absolute; bottom:0; height:6vh; min-height:24px; display:flex; align-items:center; font-size:12px; font-variant-numeric:tabular-nums; }
 nav span { padding-right:10px; white-space:nowrap; }
+nav.above { top:0; bottom:auto; }
 nav button { width:17px; height:22px; background:none; }
 nav button i { width:6px; height:6px; border-radius:8px; background:#ffffff66; }
 nav button[aria-current] i { width:14px; background:white; }

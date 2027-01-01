@@ -17,6 +17,7 @@ import { coverImage } from '@/desktop/echo/art';
 import { travelFrames, turnFrames } from '@/desktop/echo/motion';
 import { navGroups, sidebarPreferences } from '@/desktop/sidebarLayout';
 import EchoLeaf from '@/desktop/echo/EchoLeaf.vue';
+import DesktopReplayPeriod from '@/desktop/components/DesktopReplayPeriod.vue';
 
 const song = { id:'15', platform:'netease' as const, hash:'', title:'Blue', artist:'A',
   album:'First', duration:188, coverUrl:'https://example.org/a.jpg', resolvedUrl:'https://example.org/?secret' };
@@ -119,12 +120,66 @@ describe('Echo Cards',()=>{
   it('keeps sparse months readable, including leap days and years with missing months',()=>{
     const data = { '2024-02':bucket(1),'2024-09':bucket(20),'2023-02':bucket(14) };
     const month = buildEdition('2024-02',data,'2025-01');
-    expect(month.pages).toEqual(['cover','time','back']);
+    expect(month.pages).toEqual(['cover','time','calendar','back']);
+    expect(month.calendar?.count).toBe(0);
+    expect(month.calendar?.peak).toBeUndefined();
     expect(month.activity).toHaveLength(29);
     const year = buildEdition('2024',data,'2025-01');
+    expect(year.pages).not.toContain('calendar');
     expect(year.comparison?.months).toEqual(['02']);
     expect(year.favorites.map(f=>f.month)).toEqual(['2024-02','2024-09']);
     expect(shelfGroups(data,'2024-08')[0].ids).toEqual(['2024','2024-02']);
+  });
+
+  it('always prints a Monday-first calendar with the real dates and a single count per listening day',async()=>{
+    const samples=sampleMonths();
+    for (const [id,bucket] of Object.entries(samples)) {
+      const edition=buildEdition(id,samples,'2027-01');
+      expect(edition.pages.slice(0,3)).toEqual(['cover','time','calendar']);
+      const calendar=edition.calendar!;
+      expect(calendar.count).toBe(Object.keys(bucket.days).length);
+      expect(calendar.count).toBe(edition.summary.days);
+      expect(calendar.days.reduce((sum,d)=>sum+d.plays,0)).toBe(edition.summary.plays);
+      const html=await renderToString(createSSRApp(EchoLeaf,{edition,index:2,sample:true,
+        cover:'',catalog:{resolve:()=>undefined,play:vi.fn()}}).use(createPinia()));
+      expect(html.match(/data-date=/g)).toHaveLength(calendar.days.length);
+      expect(html).toContain(id+'-01');
+    }
+    expect(buildEdition('2026-03',samples,'2027-01').calendar?.offset).toBe(6);
+    expect(buildEdition('2026-06',samples,'2027-01').calendar?.offset).toBe(0);
+    expect(buildEdition('2026-12',samples,'2027-01').pages).not.toContain('repeat');
+  });
+
+  it('keeps the calendar for an archive without daily details and never invents dates',async()=>{
+    const edition=buildEdition('2026-12',{'2026-12':bucket(180)},'2027-01');
+    expect(edition.pages).toEqual(['cover','time','calendar','back']);
+    expect(edition.calendar?.count).toBe(0);
+    const html=await renderToString(createSSRApp(EchoLeaf,{edition,index:2,sample:false,
+      cover:'',catalog:{resolve:()=>undefined,play:vi.fn()}}).use(createPinia()));
+    expect(html.match(/data-date=/g)).toHaveLength(31);
+    expect(html).not.toContain('aria-pressed="true"');
+  });
+
+  it('includes a leap day, counts play-only dates and ranks duration separately from plays',()=>{
+    const feb=bucket(60);
+    feb.days={'2024-02-27':{seconds:25,plays:2},'2024-02-28':{seconds:0,plays:90},'2024-02-29':{seconds:35,plays:1}};
+    const calendar=buildEdition('2024-02',{'2024-02':feb},'2024-03').calendar!;
+    expect(calendar.offset).toBe(3);
+    expect(calendar.count).toBe(3);
+    expect(calendar.peak?.day).toBe(29);
+    expect(calendar.streak).toEqual({start:27,end:29,count:3});
+  });
+
+  it('keeps local month endpoints without fabricating a gap from legacy summaries',()=>{
+    const first=addListenedTrack(undefined,song,1,new Date(2024,1,7));
+    const last=addListenedTrack(first,song,1,new Date(2024,1,23));
+    const m=captureMonth('2024-02',bucket(60),{'15':last});
+    expect(m.returns).toEqual([{key:'15',first:7,last:23}]);
+    expect(m.reunion).toEqual({key:'15',gap:16,returned:23});
+    const year=buildEdition('2024',readMonths({'2024-02':m}),'2024-03');
+    expect(year.reunion?.gap).toBe(16);
+    expect(year.pages).not.toContain('returns');
+    expect(captureMonth('2024-02',bucket(60),{'15':{...last,highlights:undefined}}).reunion).toBeUndefined();
   });
 
   it('draws 13 distinct offline covers and personalizes them from activity',()=>{
@@ -144,12 +199,16 @@ describe('Echo Cards',()=>{
     const edition=buildEdition('2026',sampleMonths(),'2027-01');
     const router=createRouter({ history:createMemoryHistory(),routes:[{path:'/',component:EchoLeaf}] });
     const catalog={resolve:()=>song,play:vi.fn()};
-    const app=createSSRApp({render:()=>edition.pages.map((_,index)=>h(EchoLeaf,{edition,index,catalog,cover:'cover',sample:false}))});
+    const app=createSSRApp({render:()=>[
+      ...edition.pages.map((_,index)=>h(EchoLeaf,{edition,index,catalog,cover:'cover',sample:false})),
+      h(DesktopReplayPeriod,{edition,catalog,cover:'cover'}),
+    ]});
     const html=await renderToString(app.use(createPinia()).use(router));
     expect(html).toContain(song.coverUrl);
     expect(html).toContain('class="ending"');
     expect(html).toContain('class="months"');
     expect(html).toContain('class="rank"');
+    expect(html).toContain('class="actions"');
     expect(edition.favorites).toHaveLength(12);
     expect(edition.pages).toContain('companion');
     expect(edition.pages).not.toContain('compare');

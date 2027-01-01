@@ -2,9 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Icon } from '@iconify/vue';
 import search from '@iconify/icons-tabler/search';
-import user from '@iconify/icons-tabler/user';
 import right from '@iconify/icons-tabler/chevron-right';
-import refresh from '@iconify/icons-tabler/refresh';
+import PhonePullRefresh from './PhonePullRefresh.vue';
 import PureToneMark from '@/components/PureToneMark.vue';
 import { useAccountsStore } from '@/stores/accounts';
 import { usePlayerStore } from '@/stores/player';
@@ -17,7 +16,7 @@ import { useDiscoveryStore } from './discovery';
 
 const emit = defineEmits<{
   open: [list: PlaylistSummary, source: HTMLElement | null];
-  search: []; mine: []; featured: []; daily: [source: HTMLElement | null];
+  search: []; featured: []; daily: [source: HTMLElement | null];
 }>();
 const accounts = useAccountsStore();
 const player = usePlayerStore();
@@ -53,14 +52,9 @@ function openDaily() {
 </script>
 
 <template>
-  <section class="phone-page home">
+  <PhonePullRefresh class="home" :refresh="discovery.refresh" :disabled="pending">
     <header class="top">
       <h1><PureToneMark :size="32" />Feather</h1>
-      <button aria-label="刷新推荐" class="refresh" :disabled="pending" @click="discovery.refresh"><Icon :icon="refresh" /></button>
-      <button class="account" aria-label="我的账号" @click="accounts.isLoggedIn ? emit('mine') : ui.loginModalOpen = true">
-        <img v-if="accounts.isLoggedIn && accounts.activeAccount?.avatar" :src="accounts.activeAccount.avatar" alt="" />
-        <Icon v-else :icon="user" />
-      </button>
     </header>
     <button class="search" @click="emit('search')"><Icon :icon="search" />搜索歌曲、歌手、歌单</button>
     <PhoneRadio />
@@ -81,19 +75,14 @@ function openDaily() {
     <PhoneCollections v-if="featured.rows.length" layout="rail" :lists="featured.rows.slice(0,10)" @open="(list, el) => emit('open',list,el)" />
     <button v-else-if="featured.failed" class="phone-note" @click="featured.load()">加载失败，点击重试</button>
     <div v-else class="skeleton" aria-label="正在加载"><i /><i /><i /></div>
-  </section>
+  </PhonePullRefresh>
 </template>
 
 <style scoped>
 .home { background:radial-gradient(ellipse 85% 35% at 95% 0, rgba(var(--accent-rgb),.085), transparent); }
-.top,h1,.search,.account,.refresh,.invite { display:flex; align-items:center; }
+.top,h1,.search,.invite { display:flex; align-items:center; }
 .top { height:48px; }
 h1 { font-size:24px; font-weight:740; letter-spacing:-1px; gap:9px; }
-.refresh { margin-left:auto; width:44px; height:44px; font-size:19px; justify-content:center; color:var(--text-secondary); }
-.refresh:disabled svg { animation:turn 1s linear infinite; }
-@keyframes turn { to { transform:rotate(360deg); } }
-.account { margin-left:4px; justify-content:center; width:36px; height:36px; border-radius:50%; font-size:19px; color:var(--ink); background:rgba(var(--accent-rgb),.13); overflow:hidden; }
-.account img { width:100%; height:100%; object-fit:cover; }
 .search { color:var(--text-secondary); background:var(--bg-subtle); width:100%; gap:9px; border-radius:24px; height:45px; padding:0 16px; font-size:15px; margin:14px 0 21px; }
 .search svg { font-size:20px; }
 .date { margin-left:auto; font-size:13px; font-weight:480; color:var(--text-secondary); letter-spacing:0; }

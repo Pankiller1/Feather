@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
-import type { PlaylistSummary, Song } from '@/types/music';
+import type { AlbumSummary, PlaylistSummary, Song } from '@/types/music';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import { canUseKugou, getScopeRevision } from '@/services/providers/context';
 import { getCatalog } from '@/services/providers/registry';
@@ -72,6 +72,9 @@ function matchesDeletedGuard(pl: PlaylistSummary, g: PendingDeletedGuard): boole
 }
 
 function matchesCreatedPlaylist(cloudItem: PlaylistSummary, optimistic: PlaylistSummary): boolean {
+  if (optimistic.collectedAlbumId || cloudItem.collectedAlbumId) {
+    return optimistic.collectedAlbumId === cloudItem.collectedAlbumId;
+  }
   if (optimistic.listId && cloudItem.listId && cloudItem.listId === optimistic.listId) return true;
   if (
     optimistic.globalCollectionId &&
@@ -210,6 +213,8 @@ export async function mirrorPlaylistSnapshotOnIdUpgrade(
 export const usePlaylistsStore = defineStore('playlists', () => {
   const playlists = ref<PlaylistSummary[]>([]);
   const loading = ref(false);
+  // Background refreshes with a cached manifest don't show the initial loader.
+  const activeSyncs = ref(0);
   const loadedUserId = ref('');
   const lastSyncError = ref('');
   const playlistMutationSeq = ref(0);
@@ -320,6 +325,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
 
   function reset() {
     accountVersion++;
+    activeSyncs.value = 0;
     clearReconcileTimers();
     loading.value = false;
     guards.created = [];
@@ -376,6 +382,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     }
 
     const hadLocal = playlists.value.length > 0;
+    activeSyncs.value++;
     if (!hadLocal) loading.value = true;
     lastSyncError.value = '';
     try {
@@ -399,7 +406,10 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       // Offline / weak network: gracefully keep cached playlist list
       return playlists.value;
     } finally {
-      if (isCurrent()) loading.value = false;
+      if (isCurrent()) {
+        activeSyncs.value--;
+        loading.value = false;
+      }
     }
   }
 
@@ -531,6 +541,35 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     void deletePlaylistSnapshot(cacheKey);
     scheduleCloudReconcile(`delete:${targetListId}`);
     return true;
+  }
+
+  async function toggleAlbum(album: AlbumSummary) {
+    const account = accountVersion;
+    if (!isActive(account)) return;
+    const saved = playlists.value.find(row => row.collectedAlbumId === album.id);
+    // Only the cloud collection wrapper can be deleted, never the catalog album.
+    if (saved && (!saved.listId || saved.isFavorite || saved.isOwner)) {
+      await fetchPlaylists(true);
+      throw new Error('专辑收藏正在同步，请稍后重试');
+    }
+    const wrapper = await kugouApi.setAlbumCollection(album, saved?.listId);
+    if (!isActive(account)) return;
+    const expiresAt = Date.now() + PENDING_GUARD_TTL_MS;
+    guards.created = guards.created.filter(g => g.playlist.collectedAlbumId !== album.id);
+    if (saved) {
+      guards.deleted.push({ id:saved.id, listId:saved.listId, expiresAt });
+    } else {
+      guards.deleted = guards.deleted.filter(g => !wrapper || g.listId !== wrapper);
+      const playlist: PlaylistSummary = {
+        id:wrapper || 'album:' + album.id, listId:wrapper || undefined, collectedAlbumId:album.id,
+        name:album.name, creator:album.artist, coverUrl:album.coverUrl, trackCount:album.songCount || 0,
+        isOwner:false, globalCollectionId:'',
+      };
+      guards.created.push({ playlist, expiresAt });
+    }
+    playlists.value = mergeCloudPlaylistsWithPendingGuards(playlists.value, guards);
+    persistPlaylistsNow();
+    scheduleCloudReconcile('album:' + album.id, undefined, 8500);
   }
 
   async function collectPlaylist(options: {
@@ -772,6 +811,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
   return {
     playlists,
     loading,
+    syncing: computed(() => activeSyncs.value > 0),
     lastSyncError,
     playlistMutationSeq,
     favoritePlaylist,
@@ -787,6 +827,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     updatePlaylist,
     deletePlaylist,
     collectPlaylist,
+    toggleAlbum,
     addSongsToPlaylist,
     removeSongsFromPlaylist,
   };

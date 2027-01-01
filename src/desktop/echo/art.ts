@@ -101,6 +101,15 @@ function illustration(month: number, ink: string, seed: number) {
   }
 }
 
+// The inner pages reuse the issue's illustration without its cover typography.
+export function sceneImage(id:string, activity:number[]) {
+  const { month, ink, bg } = theme(id);
+  const seed = activity.reduce((s,n,i)=>s+(i+1)*Math.round(n),+id.slice(0,4))%997;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640" width="720" height="1280">
+      <rect width="360" height="640" fill="${bg}"/>${illustration(month,ink,seed)}</svg>`);
+}
+
 // The bottom sound wave encodes daily (annual: monthly) listening activity.
 export function coverImage(id: string, activity: number[]) {
   const { month, label, bg, ink } = theme(id);

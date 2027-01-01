@@ -1,3 +1,5 @@
+import { fetchCoverViaNativeHttp } from '@/services/playback/coverPalette';
+import { isAndroidRuntime } from '@/platform/runtime';
 import featherIcon from '../../../design/feather-air/line/Feather.svg';
 import featherSvg from '../../../design/feather-air/line/Feather.svg?raw';
 import type { EffectiveLocale } from '@/i18n';
@@ -68,15 +70,24 @@ function loadCorsImage(url?: string): Promise<HTMLImageElement | null> {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.decoding = 'async';
-    const timer = setTimeout(() => resolve(null), 3500);
+    const timer = setTimeout(() => fail(), 3500);
     img.onload = () => {
       clearTimeout(timer);
       resolve(img);
     };
-    img.onerror = () => {
+    const fail = () => {
       clearTimeout(timer);
       coverImageCache.delete(resolvedUrl);
       resolve(null);
+    };
+    img.onerror = async () => {
+      // Album art can display in an img tag while its CDN disallows canvas reads.
+      if (!isAndroidRuntime() || !/^https:\/\//i.test(resolvedUrl)) return fail();
+      clearTimeout(timer);
+      img.onerror = fail;
+      const data = await fetchCoverViaNativeHttp(resolvedUrl);
+      if (data) img.src = data;
+      else fail();
     };
     img.src = resolvedUrl;
   });

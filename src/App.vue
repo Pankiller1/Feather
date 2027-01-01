@@ -652,7 +652,7 @@ watch(
     unblockSource: Boolean(ui.unblockModalSong),
     pluginDetail: Boolean(plugins.detailPlugin),
     pluginInstall: Boolean(plugins.pendingReview),
-    lyricPoster: Boolean(ui.lyricPosterSong),
+    lyricPoster: !phoneMode && Boolean(ui.lyricPosterSong),
     verification: Boolean(accounts.pendingChallenge),
     connect: Boolean(ui.connectSheetOpen),
   }),
@@ -1000,16 +1000,16 @@ onMounted(async () => {
   <FoliaPortraitWallStage v-if="mountedOverlays.portraitWall" />
   <AudioEffectSheet v-if="mountedOverlays.audioEffect" />
   <AccountVipSheet v-if="mountedOverlays.accountVip && canUseKugou()" />
-  <LoginModal v-if="mountedOverlays.login && canUseKugou()" />
+  <LoginModal :phone="phoneMode" v-if="mountedOverlays.login && canUseKugou()" />
   <SongActionSheet v-if="mountedOverlays.songAction" />
-  <AddToPlaylistSheet v-if="mountedOverlays.addToPlaylist && canUseKugou()" />
+  <AddToPlaylistSheet :phone="phoneMode" v-if="mountedOverlays.addToPlaylist && canUseKugou()" />
   <SongCommentsSheet v-if="mountedOverlays.songComments && canUseKugou()" />
   <ArtistPickerSheet v-if="mountedOverlays.artistPicker" />
   <UnblockSourceSheet v-if="mountedOverlays.unblockSource && canUseKugou()" />
   <PluginDetailSheet v-if="mountedOverlays.pluginDetail" />
   <PluginInstallModal v-if="mountedOverlays.pluginInstall" />
-  <LyricPosterModal v-if="mountedOverlays.lyricPoster" />
-  <VerificationModal v-if="mountedOverlays.verification && canUseKugou()" />
+  <LyricPosterModal v-if="!phoneMode && mountedOverlays.lyricPoster" />
+  <VerificationModal :phone="phoneMode" v-if="mountedOverlays.verification && canUseKugou()" />
   <MobileConnectSheet v-if="mountedOverlays.connect && !desktopMode" />
   <ComplianceDisclaimerModal :is-tv-mode="tvMode" />
   <SplashOverlay :skip-initial="skipInitialSplash" @done="onSplashDone" />

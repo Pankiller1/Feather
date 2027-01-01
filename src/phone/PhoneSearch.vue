@@ -73,7 +73,7 @@ function choose(song: Song) {
 </script>
 
 <template>
-  <div class="tools">
+  <div class="tools" :class="{ picker }">
     <div class="finder">
       <label><Icon :icon="search"/><input ref="field" v-model="query" type="search" :placeholder="picker ? '搜索歌曲、歌手' : '搜索歌曲、歌手、歌单'" enterkeyhint="search" @keydown.enter="field?.blur()" /></label>
       <button @click="$emit('close')">取消</button>
@@ -95,6 +95,7 @@ function choose(song: Song) {
 </template>
 
 <style scoped>
+.tools.picker { background:transparent; position:static; }
 .tools { position:sticky; top:0; z-index:1; background:var(--bg-canvas); padding-bottom:8px; }
 .finder { display:flex; align-items:center; gap:14px; padding:8px 0 12px; }
 .finder label { height:46px; flex:1; display:flex; align-items:center; gap:9px; padding:0 14px; background:var(--bg-subtle); color:var(--text-secondary); font-size:20px; border-radius:15px; min-width:0; }

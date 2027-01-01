@@ -13,6 +13,8 @@ export interface ListenedTrack {
   months?: string[];
   monthlyCounts?: Record<string, number>;
   monthlyRepeats?: Record<string, number>;
+  /** Local calendar endpoints and the longest observed gap ending this month. */
+  highlights?: Record<string, { first: number; last: number; gap?: number; returned?: number }>;
 }
 
 export function listeningKey(song: Pick<Song, 'hash' | 'id'>): string {
@@ -61,12 +63,25 @@ export function addListenedTrack(
   monthlyCounts[month]++;
   const monthlyRepeats = Object.fromEntries(Object.entries(previous?.monthlyRepeats ?? {}).filter(([m]) => m >= firstMonth));
   if (consecutive > 1) monthlyRepeats[month] = Math.max(monthlyRepeats[month] || 0, consecutive);
+  const highlights = Object.fromEntries(Object.entries(previous?.highlights ?? {}).filter(([m]) => m >= firstMonth));
+  const day = now.getDate();
+  const visit = { ...highlights[month], first: highlights[month]?.first ?? day, last: day };
+  if (previous?.lastPlayedAt && previous.lastPlayedAt < now.getTime()) {
+    const before = formatLocalDate(new Date(previous.lastPlayedAt));
+    // Date-only ISO strings use UTC, so a daylight-saving change cannot add or lose a day.
+    const gap = (Date.parse(today) - Date.parse(before)) / 86400000;
+    if (gap >= 7 && gap > (visit.gap || 0)) {
+      visit.gap = gap;
+      visit.returned = day;
+    }
+  }
+  highlights[month] = visit;
   return {
     song: durableReference(song),
     firstPlayedAt: previous?.firstPlayedAt ?? now.getTime(),
     lastPlayedAt: now.getTime(),
     count: (previous?.count || 0) + 1,
-    days, months, monthlyCounts, monthlyRepeats,
+    days, months, monthlyCounts, monthlyRepeats, highlights,
     nightCount: (previous?.nightCount || 0) + Number(now.getHours() >= 22 || now.getHours() < 5),
   };
 }

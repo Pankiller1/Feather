@@ -225,7 +225,7 @@ function loadImageElement(src: string, withCors: boolean, size: number, timeoutM
   });
 }
 
-async function fetchCoverViaNativeHttp(coverUrl: string): Promise<string | null> {
+export async function fetchCoverViaNativeHttp(coverUrl: string): Promise<string | null> {
   if (!isDesktopRuntime() && !isNativeAppRuntime()) return null;
   try {
     const resp = await nativeHttpRequest({

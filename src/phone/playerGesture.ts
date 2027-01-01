@@ -24,6 +24,12 @@ export function playerGesture(start: Point, allowTrackChange: boolean, height: n
     return { axis, distance };
   }
 
+  function miniAction() {
+    if (axis !== 'y') return action();
+    const projected = -distance + Math.max(0, -velocity) * 105;
+    return velocity < .4 && distance <= -20 && projected >= 48 ? 'expand' : 'restore';
+  }
+
   function action() {
     if (!axis) return 'tap';
     if (axis === 'x') {
@@ -40,5 +46,5 @@ export function playerGesture(start: Point, allowTrackChange: boolean, height: n
     return distance >= 26 && projected >= threshold ? 'close' : 'restore';
   }
 
-  return { update, action, get velocity() { return velocity; } };
+  return { update, action, miniAction, get velocity() { return velocity; } };
 }

@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { Icon } from '@iconify/vue';
+import PhoneChoice from './PhoneChoice.vue';
+import PhoneLetterIndex from './PhoneLetterIndex.vue';
+import { orderedTracks, phoneSortMode, playlistBaseOrder, selectSort, sortOptions, type SortChoice } from './playlistSort';
+import { ROW_HEIGHT } from './queue';
 import left from '@iconify/icons-tabler/chevron-left';
-import reload from '@iconify/icons-tabler/refresh';
+import PhonePullRefresh from './PhonePullRefresh.vue';
 import play from '@iconify/icons-tabler/player-play-filled';
 import shuffle from '@iconify/icons-tabler/arrows-shuffle';
 import add from '@iconify/icons-tabler/plus';
@@ -10,6 +14,7 @@ import check from '@iconify/icons-tabler/check';
 import heart from '@iconify/icons-tabler/heart-filled';
 import PlaylistCover from '@/components/PlaylistCover.vue';
 import { loadFullPlaylistWithSnapshot } from '@/services/playback/fullTrackLoader';
+import { shouldSyncPlaylistSnapshot } from '@/services/playback/playlistSnapshotCache';
 import { getPlaylistCacheKey } from '@/services/playback/playlistCoverResolver';
 import { useDetailPalette } from './detailPalette';
 import { useAccountsStore } from '@/stores/accounts';
@@ -35,8 +40,16 @@ const list = computed(() => {
 const title = computed(() => list.value ? list.value.isFavorite ? '我喜欢的音乐' : list.value.name : '每日推荐');
 const creator = computed(() => list.value ? list.value.creator : discovery.date.toLocaleDateString('zh-CN', { month:'long', day:'numeric' }));
 const items = shallowRef<Song[]>([]);
-const tracks = computed(() => list.value ? items.value : discovery.daily.rows);
-const cover = computed(() => list.value?.coverUrl || tracks.value[0]?.coverUrl || '');
+const sortKey = 'feather.phone.playlistOrder';
+const sort = ref(phoneSortMode(localStorage.getItem(sortKey)));
+function changeSort(value:SortChoice) {
+  sort.value = selectSort(sort.value,value);
+  localStorage.setItem(sortKey,sort.value.field + ':' + sort.value.direction);
+}
+const base = computed(() => playlistBaseOrder(items.value, !!(list.value?.isSystem ?? list.value?.isFavorite)));
+const indexed = computed(() => orderedTracks(base.value,sort.value));
+const tracks = computed(() => list.value ? indexed.value.songs : discovery.daily.rows);
+const cover = computed(() => list.value?.coverUrl || (list.value ? items.value : tracks.value)[0]?.coverUrl || '');
 const palette = useDetailPalette(() => cover.value, list.value?.isFavorite);
 defineExpose({ palette });
 const fetching = ref(false);
@@ -53,7 +66,7 @@ const collected = computed(() => !!list.value && !!lists.isCollected(list.value.
 
 let request: AbortController | undefined;
 async function load(force = false) {
-  if (!list.value) { void discovery.daily.load(); return; }
+  if (!list.value) return discovery.daily.load();
   const target = { ...list.value };
   request?.abort();
   request = new AbortController();
@@ -63,7 +76,11 @@ async function load(force = false) {
   total.value = target.trackCount;
   try {
     const result = await loadFullPlaylistWithSnapshot(target, {
-      signal, forceRefresh: force,
+      signal, forceRefresh: force, deps:{
+        readSortPref:async () => 'default' as const,
+        shouldSync:(snap,meta) => shouldSyncPlaylistSnapshot(snap,meta)
+          || (!!target.listId && target.isOwner !== false && !snap?.orderChecked),
+      },
       onUpdate: update => {
         if (signal.aborted) return;
         items.value = update.songs;
@@ -98,14 +115,40 @@ async function collect() {
   } catch { ui.showToast('收藏失败，请重试'); }
   finally { saving.value = false; }
 }
-function scroll(event: Event) {
-  collapsed.value = (event.target as HTMLElement).scrollTop > (art.value?.offsetHeight || 180);
+const scroller = ref<InstanceType<typeof PhonePullRefresh>>();
+const page = computed(() => scroller.value?.page);
+const header = ref<HTMLElement>();
+const songList = ref<HTMLElement>();
+const viewport = shallowRef({ top:0, height:800 });
+// Ignore the temporary pull translation when calculating virtual row positions.
+function songListTop() {
+  return (scroller.value?.content?.offsetTop ?? 0) + (songList.value?.offsetTop ?? 0);
 }
+function scroll() {
+  if (!page.value || !songList.value) return;
+  const el = page.value;
+  collapsed.value = el.scrollTop > (art.value?.offsetHeight || 180);
+  viewport.value = { top:el.scrollTop - songListTop(), height:el.clientHeight };
+}
+function jump(index:number) {
+  if (!page.value || !songList.value || !header.value) return;
+  page.value.scrollTop = songListTop() + index * ROW_HEIGHT - header.value.offsetHeight;
+  scroll();
+}
+let observer:ResizeObserver | undefined;
+onMounted(() => {
+  observer = new ResizeObserver(scroll);
+  observer.observe(page.value!);
+  observer.observe(songList.value!);
+  scroll();
+});
+onBeforeUnmount(() => observer?.disconnect());
 </script>
 
 <template>
   <section class="detail" :style="palette?.style">
-    <div class="phone-page" @scroll="scroll">
+    <PhonePullRefresh ref="scroller" :refresh="() => load(true)" :disabled="loading"
+      :class="{ indexed:indexed.groups.length }" @scroll="scroll">
       <div class="intro">
         <div ref="art" class="cover" data-list-cover :class="{ favorite:list?.isFavorite }">
           <Icon v-if="list?.isFavorite" :icon="heart" />
@@ -126,17 +169,21 @@ function scroll(event: Event) {
           <Icon :icon="collected ? check : add" />{{ collected ? '已收藏' : '收藏' }}
         </button>
       </div>
-      <PhoneSongs :songs="tracks" @select="(_, index) => player.playQueue(tracks, index)" />
+      <div ref="songList">
+        <PhoneSongs :songs="tracks" :viewport="list ? viewport : undefined" @select="(_, index) => player.playQueue(tracks, index)" />
+      </div>
       <button v-if="failed" class="phone-note" @click="load(true)">加载失败，点击重试</button>
       <p v-else-if="loading || !tracks.length" class="phone-note">{{ loading ? '正在加载…' : '歌单里还没有歌曲' }}</p>
-    </div>
-    <header :class="{ collapsed }">
+    </PhonePullRefresh>
+    <PhoneLetterIndex v-if="list && indexed.groups.length" :groups="indexed.groups" @jump="jump" />
+    <header ref="header" :class="{ collapsed, daily:!list }">
       <button aria-label="返回" @click="$emit('close')"><Icon :icon="left" /></button>
       <div>
         <img v-if="cover && !list?.isFavorite" :src="cover" alt="" />
         <b>{{ title }}</b>
       </div>
-      <button aria-label="刷新歌单" :disabled="loading" @click="load(true)"><Icon :icon="reload" /></button>
+      <PhoneChoice v-if="list" title="歌单排序" :options="sortOptions" :model-value="sort.field"
+        :direction="sort.direction" @update:model-value="changeSort" />
     </header>
   </section>
 </template>
@@ -144,6 +191,9 @@ function scroll(event: Event) {
 <style scoped>
 .detail { position:absolute; inset:0; background:var(--bg-canvas); color:var(--text-primary); transition:background-color .34s,color .24s; }
 .phone-page { --page-start:62px; }
+.indexed .actions,.indexed .songs { margin-right:max(4px,calc(31px - var(--edge))); }
+.indexed .intro { padding-inline:max(4px,calc(31px - var(--edge))); }
+.phone[inert] .index-position { visibility:hidden; }
 .intro { position:relative; text-align:center; }
 .cover { position:relative; margin:0 auto 21px; width:min(51vw,235px,43vh); aspect-ratio:1; border-radius:20px; overflow:hidden; box-shadow:0 12px 30px #10102226; display:grid; place-items:center; background:var(--bg-canvas); font-size:62px; }
 .cover > * { grid-area:1/1; min-height:0; min-width:0; }
@@ -163,6 +213,7 @@ header { position:absolute; inset:0 0 auto; padding:calc(var(--safe-top) + 5px) 
 header button { flex:none; width:44px; height:44px; display:grid; place-items:center; font-size:21px; }
 header button:first-child { font-size:25px; }
 header div { opacity:0; flex:1; min-width:0; gap:9px; transform:translateY(9px); transition:opacity .22s,transform .28s; }
+header.daily div { padding-right:44px; }
 header img { width:32px; height:32px; object-fit:cover; border-radius:8px; }
 header b { font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .collapsed { background:var(--bg-canvas); box-shadow:0 1px var(--hairline); }

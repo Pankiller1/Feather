@@ -8,6 +8,8 @@ import { compareSongTitles } from '@/utils/songTitleSort';
 
 export interface PlaylistSnapshot {
   key: string;
+  /** Distinguish pre-order snapshots from responses which genuinely omit sort. */
+  orderChecked?: boolean;
   songs: Song[];
   totalCount: number;
   totalVer?: number;
@@ -41,6 +43,7 @@ function compactSong(s: Song): Song {
     ...(s.mixSongId ? { mixSongId: s.mixSongId } : {}),
     ...(s.fileId ? { fileId: s.fileId } : {}),
     ...(s.addedAt ? { addedAt: s.addedAt } : {}),
+    ...(s.playlistOrder ? { playlistOrder: s.playlistOrder } : {}),
     ...(s.albumId ? { albumId: s.albumId } : {}),
     title: s.title,
     artist: s.artist,
@@ -183,6 +186,7 @@ export async function writePlaylistSnapshot(
   const deduped = dedupeSongsByKey(songs).map(compactSong);
   const payload: PlaylistSnapshot = {
     key,
+    orderChecked: true,
     songs: deduped,
     totalCount: Math.max(totalCount ?? 0, deduped.length),
     ...(totalVer !== undefined && totalVer > 0 ? { totalVer } : {}),
@@ -209,6 +213,8 @@ export async function prependSongsToPlaylistSnapshot(
   const stamped = addedSongs.map((s, idx) =>
     compactSong({
       ...s,
+      // A position from a different playlist is never valid in this one.
+      playlistOrder: undefined,
       addedAt: s.addedAt && s.addedAt > 0 ? s.addedAt : nowSec + (addedSongs.length - idx),
     }),
   );
@@ -256,6 +262,7 @@ export async function removeSongsFromPlaylistSnapshot(
   const nextVer = totalVer && totalVer > 0 ? totalVer : existing.totalVer;
   const payload: PlaylistSnapshot = {
     key,
+    orderChecked: existing.orderChecked,
     songs: nextSongs,
     totalCount: nextSongs.length,
     ...(nextVer && nextVer > 0 ? { totalVer: nextVer } : {}),

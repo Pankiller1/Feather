@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue';
 import { Icon } from '@iconify/vue';
 import back from '@iconify/icons-tabler/chevron-left';
-import down from '@iconify/icons-tabler/chevron-down';
+import PhoneChoice from './PhoneChoice.vue';
+import { resolveCanvasLyricMetrics } from '@/utils/lyricCanvasEngine';
 import { useSettingsStore, type AppIcon, type TransitionModeId } from '@/stores/settings';
 import { usePlayerStore } from '@/stores/player';
 import type { SleepTimerMode } from '@/types/music';
@@ -11,7 +12,6 @@ import audio from '@iconify/icons-tabler/adjustments-horizontal';
 import paint from '@iconify/icons-tabler/paint';
 import lyrics from '@iconify/icons-tabler/align-left';
 import db from '@iconify/icons-tabler/database';
-import info from '@iconify/icons-tabler/info-circle';
 import devices from '@iconify/icons-tabler/devices';
 import scan from '@iconify/icons-tabler/qrcode';
 import { usePhoneReplay } from '@/stores/phoneReplay';
@@ -54,6 +54,34 @@ const transitions: [TransitionModeId, string][] = [
 const timers: [SleepTimerMode, string][] = [
   ['off', '关闭'], ['track', '本曲后'], ['15', '15 分钟'], ['30', '30 分钟'], ['60', '60 分钟'],
 ];
+const choices = {
+  quality:[
+    { value:'128', label:'标准 128 kbps' }, { value:'320', label:'高品 320 kbps' },
+    { value:'flac', label:'无损 FLAC' }, { value:'high', label:'母带 Hi-Res' },
+  ],
+  speed:[0.5, 0.75, 1, 1.25, 1.5, 2].map(value => ({ value, label:value + '×' })),
+  timer:timers.map(([value,label]) => ({ value, label })),
+  appearance:[
+    { value:'system', label:'跟随系统' }, { value:'light', label:'浅色' }, { value:'dark', label:'深色' },
+  ],
+  accent:[
+    { value:'dynamic', label:'跟随封面', color:'linear-gradient(135deg,#ffad8f,#af83ea,#51a9ec)' },
+    { value:'apple-music-red', label:'音符红', color:'#fa2d48' },
+    { value:'moonlit-indigo', label:'月光靛蓝', color:'#3456be' },
+  ],
+  size:(['standard','large','xlarge'] as const).map((value,i) => ({
+    value, label:['标准','大','特大'][i],
+    size:resolveCanvasLyricMetrics({ fontSize:value, viewportHeight:window.innerHeight }).mainFontSize,
+  })),
+  highlight:[{ value:'karaoke', label:'逐字' }, { value:'line', label:'逐行' }],
+  hide:[3,5,8,10,15,30,0].map(value => ({ value, label:value ? value + ' 秒' : '从不' })),
+  keep:[
+    { value:'off', label:'关闭' }, { value:'lyrics', label:'歌词页' }, { value:'both', label:'整个播放页' },
+  ],
+  cache:([500,1024,2048,4096,0] as const).map(value => ({
+    value, label:!value ? '不限' : value === 500 ? '500 MB' : value / 1024 + ' GB',
+  })),
+} as const;
 const durations = computed(() => ['fade', 'natural', 'rhythm'].includes(settings.transitionMode));
 const mixing = computed(() => ['loading', 'active'].includes(player.karaoke.status));
 const offsetKey = computed(() => player.currentSong?.hash?.toLowerCase() || player.currentSong?.id || '');
@@ -63,6 +91,9 @@ const seconds = (ms: number) => (ms / 1000).toFixed(1) + ' 秒';
 // A configuration change rebuilds the native queue. Commit each drag only once.
 const transitionMs = ref(settings.transitionDurationMs || 4500);
 const fadeMs = ref(settings.playbackFadeInMs);
+function fill(value: number, min: number, max: number) {
+  return { '--fill': (value - min) * 100 / (max - min) + '%' };
+}
 function setMode(mode: TransitionModeId) {
   if (!settings.transitionDurationMs && mode !== 'off' && mode !== 'gapless') settings.transitionDurationMs = 4500;
   settings.transitionMode = mode;
@@ -97,13 +128,23 @@ function forget(peer: string) {
   forgetPeer.value = '';
   void replay.forget(peer);
 }
+const materials = [
+  { id:'frosted', label:'柔和磨砂' },
+  { id:'liquid', label:'液态玻璃' },
+] as const;
+const frosted = computed(() => settings.liquidGlassPreset === 'frosted');
+const transitionLabel = computed(() => {
+  const label = transitions.find(([id]) => id === settings.transitionMode)?.[1];
+  if (settings.transitionMode === 'off') return '已关闭衔接';
+  return settings.transitionMode === 'fade' ? label : label + '衔接';
+});
 const menu = computed(() => [
-  { key:'audio', title:'播放与音质', hint: '歌曲衔接 · ' + transitions.find(([id]) => id === settings.transitionMode)?.[1] + ' · ' + player.playbackSpeed + '×', icon:audio, color:'#7165da' },
-  { key:'theme', title:'外观与动效', hint: { system:'跟随系统', light:'浅色', dark:'深色' }[settings.appearance] + ' · ' + (motion.value ? '开启动效' : '减少动效'), icon:paint, color:'#e58248' },
+  { key:'audio', title:'播放与音质', hint: transitionLabel.value + ' · ' + player.playbackSpeed + '× 播放', icon:audio, color:'#7165da' },
+  { key:'theme', title:'外观与动效', hint: { system:'跟随系统', light:'浅色', dark:'深色' }[settings.appearance] + ' · ' + (frosted.value ? '柔和磨砂' : '液态玻璃'), icon:paint, color:'#e58248' },
   { key:'lyrics', title:'歌词与显示', hint: (settings.lyricRenderMode === 'karaoke' ? '逐字' : '逐行') + '高亮 · ' + (settings.showTranslation ? '显示翻译' : '隐藏翻译'), icon:lyrics, color:'#299d87' },
-  { key:'sync', title:'账号与同步', hint:'每日 VIP · Replay 听歌档案', icon:devices, color:'#319781' },
-  { key:'cache', title:'存储与缓存', hint: '音频缓存 · ' + used.value, icon:db, color:'#4687d4' },
-  { key:'about', title:'关于 Feather', hint: 'Android · ' + props.version, icon:info, color:'#83869c' },
+  { key:'sync', title:'账号与同步', hint:'每日 VIP · Replay 听歌档案', icon:devices, color:'#4485dc' },
+  { key:'cache', title:'存储与缓存', hint: '音频缓存 · ' + used.value, icon:db, color:'#758298' },
+  { key:'about', title:'关于 Feather', hint: 'Android · ' + props.version, icon:null, color:'transparent' },
 ] as const);
 const sub = ref<typeof menu.value[number]['key']>();
 const clearing = ref(false);
@@ -134,22 +175,25 @@ async function clearCache() {
 </script>
 
 <template>
-  <section class="preferences" role="dialog" aria-label="设置" aria-modal="true">
+  <section class="preferences" :class="{ frosted, night:settings.isDark }" role="dialog" aria-label="设置" aria-modal="true">
     <header>
       <button aria-label="返回" @click="goBack() || emit('close')"><Icon :icon="back" /></button>
-      <h1 v-if="sub">{{ menu.find(m => m.key === sub)?.title }}</h1>
+      <h1 :class="{ main:!sub }">{{ menu.find(m => m.key === sub)?.title || '设置' }}</h1>
     </header>
-    <div :key="sub" class="scroll">
+    <div :key="sub || 'main'" class="scroll" :class="{ secondary:sub }">
       <div class="content">
         <template v-if="!sub">
-          <h3>设置</h3>
-          <section v-for="(group,i) in [menu.slice(0,3),menu.slice(3)]" :key="i" class="group">
-            <button v-for="item in group" :key="item.key" :data-setting="item.key" @click="sub = item.key">
-              <span class="symbol" :style="{ background:item.color }"><Icon :icon="item.icon" /></span>
-              <span><b>{{ item.title }}</b><small>{{ item.hint }}</small></span>
-              <Icon :icon="right" />
-            </button>
-          </section>
+          <template v-for="(group,i) in [menu.slice(0,3),menu.slice(3)]" :key="i">
+            <h2>{{ i ? '应用管理' : '播放体验' }}</h2>
+            <section class="group">
+              <button v-for="item in group" :key="item.key" :data-setting="item.key" @click="sub = item.key">
+                <span v-if="item.icon" class="symbol" :style="{ backgroundColor:item.color }"><Icon :icon="item.icon" /></span>
+                <PureToneMark v-else :size="40" />
+                <span class="copy"><b>{{ item.title }}</b><small>{{ item.hint }}</small></span>
+                <Icon :icon="right" />
+              </button>
+            </section>
+          </template>
         </template>
         <template v-else-if="sub === 'sync'">
           <h2>酷狗音乐</h2>
@@ -193,57 +237,44 @@ async function clearCache() {
             <label v-if="durations" class="slider">
               <span>{{ settings.transitionMode === 'fade' ? '淡入淡出时长' : '过渡时长' }}</span>
               <output>{{ seconds(transitionMs) }}</output>
-              <input type="range" min="1500" max="10000" step="500" v-model.number="transitionMs"
+              <input type="range" min="1500" max="10000" step="500" v-model.number="transitionMs" :style="fill(transitionMs,1500,10000)"
                 @change="settings.transitionDurationMs = transitionMs" @pointercancel="transitionMs = settings.transitionDurationMs" />
             </label>
             <label v-if="settings.transitionMode === 'rhythm'">节拍同步<input type="checkbox" v-model="settings.transitionBeatSync" /></label>
             <label>播放时淡入<input type="checkbox" v-model="settings.playbackFadeInEnabled" /></label>
             <label v-if="settings.playbackFadeInEnabled" class="slider">
               <span>淡入时长</span><output>{{ seconds(fadeMs) }}</output>
-              <input type="range" min="500" max="3000" step="100" v-model.number="fadeMs"
+              <input type="range" min="500" max="3000" step="100" v-model.number="fadeMs" :style="fill(fadeMs,500,3000)"
                 @change="settings.playbackFadeInMs = fadeMs" @pointercancel="fadeMs = settings.playbackFadeInMs" />
             </label>
           </section>
           <p v-if="mixing">K 歌期间暂停歌曲间的交叉淡入淡出。</p>
           <h2>音频与播放</h2>
           <section>
-            <label>优先音质
-              <select v-model="settings.quality" :disabled="mixing">
-                <option value="128">标准 128k</option><option value="320">高品 320k</option>
-                <option value="flac">无损 FLAC</option><option value="high">母带 Hi-Res</option>
-              </select><Icon :icon="down" />
-            </label>
+            <PhoneChoice title="优先音质" :options="choices.quality" v-model="settings.quality" :disabled="mixing" />
             <label>音量均衡<input type="checkbox" v-model="settings.volumeLeveling" /></label>
             <label v-if="settings.volumeLeveling" class="slider">
               <span>目标响度</span><output>{{ settings.volumeTargetLufs }} LUFS</output>
-              <input v-model.number="settings.volumeTargetLufs" type="range" min="-24" max="-8" step="1" />
+              <input v-model.number="settings.volumeTargetLufs" type="range" min="-24" max="-8" step="1" :style="fill(settings.volumeTargetLufs,-24,-8)" />
             </label>
-            <label>播放速度
-              <select :value="player.playbackSpeed" @change="player.setPlaybackSpeed(Number(($event.target as HTMLSelectElement).value))">
-                <option v-for="speed in [0.5, 0.75, 1, 1.25, 1.5, 2]" :key="speed" :value="speed">{{ speed }}×</option>
-              </select><Icon :icon="down" />
-            </label>
-            <label>定时停止
-              <select :value="player.sleepTimerMode" @change="player.setSleepTimer(($event.target as HTMLSelectElement).value as SleepTimerMode)">
-                <option v-for="[id, title] in timers" :key="id" :value="id">{{ title }}</option>
-              </select><Icon :icon="down" />
-            </label>
+            <PhoneChoice title="播放速度" :options="choices.speed" :model-value="player.playbackSpeed" @update:model-value="player.setPlaybackSpeed($event)" />
+            <PhoneChoice title="定时停止" :options="choices.timer" :model-value="player.sleepTimerMode" @update:model-value="player.setSleepTimer($event)" />
           </section>
         </template>
         <template v-else-if="sub === 'theme'">
           <h2>外观</h2>
           <section>
-            <label>界面模式
-              <select v-model="settings.appearance">
-                <option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
-              </select><Icon :icon="down" />
-            </label>
-            <label>主题色
-              <select v-model="settings.accentMode">
-                <option value="dynamic">跟随封面</option><option value="apple-music-red">音符红</option><option value="moonlit-indigo">月光靛蓝</option>
-              </select><Icon :icon="down" />
-            </label>
+            <PhoneChoice title="界面模式" :options="choices.appearance" v-model="settings.appearance" />
+            <PhoneChoice title="主题色" :options="choices.accent" v-model="settings.accentMode" />
             <label>界面动效<input v-model="motion" type="checkbox" /></label>
+          </section>
+          <h2>播放栏材质</h2>
+          <section class="materials" aria-label="播放栏材质">
+            <button v-for="item in materials" :key="item.id" :class="item.id"
+              :aria-pressed="frosted === (item.id === 'frosted')" @click="settings.liquidGlassPreset = item.id">
+              <span class="sample" aria-hidden="true"><i /></span>
+              {{ item.label }}
+            </button>
           </section>
           <h2>应用图标</h2>
           <section class="icons" aria-label="应用图标">
@@ -255,39 +286,35 @@ async function clearCache() {
           </section>
         </template>
         <template v-else-if="sub === 'lyrics'">
-          <h2>歌词与显示</h2>
+          <h2>歌词样式</h2>
           <section>
-            <label>歌词大小
-              <select v-model="settings.lyricFontSize"><option value="standard">标准</option><option value="large">大</option><option value="xlarge">特大</option></select>
-              <Icon :icon="down" />
-            </label>
-            <label>高亮方式
-              <select v-model="settings.lyricRenderMode"><option value="karaoke">逐字</option><option value="line">逐行</option></select>
-              <Icon :icon="down" />
-            </label>
+            <PhoneChoice title="歌词大小" :options="choices.size" v-model="settings.lyricFontSize" />
+            <PhoneChoice title="高亮方式" :options="choices.highlight" v-model="settings.lyricRenderMode" />
             <label>显示音译 / 罗马音<input type="checkbox" v-model="settings.showRomanization" /></label>
             <label>显示翻译<input type="checkbox" v-model="settings.showTranslation" /></label>
-            <label>播放时保持亮屏
-              <select v-model="settings.keepScreenOnMode"><option value="off">关闭</option><option value="lyrics">歌词页</option><option value="both">整个播放页</option></select>
-              <Icon :icon="down" />
-            </label>
+          </section>
+          <h2>播放页</h2>
+          <section>
+            <PhoneChoice title="自动隐藏播放控件" :options="choices.hide" v-model="settings.phoneLyricIdleSeconds" />
+            <PhoneChoice title="播放时保持亮屏" :options="choices.keep" v-model="settings.keepScreenOnMode" />
             <div v-if="offsetKey" class="offset">本曲歌词时间
               <button aria-label="歌词提前 0.1 秒" @click="settings.adjustLyricOffset(offsetKey, 100)">−</button>
               <button aria-label="重置歌词时间" @click="settings.resetLyricOffset(offsetKey)">{{ seconds(-offset) }}</button>
               <button aria-label="歌词延后 0.1 秒" @click="settings.adjustLyricOffset(offsetKey, -100)">＋</button>
             </div>
           </section>
+          <h2>系统歌词</h2>
+          <section>
+            <label>ColorOS 流体云歌词<input type="checkbox" v-model="settings.colorOsLyrics" /></label>
+            <label>锁屏歌词<input type="checkbox" v-model="settings.showLockScreenLyrics" /></label>
+          </section>
+          <p>流体云需要系统支持。锁屏歌词会在系统媒体卡片上显示当前歌词，可能替代歌手名。两者都跟随本曲歌词时间设置。</p>
         </template>
         <template v-else-if="sub === 'cache'">
           <h2>音频缓存</h2>
           <section>
             <label>已占用 <output>{{ used }}</output></label>
-            <label>缓存上限
-              <select v-model.number="settings.audioCacheMaxMb">
-                <option :value="500">500 MB</option><option :value="1024">1 GB</option><option :value="2048">2 GB</option>
-                <option :value="4096">4 GB</option><option :value="0">不限</option>
-              </select><Icon :icon="down" />
-            </label>
+            <PhoneChoice title="缓存上限" :options="choices.cache" v-model="settings.audioCacheMaxMb" />
           </section>
           <button v-if="!confirm" class="clear" :disabled="clearing" @click="confirm = true">{{ clearing ? '正在清理…' : '清理音频缓存' }}</button>
           <div v-else class="confirm">
@@ -314,54 +341,88 @@ async function clearCache() {
 .computer { padding-block:8px; }
 .computer small { display:block; margin-top:4px; font-size:12px; color:var(--text-secondary); }
 .computer button,[role=alert] { color:var(--tone-danger-fg); font-size:13px; }
-.content section.icons { display:flex; padding:10px; gap:10px; }
-.icons button { flex:1; display:grid; justify-items:center; gap:9px; padding:14px; border-radius:15px; font-size:14px; transition:background-color .2s; }
-.icons button[aria-pressed=true] { background:rgba(var(--accent-rgb),.12); box-shadow:inset 0 0 0 2px var(--accent); font-weight:650; }
-.icons img { border-radius:14px; box-shadow:0 3px 9px #15142717,inset 0 0 0 1px var(--hairline); }
-.preferences { position:absolute; inset:0; z-index:6; background:var(--bg-grouped); color:var(--text-primary); display:flex; flex-direction:column; }
-header { position:relative; flex:none; padding:calc(12px + var(--safe-top)) 14px 12px; display:flex; align-items:center; }
-header button { width:44px; height:44px; display:grid; place-items:center; font-size:24px; z-index:1; }
-h1 { position:absolute; width:100%; left:0; text-align:center; font-size:18px; font-weight:650; }
-.scroll { flex:1; overflow-y:auto; overscroll-behavior:contain; margin-bottom:var(--safe-bottom); }
-.content { padding:0 18px 32px; margin:auto; max-width:620px; }
-h2 { font-size:15px; font-weight:600; margin:22px 4px 9px; color:var(--text-secondary); }
-h2:first-child { margin-top:6px; }
-.content > section { border-radius:21px; padding:0 16px; background:var(--bg-card); }
-label,.offset { display:flex; align-items:center; min-height:56px; font-size:15px; font-weight:500; }
-label + label,.offset { border-top:1px solid var(--hairline); }
-select { appearance:none; text-align:right; margin-left:auto; background:transparent; font-weight:450; color:var(--text-secondary); height:48px; }
-select + svg { margin-left:5px; color:var(--text-secondary); pointer-events:none; }
-input[type=checkbox] { position:relative; appearance:none; width:44px; height:26px; border-radius:18px; background:#85859160; margin-left:auto; transition:background .2s; }
+.preferences {
+  --rim:rgba(255,255,255,.92);
+  --shade:0 8px 26px #1a24420b, 0 2px 4px #1a244206;
+  --surface:rgba(255,255,255,.74);
+  --gutter:clamp(14px,4.6vw,21px);
+  position:absolute; inset:0; z-index:6; display:flex; flex-direction:column; color:var(--text-primary);
+  background:radial-gradient(ellipse 99% 49% at 95% -6%,rgba(var(--accent-rgb),.17),transparent),
+    radial-gradient(ellipse 82% 58% at -14% 18%,#8a9ee820,transparent),var(--bg-grouped);
+}
+.preferences.night {
+  --surface:rgba(39,40,50,.76); --rim:rgba(255,255,255,.09);
+  --shade:0 8px 24px #0002,0 1px 4px #0001;
+}
+.preferences.frosted { --surface:var(--bg-card); --shade:0 3px 12px #11142c0a; }
+header,.content { width:100%; max-width:620px; margin-inline:auto; padding-inline:var(--edge); }
+header { position:relative; flex:none; padding-block:calc(12px + var(--safe-top)) 12px; display:flex; align-items:center; gap:15px; }
+header button,.content > section,.clear,.confirm {
+  background:var(--surface); border:1px solid var(--rim); box-shadow:var(--shade);
+}
+header button { flex:none; width:44px; height:44px; display:grid; place-items:center; font-size:23px; z-index:1; border-radius:50%; }
+h1 { position:absolute; inset-inline:64px; text-align:center; font-size:18px; font-weight:650; }
+h1.main { position:static; font-size:28px; font-weight:720; letter-spacing:-.6px; }
+.scroll { flex:1; overflow-y:auto; overscroll-behavior:contain; padding-bottom:var(--safe-bottom); }
+.scroll::-webkit-scrollbar { display:none; }
+.content { padding-bottom:30px; animation:arrive .26s var(--spring); }
+.secondary .content { --enter:14px; }
+@keyframes arrive { from { opacity:0; transform:translateX(var(--enter,-12px)); } }
+h2 { font-size:14px; font-weight:550; margin:24px 10px 9px; color:var(--text-secondary); }
+h2:first-child { margin-top:10px; }
+.content > section { border-radius:23px; padding:0 var(--gutter); overflow:hidden; }
+.content > .group { padding:0; }
+.group button { position:relative; display:flex; width:100%; align-items:center; text-align:left; min-height:clamp(70px,9.7vh,82px); gap:14px; padding:12px var(--gutter); transition:background-color .18s; }
+.group button + button::before { content:""; position:absolute; top:0; left:calc(var(--gutter) + 54px); right:var(--gutter); height:1px; background:var(--hairline); }
+.symbol { flex:none; width:40px; height:40px; border-radius:13px; display:grid; place-items:center; font-size:23px; color:white;
+  background-image:linear-gradient(150deg,#ffffff40,transparent 55%,#00000012);
+  box-shadow:inset 0 1px 1px #ffffff57,inset 0 -1px 1px #00000015,0 3px 6px #19182b14; }
+.copy { min-width:0; }
+.group b { font-weight:610; font-size:16px; }
+.group small { display:block; font-size:13px; color:var(--text-secondary); margin-top:3px; line-height:1.45; }
+.group button > svg { flex:none; margin-left:auto; font-size:17px; color:var(--text-tertiary); }
+.group button:active { background:var(--bg-subtle); }
+.group button > :first-child, header button, .modes button { transition:transform .22s var(--spring); }
+.group button:active > :first-child, header button:active,.modes button:active { transform:scale(.93); }
+label,.offset { display:flex; align-items:center; min-height:55px; font-size:15px; font-weight:500; }
+.content section > :is(label,.offset,.choice) + :is(label,.offset,.choice) { border-top:1px solid var(--hairline); }
+input[type=checkbox] { position:relative; appearance:none; flex:none; width:46px; height:28px; border-radius:18px; background:#85859160; margin-left:auto; transition:background .2s; box-shadow:inset 0 1px 2px #0001; }
 input[type=checkbox]:checked { background:var(--accent); }
-input[type=checkbox]::after { content:''; position:absolute; top:3px; left:3px; width:20px; height:20px; background:white; border-radius:50%; box-shadow:0 1px 4px #0003; transition:transform .2s; }
+input[type=checkbox]::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; background:white; border-radius:50%; box-shadow:0 1px 4px #0003; transition:transform .24s var(--spring); }
 input[type=checkbox]:checked::after { transform:translateX(18px); }
 .slider { flex-wrap:wrap; padding-top:13px; }
 output { margin-left:auto; color:var(--text-secondary); font-size:14px; font-variant-numeric:tabular-nums; }
-input[type=range] { width:100%; height:42px; margin:0; accent-color:var(--accent); }
-.modes { display:flex; padding:14px 0 4px; gap:3px; }
-.modes button { flex:1; height:41px; font-size:14px; border-radius:12px; white-space:nowrap; }
+input[type=range] { width:100%; height:44px; margin:0; appearance:none; background:transparent; }
+input[type=range]::-webkit-slider-runnable-track { height:5px; border-radius:5px;
+  background:linear-gradient(to right,var(--accent) var(--fill),var(--bg-subtle) var(--fill)); }
+input[type=range]::-webkit-slider-thumb { appearance:none; width:22px; height:22px; margin-top:-8.5px;
+  border-radius:50%; background:white; box-shadow:0 1px 5px #15193233,0 0 0 1px #1519320d; transition:transform .2s; }
+input[type=range]:active::-webkit-slider-thumb { transform:scale(1.12); }
+.modes { display:flex; margin:13px -6px 4px; padding:3px; border-radius:15px; background:var(--bg-subtle); }
+.modes button { flex:1; min-height:40px; font-size:14px; border-radius:12px; white-space:nowrap; }
 .modes button:nth-child(3) { flex:1.6; }
-.modes button[aria-pressed=true] { background:var(--accent); color:var(--accent-fg); }
-.offset button { min-width:40px; height:44px; color:var(--accent); }
+.modes button[aria-pressed=true] { background:var(--seg-thumb-bg); box-shadow:0 2px 6px #0002; font-weight:630; }
+.offset button { min-width:40px; height:44px; color:var(--ink); }
 .offset button:first-child { margin-left:auto; }
 .offset button:nth-child(2) { width:65px; font-size:14px; font-variant-numeric:tabular-nums; }
-p { font-size:13px; color:var(--text-secondary); padding:8px 2px 0; }
+p { font-size:13px; color:var(--text-secondary); padding:9px 8px 0; line-height:1.6; }
 
-.content { animation:arrive .28s ease-out; }
-@keyframes arrive { from { opacity:0; transform:translateX(16px); } }
-h3 { font-size:30px; font-weight:720; margin:6px 6px 21px; letter-spacing:-1px; }
-.group { margin-bottom:18px; }
-.group button { width:100%; display:flex; align-items:center; text-align:left; min-height:80px; gap:14px; }
-.group button + button { border-top:1px solid var(--hairline); }
-.symbol { width:39px; height:39px; border-radius:13px; display:grid; place-items:center; font-size:22px; color:white; }
-.group b { font-weight:590; font-size:16px; }
-.group small { display:block; font-size:13px; color:var(--text-secondary); margin-top:4px; }
-.group button > svg { margin-left:auto; font-size:18px; color:var(--text-tertiary); }
-.clear,.confirm { border-radius:18px; margin-top:20px; background:var(--bg-card); width:100%; text-align:center; }
-.clear,.confirm button { height:54px; color:#eb425a; }
+.content .icons,.content .materials { display:flex; padding:9px; gap:8px; }
+.icons button,.materials button { flex:1; min-width:0; display:grid; justify-items:center; gap:9px; padding:13px 8px; border-radius:16px; font-size:14px; transition:background-color .2s; }
+.icons button[aria-pressed=true],.materials button[aria-pressed=true] { background:rgba(var(--accent-rgb),.09); box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--ink); font-weight:620; }
+.icons img { border-radius:14px; box-shadow:0 3px 9px #15142717,inset 0 0 0 1px var(--hairline); }
+.sample { width:100%; max-width:170px; height:62px; display:grid; place-items:center; border-radius:11px; overflow:hidden;
+  background:radial-gradient(ellipse at 17% 100%,#ffb49d,transparent 64%),linear-gradient(138deg,#c99acb 16%,#8374d6 50%,#8bcaff 92%); }
+.sample i { display:flex; align-items:center; gap:7px; width:83%; height:34px; border-radius:20px; padding:0 8px; border:1px solid #ffffffaa;
+  background:linear-gradient(155deg,#ffffff9c,#ffffff22 46%,#ffffff77); box-shadow:0 4px 9px #41357735,inset 0 1px 3px white; }
+.frosted > .sample i { background:#f9f8fce0; box-shadow:0 3px 6px #5442761f; border-color:#ffffff36; }
+.sample i::before,.sample i::after { content:""; border-radius:6px; width:19px; height:19px; background:#655498a6; }
+.sample i::after { width:44%; height:4px; background:#342d6275; }
+.clear,.confirm { border-radius:18px; margin-top:20px; width:100%; text-align:center; }
+.clear,.confirm button { height:54px; color:var(--tone-danger-fg); }
 .confirm p { padding:16px 14px 5px; }
 .confirm button { width:49%; }
 .confirm button:first-of-type { color:var(--text-primary); }
 .about { margin-top:12vh; text-align:center; }
-.about h3 { margin:14px 0 0; }
+.about h3 { margin-top:14px; font-size:30px; font-weight:720; letter-spacing:-1px; }
 </style>

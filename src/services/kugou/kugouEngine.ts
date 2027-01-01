@@ -2,6 +2,7 @@ import '@/polyfills/setupGlobals';
 import { canUseKugou, getMusicScope, getScopeRevision } from '@/services/providers/context';
 import { Buffer } from 'buffer';
 import CryptoJS from 'crypto-js';
+import { isAndroidRuntime } from '@/platform/runtime';
 import { nativeHttpRequest } from '@/native/echoHttp';
 import { echoSystem } from '@/native/echoSystem';
 import { extractUrlsFromPayload } from '@/services/playback/trackUtils';
@@ -1520,6 +1521,15 @@ export function extractSongArtistRefs(raw: Record<string, any>, fallbackArtistTe
   return out;
 }
 
+export function normalizePlaylistTrack(raw: Record<string, any>): Song {
+  const song = normalizeSong(raw);
+  const position = typeof raw.sort === 'string' && /^\d+$/.test(raw.sort) ? Number(raw.sort) : raw.sort;
+  if (Number.isSafeInteger(position) && position >= 0) {
+    song.playlistOrder = { position, collectedAt: Number(raw.collecttime) || 0 };
+  }
+  return song;
+}
+
 export function normalizeSong(raw: Record<string, any>): Song {
   const hash128 = String(
     raw.hash ?? raw.FileHash ?? raw.filehash ?? raw.audio_info?.hash ?? raw.audio_info?.hash_128 ?? '',
@@ -2496,9 +2506,35 @@ export const kugouApi = {
 
   async setArtistFollow(authorId: string, follow: boolean): Promise<boolean> {
     const res = await callKugouRoute(follow ? '/artist/follow' : '/artist/unfollow', { id: authorId });
-    const status = Number(res?.body?.status ?? 0);
-    const err = Number(res?.body?.error_code ?? res?.body?.errcode ?? 0);
-    return status === 1 || err === 0;
+    const code = res?.body?.error_code ?? res?.body?.errcode;
+    return Number(res?.body?.status ?? (code == null ? 0 : 1)) === 1 && Number(code ?? 0) === 0;
+  },
+
+  async setAlbumCollection(album: AlbumSummary, wrapperId?: string) {
+    if (!/^[1-9]\d*$/.test(album.id) || (wrapperId !== undefined && !/^[1-9]\d*$/.test(wrapperId))) {
+      throw new Error('专辑信息不完整');
+    }
+    const res = wrapperId
+      ? await callKugouRoute('/playlist/del', { type:1, listid:Number(wrapperId) })
+      : await callKugouRoute('/playlist/add', {
+        name:album.name, type:1, source:2, list_create_gid:'',
+        list_create_listid:Number(album.id), list_create_userid:Number(album.artistId || 0),
+      });
+    const b = res?.body;
+    const code = b?.error_code ?? b?.errcode;
+    if (Number(b?.status ?? (code == null ? 0 : 1)) !== 1 || Number(code ?? 0) !== 0) {
+      throw new Error(b?.error || b?.errmsg || '专辑收藏操作失败');
+    }
+    const info = b?.data?.info ?? b?.data;
+    return String(info?.listid || info?.id || '');
+  },
+
+  async getAlbumArtwork(albumId: string): Promise<string> {
+    // The song menu only needs the jacket, not up to four pages of album tracks.
+    const res = await callKugouRoute('/album/detail', { id: albumId });
+    const raw = res?.body?.data;
+    const meta = Array.isArray(raw) ? raw[0] : raw;
+    return fixCoverUrl(meta?.sizable_cover || meta?.cover || meta?.imgurl || '', 480);
   },
 
   async getAlbumDetail(albumId: string): Promise<AlbumDetail | null> {
@@ -2512,19 +2548,22 @@ export const kugouApi = {
     const meta = Array.isArray(rawMeta) ? rawMeta[0] : rawMeta;
     const firstData = firstPageRes?.body?.data;
     const firstRaw = Array.isArray(firstData) ? firstData : firstData?.songs ?? firstData?.list ?? [];
-    const totalExpected = Number(firstData?.total ?? firstRaw.length ?? 0) || 0;
+    const totalExpected = Number(firstData?.total ?? firstPageRes?.body?.total ?? meta?.song_count ?? 0) || 0;
 
     const songs: Song[] = Array.isArray(firstRaw) ? firstRaw.map(normalizeSong) : [];
     const seen = new Set(songs.map((s) => s.hash || s.id));
 
-    // Fetch additional pages cleanly for large box-sets / OST albums (up to 4 pages = 200 tracks)
-    if (songs.length >= PAGE_SIZE && totalExpected > songs.length) {
-      const maxPages = Math.min(4, Math.ceil(totalExpected / PAGE_SIZE));
+    // Android's Play All should include later discs, even when the first response omits total.
+    const phone = isAndroidRuntime();
+    if (songs.length >= PAGE_SIZE && (totalExpected > songs.length || (phone && !totalExpected))) {
+      const pageCount = Math.ceil(totalExpected / PAGE_SIZE);
+      const maxPages = phone ? pageCount || Infinity : Math.min(4, pageCount);
       for (let p = 2; p <= maxPages; p += 1) {
         const nextRes = await callKugouRoute('/album/songs', { id: albumId, page: p, pagesize: PAGE_SIZE }).catch(() => null);
         const nd = nextRes?.body?.data;
         const nr = Array.isArray(nd) ? nd : nd?.songs ?? nd?.list ?? [];
         if (!Array.isArray(nr) || !nr.length) break;
+        const previous = songs.length;
         for (const item of nr.map(normalizeSong)) {
           const key = item.hash || item.id;
           if (!seen.has(key)) {
@@ -2532,7 +2571,7 @@ export const kugouApi = {
             songs.push(item);
           }
         }
-        if (nr.length < PAGE_SIZE) break;
+        if (nr.length < PAGE_SIZE || songs.length === previous) break;
       }
     }
 
@@ -2945,10 +2984,14 @@ export const kugouApi = {
             creator: String(item.list_create_username ?? ''),
             description: String(item.intro ?? ''),
             isFavorite,
+            isSystem: item.is_def == null ? undefined : Number(item.is_def) > 0,
             isOwner,
             isPrivate,
             totalVer,
             createUserId: item.list_create_userid ? String(item.list_create_userid) : undefined,
+            collectedAlbumId: Number(item.source) === 2 && !isOwner && !isFavorite
+              ? [item.list_create_listid, item.specialid, item.gid].map(String).find(id => /^[1-9]\d*$/.test(id))
+              : undefined,
             createListId: item.list_create_listid ? String(item.list_create_listid) : undefined,
             createGid: createGid || undefined,
           };
@@ -2956,12 +2999,24 @@ export const kugouApi = {
     };
 
     try {
-      const res = await callCloudlistWithSelfHeal('/user/playlist', { page: 1, pagesize: 100 });
-      const parsed = parseRows(res);
-      if (parsed.length > 0) return parsed;
-      // Fallback: some KuGou accounts reject large pagesize=100; retry with official pagesize=30
-      const fallbackRes = await callCloudlistWithSelfHeal('/user/playlist', { page: 1, pagesize: 30 });
-      return parseRows(fallbackRes);
+      const scope = getScopeRevision();
+      let pagesize = 100;
+      let res = await callCloudlistWithSelfHeal('/user/playlist', { page:1, pagesize });
+      if (!parseRows(res).length && scope === getScopeRevision()) {
+        pagesize = 30;
+        res = await callCloudlistWithSelfHeal('/user/playlist', { page:1, pagesize });
+      }
+      const rows = parseRows(res);
+      // Saved albums share the same collection feed and can be on later pages.
+      if (!isAndroidRuntime()) return rows;
+      const seen = new Set(rows.map(row => row.id));
+      for (let page = 2; res?.body?.data?.info?.length === pagesize && scope === getScopeRevision(); page++) {
+        res = await callCloudlistWithSelfHeal('/user/playlist', { page, pagesize });
+        const extra = parseRows(res).filter(row => !seen.has(row.id));
+        if (!extra.length) break;
+        for (const row of extra) { seen.add(row.id); rows.push(row); }
+      }
+      return rows;
     } catch (err: any) {
       const info = extractKugouErrorInfo(err);
       throw new Error(info.message || '同步云端歌单失败');
@@ -3099,7 +3154,7 @@ export const kugouApi = {
         const list = data.songs ?? data.info ?? [];
         const total = Number(data.count ?? data.total ?? 0);
         if (Array.isArray(list) && (list.length > 0 || page > 1)) {
-          const songs = list.map(normalizeSong);
+          const songs = list.map(normalizePlaylistTrack);
           // Layer 2: KuGou personal cloud endpoint (/v4/get_list_all_file_v3) sometimes omits albuminfo.name.
           // If >80% of this page lacks album names and we have globalCollectionId, merge album metadata from /playlist/track/all.
           const missingAlbumCount = songs.filter((s) => !s.album).length;

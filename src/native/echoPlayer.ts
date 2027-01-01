@@ -119,7 +119,15 @@ export interface UpcomingNativeTrack {
   mixSongId?: number;
 }
 
+export interface NativeListen {
+  id: number;
+  at: number;
+  ms: number;
+  song?: import('@/types/music').Song;
+}
+
 export interface NativePlaybackContextPayload {
+  archiveAccount?: string;
   dfid?: string;
   mid: string;
   userid?: string;
@@ -300,8 +308,9 @@ export interface EchoPlayerPluginInterface {
     mixSongId?: number;
   }): Promise<void>;
   syncUpcomingTracks(options: { tracks: UpcomingNativeTrack[] }): Promise<void>;
+  readListening(options: { account: string; ack: number }): Promise<{ entries: NativeListen[] }>;
   syncNativePlaybackContext(options: NativePlaybackContextPayload): Promise<void>;
-  syncFullQueueCatalog(options: { tracks: NativeCatalogTrackPayload[]; currentIndex: number }): Promise<void>;
+  syncFullQueueCatalog(options: { tracks: NativeCatalogTrackPayload[]; currentIndex: number; stopAfterCurrent: boolean; shuffleOrder: number[] }): Promise<void>;
   syncCarBrowseCollections(options: {
     favorites: NativeCatalogTrackPayload[];
     localTracks: NativeCatalogTrackPayload[];
@@ -329,10 +338,11 @@ export interface EchoPlayerPluginInterface {
   setFavoriteState(options: { favorite: boolean }): Promise<void>;
   setPlayModeState(options: { mode: string }): Promise<void>;
   setLiveLyric(options: { line: string }): Promise<void>;
-  setNativeLiveLyricSyncEnabled(options: { enabled: boolean }): Promise<void>;
+  setNativeLiveLyricSyncEnabled(options: { enabled: boolean; colorOs?: boolean }): Promise<void>;
   setBluetoothCarLyrics(options: { enabled: boolean }): Promise<void>;
   setDesktopLyricsLines(options: { current: string; next: string; translation?: string }): Promise<void>;
   setDesktopLyricsTimeline(options: {
+    trackSeq?: number;
     lines: Array<{
       startMs: number;
       endMs?: number;
@@ -669,14 +679,17 @@ export const echoPlayer = {
       return EchoPlayerNative.syncUpcomingTracks({ tracks }).catch(() => {});
     }
   },
+  async readListening(account: string, ack: number) {
+    return (await EchoPlayerNative.readListening({ account, ack })).entries;
+  },
   async syncNativePlaybackContext(payload: NativePlaybackContextPayload) {
     if (Capacitor.isNativePlatform()) {
       return EchoPlayerNative.syncNativePlaybackContext(payload).catch(() => {});
     }
   },
-  async syncFullQueueCatalog(tracks: NativeCatalogTrackPayload[], currentIndex: number) {
+  async syncFullQueueCatalog(tracks: NativeCatalogTrackPayload[], currentIndex: number, stopAfterCurrent = false, shuffleOrder: number[] = []) {
     if (Capacitor.isNativePlatform()) {
-      return EchoPlayerNative.syncFullQueueCatalog({ tracks, currentIndex }).catch(() => {});
+      return EchoPlayerNative.syncFullQueueCatalog({ tracks, currentIndex, stopAfterCurrent, shuffleOrder }).catch(() => {});
     }
   },
   async syncCarBrowseCollections(
@@ -766,9 +779,9 @@ export const echoPlayer = {
   async setLiveLyric(line: string) {
     if (Capacitor.isNativePlatform()) return EchoPlayerNative.setLiveLyric({ line }).catch(() => {});
   },
-  async setNativeLiveLyricSyncEnabled(enabled: boolean) {
+  async setNativeLiveLyricSyncEnabled(enabled: boolean, colorOs = true) {
     if (Capacitor.isNativePlatform()) {
-      return EchoPlayerNative.setNativeLiveLyricSyncEnabled({ enabled: Boolean(enabled) }).catch(() => {});
+      return EchoPlayerNative.setNativeLiveLyricSyncEnabled({ enabled: Boolean(enabled), colorOs }).catch(() => {});
     }
   },
   async setBluetoothCarLyrics(enabled: boolean) {
@@ -792,9 +805,10 @@ export const echoPlayer = {
     }>,
     offsetMs = 0,
     showTranslation = true,
+    trackSeq?: number,
   ) {
     if (Capacitor.isNativePlatform()) {
-      return EchoPlayerNative.setDesktopLyricsTimeline({ lines, offsetMs, showTranslation }).catch(() => {});
+      return EchoPlayerNative.setDesktopLyricsTimeline({ lines, offsetMs, showTranslation, trackSeq }).catch(() => {});
     }
   },
   async setEqPreset(preset: EqPresetId) {

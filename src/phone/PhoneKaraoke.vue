@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, type UnwrapNestedRefs } from 'vue';
+import { computed, type UnwrapNestedRefs } from 'vue';
+import PhoneOriginal from './PhoneOriginal.vue';
 import { Icon } from '@iconify/vue';
 import mic from '@iconify/icons-tabler/microphone-2';
 import { usePlayerStore } from '@/stores/player';
@@ -17,23 +18,6 @@ const status = computed(() => {
   if (k.status === 'unavailable' || !k.available) return '本曲暂用原声，下一首继续 K 歌';
   return '等待播放';
 });
-function hold(e: PointerEvent) {
-  if (!e.isPrimary) return;
-  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  void player.holdKaraokeOriginal(true);
-}
-function release() {
-  if (player.karaoke.holding) void player.holdKaraokeOriginal(false);
-}
-onMounted(() => {
-  window.addEventListener('blur', release);
-  document.addEventListener('visibilitychange', release);
-});
-onBeforeUnmount(() => {
-  window.removeEventListener('blur', release);
-  document.removeEventListener('visibilitychange', release);
-  release();
-});
 </script>
 
 <template>
@@ -48,8 +32,7 @@ onBeforeUnmount(() => {
         @click="mix.apply(Number(level), 100)">{{ label }}</button>
     </div>
     <div class="hint" aria-live="polite">
-      <button v-if="mix.enabled && player.karaoke.status === 'active'" class="hold" @contextmenu.prevent
-        @pointerdown="hold" @pointerup="release" @pointercancel="release" @lostpointercapture="release">{{ status }}</button>
+      <PhoneOriginal v-if="mix.enabled && player.karaoke.status === 'active'" class="hold">{{ status }}</PhoneOriginal>
       <template v-else>{{ status }}
         <button v-if="mix.enabled && player.karaoke.status === 'unavailable' && player.karaoke.available" @click="mix.retry">重试</button>
       </template>

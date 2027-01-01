@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAndroidRuntime } from '@/platform/runtime';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
@@ -872,7 +873,7 @@ watch(
                 <button
                   type="button"
                   class="py-2.5 px-1.5 rounded-[16px] bg-[var(--bg-card)] border-0 flex flex-col items-center justify-center gap-1 shadow-xs am-tap"
-                  @click="openPoster"
+                  v-if="!isAndroidRuntime()" @click="openPoster"
                 >
                   <Icon :icon="iconPhoto" class="w-4.5 h-4.5 am-accent-text" />
                   <span class="text-[11px] font-semibold text-[var(--text-primary)] truncate max-w-full">

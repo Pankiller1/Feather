@@ -18,6 +18,8 @@ import { isDesktopUiMode } from '@/platform/runtime';
 import { extractAccountFromLogin, isKugouRiskControlResponse, kugouApi } from '@/services/kugou/kugouEngine';
 import PureToneMark from './PureToneMark.vue';
 
+defineProps<{ phone?:boolean }>();
+
 const ui = useUiStore();
 const accounts = useAccountsStore();
 const plugins = usePluginsStore();
@@ -78,6 +80,7 @@ watch(
   (open) => {
     errorMsg.value = '';
     riskRescue.value = null;
+    if (open) dragSheet.reset();
     if (!open) {
       stopAllPolling();
       wxStatusText.value = '';
@@ -411,41 +414,47 @@ async function handleOpenKugouH5() {
   <Transition name="lg-modal" appear>
     <div
       v-if="ui.loginModalOpen"
+      :class="{ 'phone-shade':phone }"
       class="fixed inset-0 z-[90] flex flex-col justify-end lg-scrim"
       @click="ui.loginModalOpen = false"
     >
       <div class="lg-sheet-slide" @click.stop>
         <div
-          class="lg-sheet-panel rounded-t-[28px] px-5 pt-2 pb-[calc(var(--safe-bottom)+24px)] max-h-[88vh] am-scroll"
+          :ref="dragSheet.setSheetEl"
+          :class="phone ? 'lg-sheet-panel phone-sheet phone-surface' : 'lg-sheet-panel rounded-t-[28px] px-5 pt-2 pb-[calc(var(--safe-bottom)+24px)] max-h-[88vh] am-scroll'"
           :style="dragSheet.sheetStyle.value"
+          role="dialog" aria-modal="true" aria-label="登录酷狗账号" @keydown.esc="ui.loginModalOpen = false"
         >
         <div
-          class="touch-none pt-1 pb-3"
+          :class="phone ? 'sheet-head' : 'touch-none pt-1 pb-3'"
           @touchstart="dragSheet.onHandleTouchStart"
           @touchmove="dragSheet.onHandleTouchMove"
           @touchend="dragSheet.onHandleTouchEnd"
-          @touchcancel="dragSheet.onHandleTouchEnd"
+          @touchcancel="dragSheet.reset"
         >
-          <div class="w-11 h-1.5 rounded-full bg-[var(--text-tertiary)]/55 mx-auto" />
+          <div v-if="phone" class="sheet-handle" aria-hidden="true" />
+          <div v-else class="w-11 h-1.5 rounded-full bg-[var(--text-tertiary)]/55 mx-auto" />
         </div>
 
-        <div class="flex items-center justify-between mb-4">
+        <div :class="phone ? 'sheet-title mb-4' : 'flex items-center justify-between mb-4'">
           <div class="flex items-center gap-3">
             <PureToneMark :size="38" />
             <div>
               <h2 class="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">登录酷狗账号</h2>
-              <p class="text-[12px] text-[var(--text-secondary)] mt-0.5">Feather本地直连 · 支持多号独立领 VIP</p>
+              <p class="text-[12px] text-[var(--text-secondary)] mt-0.5">{{ phone ? '支持多账号独立领取 VIP' : 'Feather本地直连 · 支持多号独立领 VIP' }}</p>
             </div>
           </div>
           <button
             type="button"
             class="w-9 h-9 rounded-full bg-[var(--bg-subtle)] border-0 flex items-center justify-center text-[var(--text-primary)] am-tap"
+            :class="{ 'sheet-close':phone }" aria-label="关闭"
             @click="ui.loginModalOpen = false"
           >
             <Icon :icon="iconX" class="w-4 h-4" />
           </button>
         </div>
 
+        <div :class="phone ? 'sheet-body' : 'contents'">
         <!-- 4-Way Segmented Control -->
         <div class="grid grid-cols-4 p-1 rounded-2xl bg-[var(--bg-subtle)] mb-5">
           <button
@@ -498,7 +507,7 @@ async function handleOpenKugouH5() {
                 @click="handleOneTapWeChat('share')"
               >
                 <Icon :icon="iconSend" class="w-4 h-4 text-[#07C160]" />
-                <span>发送到微信「文件传输助手」长按识别</span>
+                <span>{{ phone ? '发给文件传输助手，长按识别' : '发送到微信「文件传输助手」长按识别' }}</span>
               </button>
             </template>
             <template v-else>
@@ -712,6 +721,7 @@ async function handleOpenKugouH5() {
             提示：酷狗对新设备密码登录风控较严，如遇验证建议优先使用「微信」「酷狗扫码」或「验证码」登录。
           </p>
         </form>
+        </div>
         </div>
       </div>
     </div>
