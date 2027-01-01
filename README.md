@@ -1,8 +1,9 @@
 <p align="center">
-  <img src="design/feather-air/line/Feather.png" width="96" alt="Feather">
+  <img src="src-tauri/icons/128x128@2x.png" width="96" alt="Feather (黑黄)">
+  <img src="src-tauri/icons/white-red-256.png" width="96" alt="Feather (白红)">
 </p>
 
-<h1 align="center">Feather</h1>
+<h1 align="center">Feather 羽·音</h1>
 
 <p align="center">支持沉浸式歌词、黑胶唱片与双轨 K 歌的音乐播放器</p>
 
