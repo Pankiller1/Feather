@@ -29,6 +29,9 @@ describe('Desktop setting search', () => {
     expect(first('桌寵')).toBe('xiaoyu');
     expect(first('desktop pet')).toBe('xiaoyu');
     expect(first('音你而在')).toBe('stageLayout');
+    expect(first('一眼万年')).toBe('stageLayout');
+    expect(first('黑色幽默')).toBe('stageLayout');
+    expect(first('独家记忆')).toBe('stageLayout');
     expect(first('沉浸舞台 排序')).toBe('stageLayout');
     expect(first('Endless Rain')).toBe('stageLayout');
     expect(first('无缝衔接')).toBe('transitionMode');

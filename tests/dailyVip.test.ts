@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { claimDailyVip } from '@/services/kugou/dailyVip';
+import { claimDailyVip, dailyVipState } from '@/services/kugou/dailyVip';
 
 const { route, saved } = vi.hoisted(() => ({ route: vi.fn(), saved: new Map() }));
 vi.mock('@/services/kugou/kugouEngine', () => ({ callKugouRoute: route }));
@@ -34,6 +34,8 @@ it('respects persisted claims and disabled sessions', async () => {
   saved.set('kugou.dailyVip.v1.c', { day: '2026-06-02', retryAt: 0 });
   await claim('c');
   await claim('d', () => false);
+  expect(dailyVipState('c')).toBe('done');
+  expect(dailyVipState('d')).toBe('waiting');
   expect(route).not.toHaveBeenCalled();
 });
 
@@ -56,6 +58,7 @@ it('recognizes an already claimed response and still requests the upgrade', asyn
 it('waits twelve hours after a verification challenge without attempting upgrade', async () => {
   route.mockResolvedValueOnce({ status: 200, body: { error_code: 20028 } });
   expect(await claim('g')).toBe(false);
+  expect(dailyVipState('g')).toBe('verify');
   vi.advanceTimersByTime(11 * 3600_000);
   await claim('g');
   expect(route).toHaveBeenCalledTimes(1);

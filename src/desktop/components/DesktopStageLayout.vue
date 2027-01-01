@@ -61,9 +61,9 @@ function endDrag(event: PointerEvent) {
 
 <template>
   <div class="stage-layout" data-stage-layout @keydown.space.stop>
-    <p>{{ tr('拖动调整顺序。勾选的舞台可直接切换，其余收在「更多舞台」。',
-      '拖曳調整順序。勾選的舞台可直接切換，其餘收在「更多舞台」。',
-      'Drag to reorder. Checked stages appear first. Find the rest in More stages.') }}</p>
+    <p>{{ tr('舞台菜单只显示勾选的舞台。拖动可调整顺序。',
+      '舞台選單只顯示勾選的舞台。拖曳可調整順序。',
+      'Only checked stages appear in the stage menu. Drag to reorder.') }}</p>
     <div ref="rows" :class="{ dragging: drag }">
       <div v-for="(mode, i) in settings.desktopStageLayout" :key="mode.id"
         class="stage-row" :class="{ moving: drag?.from === i }" :style="rowStyle(i)" :data-stage-row="mode.id">

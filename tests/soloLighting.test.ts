@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { SOLO_REFLECTION_DELAYS, soloLightTime, soloWordOpacity } from '@/utils/soloLighting';
+import { describe, expect, it, vi } from 'vitest';
+import { randomSoloLighting, soloLightingOf, SOLO_REFLECTION_DELAYS, soloLightTime, soloWordOpacity } from '@/utils/soloLighting';
 
 const words = [
   { text: '星', startMs: 1000, durationMs: 1300 },
@@ -14,6 +14,26 @@ function levels(now: number, delay = 0) {
 }
 
 describe('Solo lyric brightness', () => {
+  it('randomizes every slider on its own ticks, including both endpoints', () => {
+    const random = vi.spyOn(Math, 'random');
+    try {
+      let previous = soloLightingOf();
+      for (const sample of [0, 1 - Number.EPSILON, .5, .5, 0, 0]) {
+        random.mockReturnValue(sample);
+        const next = randomSoloLighting(previous);
+        expect(next).toEqual(soloLightingOf(next));
+        expect(next.angle).not.toBe(previous.angle);
+        expect(next.length).not.toBe(previous.length);
+        expect(next.brightness).not.toBe(previous.brightness);
+        if (sample > .99) expect(next).toEqual({ angle: 46, length: 2.1, brightness: 80 });
+        previous = next;
+      }
+      expect(previous).toEqual({ angle: -45, length: .86, brightness: 26 });
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   it('keeps a long syllable at full brightness as the next words begin', () => {
     const level = (ms: number) => soloWordOpacity(words[0], ms, true);
     expect(level(800)).toBeGreaterThan(0);

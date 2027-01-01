@@ -738,6 +738,20 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
     }
 
     @PluginMethod
+    fun karaokeCommand(call: PluginCall) {
+        val reply = { ok: Boolean -> call.resolve(JSObject().put("ok", ok)) }
+        ensureServiceBound(onTimeout = { reply(false) }) { svc ->
+            svc.karaokeCommand(
+                call.getString("action").orEmpty(), call.getInt("trackSeq") ?: -1,
+                call.getInt("sessionId") ?: -1, call.getString("url").orEmpty(),
+                call.getDouble("bytes")?.toLong() ?: 0L,
+                call.getDouble("vocal")?.toFloat() ?: 1f,
+                call.getDouble("accompaniment")?.toFloat() ?: 1f, reply,
+            )
+        }
+    }
+
+    @PluginMethod
     fun swapTrackVariantStream(call: PluginCall) {
         val url = call.getString("url")?.trim().orEmpty()
         if (url.isEmpty()) {
@@ -1204,6 +1218,11 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                 .put("ended", ended)
                 .put("trackSeq", trackSeq),
         )
+    }
+
+    override fun onKaraokeError(trackSeq: Int, sessionId: Int) {
+        notifyListeners("playerError", JSObject().put("code", "KARAOKE_DECODE_ERROR")
+            .put("message", "双轨播放失败").put("trackSeq", trackSeq).put("sessionId", sessionId))
     }
 
     override fun onError(code: String, message: String, trackSeq: Int) {

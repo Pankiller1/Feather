@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feather · 回响卡片预览</title>
+<body class="is-desktop-mode">
+<div id="app" style="width:min(1040px,100%);height:100vh;margin:auto;container:dtstage / size"></div>
+<script type="module">
+  import '@/polyfills/setupGlobals';
+  import '@/styles/apple-music.css';
+  import '@/styles/apple-native-glass.css';
+  import '@/desktop/desktop-glass.css';
+  import {createApp,h} from 'vue';
+  import {createPinia} from 'pinia';
+  import {createMemoryHistory,createRouter} from 'vue-router';
+  import {echoSystem} from '@/native/echoSystem';
+  import ReplayDelivery from '@/components/ReplayDelivery.vue';
+  import {sampleMonths} from '@/desktop/echo/sample';
+  import DesktopEchoCardsView from '@/desktop/views/DesktopEchoCardsView.vue';
+
+  // The optional ?fixture exercises archive loading and poster export in memory.
+  // Never read a listening record or save a file from the preview.
+  echoSystem.kvGetJson = async (key,fallback) => location.search==='?fixture' && key==='echo.cards.v1' ? sampleMonths() : fallback;
+  echoSystem.saveImageToGallery = async (src) => {
+    const dialog=document.createElement('dialog'), poster=new Image();
+    dialog.style.cssText='margin:auto;max-height:100vh;background:transparent;cursor:pointer';
+    poster.src=src;
+    poster.style.maxHeight='85vh';
+    poster.style.maxWidth='94vw';
+    poster.alt='海报预览';
+    dialog.append(poster);
+    document.body.append(dialog);
+    dialog.showModal();
+    dialog.onclick=()=>dialog.remove();
+    return true;
+  };
+  echoSystem.kvSetJson = async () => {};
+  const app = createApp({render:()=>[h(ReplayDelivery,{desktopMode:true}),h(DesktopEchoCardsView)]});
+  app.use(createPinia());
+  app.use(createRouter({history:createMemoryHistory(),routes:[{path:'/',component:DesktopEchoCardsView}]}));
+  app.mount('#app');
+</script>
+</body>
+</html>

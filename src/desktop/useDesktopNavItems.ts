@@ -23,6 +23,7 @@ export function useDesktopNavItems() {
       { id: 'recent', label: t('desktop.nav.recent') },
       { id: 'record', label: tr('听歌档案', '聽歌檔案', 'Listening history') },
       { id: 'replay', label: t('desktop.nav.replay') },
+      { id: 'echo-cards', label: tr('回响卡片', '回響卡片', 'Echo Cards') },
     ] as const;
     return items.filter(item => sidebarItemAvailable(platform, item.id))
       .map(item => ({ ...item, locked: sidebarItemLocked(item.id) }));

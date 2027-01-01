@@ -3,7 +3,7 @@ pub mod convolver;
 pub mod decoder;
 pub mod dsd;
 pub mod dsp;
-mod karaoke;
+use feather_karaoke_core as karaoke;
 pub mod karaoke_session;
 pub mod loudness;
 pub mod mixer;

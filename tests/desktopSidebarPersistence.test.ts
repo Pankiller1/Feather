@@ -41,7 +41,7 @@ describe('Desktop sidebar visibility persistence', () => {
     const settings = useSettingsStore();
     await settings.hydrate();
     activateMusicScope('netease', '8');
-    expect(settings.desktopSidebarOrder).toEqual(['daily', 'home', 'roam', 'rankings', 'new-songs', 'library', 'mixes', 'local', 'record']);
+    expect(settings.desktopSidebarOrder).toEqual(['daily', 'home', 'roam', 'rankings', 'new-songs', 'library', 'mixes', 'local', 'record', 'echo-cards']);
     expect(settings.desktopPinnedNavIds).toEqual(['daily']);
     expect(settings.desktopHiddenSidebarItems).toEqual(['rankings', 'local', 'playlists']);
     expect(settings.isDesktopSidebarItemVisible('fm')).toBe(false);

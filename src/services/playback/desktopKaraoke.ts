@@ -1,5 +1,6 @@
 import { computed, reactive, shallowRef, watch } from 'vue';
-import { isDesktopRuntime } from '@/platform/runtime';
+import { isAndroidRuntime, isDesktopRuntime } from '@/platform/runtime';
+import { androidKaraokeBridge } from '@/native/echoPlayer';
 import { tauriPlayerBridge } from '@/platform/tauriBridges';
 import { canUseKugou, getScopeRevision } from '@/services/providers/context';
 import { canRequestKaraoke, KaraokeSourceError, kugouApi } from '@/services/kugou/kugouEngine';
@@ -39,6 +40,7 @@ export function createDesktopKaraoke(
   hasDecoder: () => boolean,
   currentLyrics: () => ParsedLyrics | null = () => null,
 ) {
+  const bridge = isAndroidRuntime() ? androidKaraokeBridge : tauriPlayerBridge;
   const state = reactive({
     status: 'off' as KaraokeStatus,
     failure: '' as Failure | '',
@@ -46,6 +48,12 @@ export function createDesktopKaraoke(
   });
   let counter = 0;
   let session: Session | undefined;
+  let upcoming: {
+    song: Song;
+    scope: number;
+    expires: number;
+    source: ReturnType<typeof kugouApi.resolveKaraokeSource>;
+  } | undefined;
   const ktv = shallowRef<KtvTrack>();
   const supplement = shallowRef<ParsedLyrics | null>(null);
   const singing = shallowRef<ParsedLyrics | null>(null);
@@ -81,7 +89,7 @@ export function createDesktopKaraoke(
 
   const karaoke = computed(() => {
     const song = currentSong();
-    const available = !!song && isDesktopRuntime() &&
+    const available = !!song && (isDesktopRuntime() || isAndroidRuntime()) &&
       (canRequestKaraoke(song) || (!canUseKugou() && ktv.value?.song === song)) &&
       (session !== undefined || hasDecoder());
     return { ...state, available };
@@ -103,7 +111,7 @@ export function createDesktopKaraoke(
       state.vocal = 100;
       state.accompaniment = 100;
     }
-    if (old?.native) return tauriPlayerBridge.exitKaraoke(old.seq, old.id).catch(() => {});
+    if (old?.native) return bridge.exitKaraoke(old.seq, old.id).catch(() => {});
   }
 
   function exitKaraoke() {
@@ -112,6 +120,31 @@ export function createDesktopKaraoke(
 
   function karaokeFailed(id?: number, failure: Failure = 'decode') {
     if (session && (id === undefined || id === session.id)) return finish('unavailable', failure);
+  }
+
+  // Resolve only the next recording's URL. Never start a second player or persist
+  // the result. Consume once so that a manual retry always gets a fresh URL.
+  function prepareNextKaraoke(song: Song | null) {
+    if (!song || !isAndroidRuntime() || !canRequestKaraoke(song)) {
+      upcoming = undefined;
+      return;
+    }
+    const scope = getScopeRevision();
+    if (upcoming?.song === song && upcoming.scope === scope && upcoming.expires > Date.now()) return;
+    const source = kugouApi.resolveKaraokeSource(song);
+    upcoming = { song, scope, expires: Date.now() + 45_000, source };
+    void source.catch(() => {
+      if (upcoming?.source === source) upcoming = undefined;
+    });
+  }
+
+  function resolveKaraokeSource(song: Song) {
+    const next = upcoming;
+    if (next?.song === song) {
+      upcoming = undefined;
+      if (next.scope === getScopeRevision() && next.expires > Date.now()) return next.source;
+    }
+    return kugouApi.resolveKaraokeSource(song);
   }
 
   // Only one gain IPC is outstanding. Rapid slider events and V down/up are
@@ -123,7 +156,7 @@ export function createDesktopKaraoke(
       let revision: number;
       do {
         revision = s.revision;
-        const ok = await tauriPlayerBridge.setKaraokeMix(s.seq, s.id,
+        const ok = await bridge.setKaraokeMix(s.seq, s.id,
           state.holding ? 1 : state.vocal / 100, state.holding ? 1 : state.accompaniment / 100);
         if (!ok && state.status === 'active' && current(s)) return karaokeFailed();
       } while (current(s) && s.revision !== revision);
@@ -139,7 +172,7 @@ export function createDesktopKaraoke(
     try {
       const prepared = await Promise.race([
         s.track ? s.track.prepare(() => current(s))
-          : kugouApi.resolveKaraokeSource(song).then(source => source && { source, lyrics: null }),
+          : resolveKaraokeSource(song).then(source => source && { source, lyrics: null }),
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 12000); }),
       ]);
       clearTimeout(timer);
@@ -147,10 +180,10 @@ export function createDesktopKaraoke(
       if (!prepared) return karaokeFailed(s.id, 'source');
       s.native = true;
       const revision = s.revision;
-      await tauriPlayerBridge.startKaraoke(s.seq, s.id, prepared.source, state.vocal / 100, state.accompaniment / 100);
+      await bridge.startKaraoke(s.seq, s.id, prepared.source, state.vocal / 100, state.accompaniment / 100);
       if (!current(s)) {
         // A close may have raced the async command before native registration.
-        await tauriPlayerBridge.exitKaraoke(s.seq, s.id);
+        await bridge.exitKaraoke(s.seq, s.id);
         return;
       }
       singing.value = prepared.lyrics;
@@ -187,5 +220,5 @@ export function createDesktopKaraoke(
     return send(session);
   }
 
-  return { karaoke, ktvLyrics, enterKtvStage, setKaraokeMix, holdKaraokeOriginal, exitKaraoke, karaokeFailed };
+  return { karaoke, ktvLyrics, enterKtvStage, prepareNextKaraoke, setKaraokeMix, holdKaraokeOriginal, exitKaraoke, karaokeFailed };
 }

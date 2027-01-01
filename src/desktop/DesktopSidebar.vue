@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
+import iconCards from '@iconify/icons-tabler/cards';
 import { navGroups } from './sidebarLayout';
 import { useDesktopNavItems } from './useDesktopNavItems';
 import DesktopSearchPopover from './DesktopSearchPopover.vue';
@@ -155,6 +156,7 @@ const destinations = {
   recent: { path: '/recent', icon: iconClock },
   record: { path: '/desktop/replay', icon: iconChartBar },
   replay: { path: '/desktop/replay', icon: iconChartBar },
+  'echo-cards': { path: '/desktop/echo-cards', icon: iconCards },
 };
 
 const sections = computed(() => {

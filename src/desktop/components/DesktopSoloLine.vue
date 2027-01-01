@@ -68,19 +68,22 @@ defineProps<{
 
 .dt-solo-reflection {
   position: absolute;
-  top: calc(100% + 2px);
+  top: calc(100% - 0.055em);
   left: 0;
   right: 0;
-  color: color-mix(in srgb, var(--solo-light) 39%, transparent);
-  transform: scaleY(-1);
-  filter: blur(0.014em);
-  mask-image: linear-gradient(to top, black 0.09em, #0009 0.24em, transparent 0.58em);
+  color: var(--solo-light);
+  /* Keep the last baseline on the floor, even when the lyric wraps. */
+  transform-origin: 50% 0;
+  transform: skewX(var(--solo-angle)) scaleY(calc(-1 * var(--solo-length))) translateY(-100%);
+  opacity: var(--solo-brightness);
+  filter: blur(0.013em);
+  mask-image: linear-gradient(to top, black, #000d 0.19em, #0008 0.42em, #0003 0.75em, transparent 1.02em);
 }
 
 .dt-solo-reflection.is-far {
-  color: var(--solo-light);
-  filter: blur(0.092em);
-  mask-image: linear-gradient(to top, transparent 0.02em, #0004 0.3em, #0002 0.61em, transparent 1.1em);
+  opacity: calc(var(--solo-brightness) * 0.7);
+  filter: blur(0.069em);
+  mask-image: linear-gradient(to top, #0003, #000c 0.32em, #0008 0.59em, #0003 0.92em, transparent 1.16em);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -90,6 +93,10 @@ defineProps<{
 
   .dt-solo-stage.has-motion .dt-solo-reflection.is-far {
     transition-delay: 140ms, 0s;
+  }
+
+  .dt-solo-stage.is-adjusting .dt-solo-reflection {
+    transition: none;
   }
 
   .dt-solo-stage.has-motion .dt-solo-line-enter-from .dt-solo-reflection {

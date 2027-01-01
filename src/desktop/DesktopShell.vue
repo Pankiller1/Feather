@@ -67,7 +67,7 @@ const connect = useConnectStore();
 const { t } = useI18n();
 const platforms = usePlatformsStore();
 const readyForConnect = computed(() => canUseKugou() && !platforms.switching && plugins.hasDeviceConnectCapability);
-const sharedPage = (name: unknown) => name === 'desktop-local' || name === 'desktop-settings' || name === 'desktop-mixes' || name === 'new-songs';
+const sharedPage = (name: unknown) => name === 'desktop-local' || name === 'desktop-settings' || name === 'desktop-mixes' || name === 'desktop-echo-cards' || name === 'new-songs';
 const DesktopNeteaseRoam = defineAsyncComponent(() => import('./netease/NeteaseRoam.vue'));
 const DesktopNeteaseView = defineAsyncComponent(() => import('./views/DesktopNeteaseView.vue'));
 const DesktopNeteaseLibraryDialog = defineAsyncComponent(() => import('./components/DesktopNeteaseLibraryDialog.vue'));

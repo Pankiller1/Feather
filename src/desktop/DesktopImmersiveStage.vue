@@ -2,7 +2,6 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { Icon } from '@iconify/vue';
 import iconChevronDown from '@iconify/icons-tabler/chevron-down';
-import iconChevronRight from '@iconify/icons-tabler/chevron-right';
 import iconArrowsMaximize from '@iconify/icons-tabler/arrows-maximize';
 import iconArrowsMinimize from '@iconify/icons-tabler/arrows-minimize';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
@@ -18,6 +17,8 @@ import iconMusic from '@iconify/icons-tabler/music';
 import iconSparkles from '@iconify/icons-tabler/sparkles';
 import iconPhoto from '@iconify/icons-tabler/photo';
 import iconCheck from '@iconify/icons-tabler/check';
+import iconEdit from '@iconify/icons-tabler/edit';
+import { getTrackKey } from '@/services/playback/trackUtils';
 import iconQuote from '@iconify/icons-tabler/quote';
 import iconDisc from '@iconify/icons-tabler/disc';
 import DesktopVinylDeck from './components/DesktopVinylDeck.vue';
@@ -39,9 +40,10 @@ import DesktopSpectrumVisualizer from './components/DesktopSpectrumVisualizer.vu
 import DesktopCoverRailStage from './DesktopCoverRailStage.vue';
 import { isMacDesktopRuntime } from '@/platform/runtime';
 import { getSoloLyricState, prepareSoloLyrics, prepareSoloWords } from '@/utils/soloLyrics';
-import { soloLightTime } from '@/utils/soloLighting';
+import { soloLightTime, type SoloLighting } from '@/utils/soloLighting';
 import { advanceMonotonicLyricTime } from '@/utils/lyricClock';
 import DesktopRainStage from './components/DesktopRainStage.vue';
+import DesktopDialogueStage from './components/DesktopDialogueStage.vue';
 import DesktopKtvStage from './components/DesktopKtvStage.vue';
 import DesktopKaraokeControls from './components/DesktopKaraokeControls.vue';
 import { stageModeLabels } from './stageLayout';
@@ -51,6 +53,7 @@ import { directionId, sceneAt, stageTint } from './ai/director';
 import { useIntelligence } from './ai/service';
 import { useDesktopText } from './desktopText';
 import DesktopSoloLine from './components/DesktopSoloLine.vue';
+import DesktopSoloLighting from './components/DesktopSoloLighting.vue';
 import DesktopTheaterLine from './components/DesktopTheaterLine.vue';
 import { useDesktopStore, type DesktopImmersiveMode } from './desktopState';
 import { useScrubPreview } from './useScrubPreview';
@@ -79,8 +82,6 @@ const stageAudioFxOpen = ref(false);
 const karaokeOpen = ref(false);
 const stageLyricAppearanceOpen = ref(false);
 const stageModeMenuOpen = ref(false);
-type StageMenuPage = 'quick' | 'more';
-const stageModePage = ref<StageMenuPage>('quick');
 const stageModeMenu = ref<HTMLElement | null>(null);
 const stageModeTrigger = ref<HTMLButtonElement | null>(null);
 const ai = useIntelligence();
@@ -98,6 +99,10 @@ const vinylLyricsOpen = ref(false);
 const vinylDeck = ref<InstanceType<typeof DesktopVinylDeck>>();
 const vinylPreview = ref<number | null>(null);
 const isRain = computed(() => desktop.immersiveMode === 'rain');
+const isDialogue = computed(() => desktop.immersiveMode === 'dialogue');
+const dialogueStage = ref<InstanceType<typeof DesktopDialogueStage>>();
+const dialogueTrack = computed(() => player.currentSong ? getTrackKey(player.currentSong) : '');
+const isSolo = computed(() => desktop.immersiveMode === 'solo');
 const isKtv = computed(() => desktop.immersiveMode === 'ktv');
 const showKaraoke = computed(() => desktop.immersiveOpen && isKtv.value &&
   (online.value || player.currentSong?.platform === 'netease') && player.karaoke.available);
@@ -142,7 +147,7 @@ let rafId: number | null = null;
 let postSeekLockUntil = 0;
 let postSeekTargetMs = 0;
 const useLyricClock = computed(() =>
-  desktop.immersiveMode === 'solo' || desktop.immersiveMode === 'theater' || isKtv.value || isRain.value,
+  desktop.immersiveMode === 'solo' || desktop.immersiveMode === 'theater' || isKtv.value || isRain.value || isDialogue.value,
 );
 let lyricResume: { at: number; positionMs: number } | null = null;
 
@@ -302,12 +307,8 @@ function onStageEscapeCapture(e: KeyboardEvent) {
     return;
   }
   if (stageModeMenuOpen.value) {
-    if (stageModePage.value === 'quick') {
-      stageModeMenuOpen.value = false;
-      stageModeTrigger.value?.focus();
-    } else {
-      showStagePage('quick');
-    }
+    stageModeMenuOpen.value = false;
+    stageModeTrigger.value?.focus();
     e.stopImmediatePropagation();
     e.preventDefault();
     return;
@@ -355,24 +356,14 @@ onUnmounted(() => {
 });
 
 const activeStageModeLabel = computed(() => t(stageModeLabels[desktop.immersiveMode]));
-const quickModes = computed(() => settings.desktopStageLayout.filter(mode => mode.quick));
-const moreModes = computed(() => settings.desktopStageLayout.filter(mode => !mode.quick));
-const stageModes = computed(() => stageModePage.value === 'more' ? moreModes.value : quickModes.value);
-const moreLabel = computed(() => tr('更多舞台', '更多舞台', 'More stages'));
-
-function showStagePage(page: StageMenuPage) {
-  const previous = stageModePage.value;
-  stageModePage.value = page;
-  nextTick(() => {
-    const menu = stageModeMenu.value;
-    if (!menu) return;
-    menu.scrollTop = 0;
-    if (!keyboardNavigation) return;
-    const back = page === 'quick' && previous === 'more'
-      ? menu.querySelector<HTMLButtonElement>('[data-stage-more]') : null;
-    (back ?? menu.querySelector<HTMLButtonElement>('[aria-selected="true"]') ?? menu.querySelector('button'))?.focus();
-  });
-}
+const coverStyles = computed(() => ({
+  gallery: tr('长廊', '長廊', 'Gallery'),
+  sealed: tr('封存', '封存', 'Sleeves'),
+}));
+const stageModes = computed(() => settings.desktopStageLayout.filter(mode => mode.quick));
+watch(stageModes, modes => {
+  if (!modes.length) stageModeMenuOpen.value = false;
+});
 
 function stepStageMenu(event: KeyboardEvent, step: number) {
   const menu = stageModeMenu.value;
@@ -383,8 +374,14 @@ function stepStageMenu(event: KeyboardEvent, step: number) {
 }
 
 function toggleStageModeMenu() {
+  if (!stageModes.value.length) return;
   stageModeMenuOpen.value = !stageModeMenuOpen.value;
-  if (stageModeMenuOpen.value) showStagePage('quick');
+  if (stageModeMenuOpen.value && keyboardNavigation) {
+    nextTick(() => {
+      const menu = stageModeMenu.value;
+      (menu?.querySelector<HTMLButtonElement>('[aria-selected="true"]') ?? menu?.querySelector('button'))?.focus();
+    });
+  }
   stageAudioFxOpen.value = false;
   stageLyricAppearanceOpen.value = false;
   wakeHud();
@@ -491,6 +488,16 @@ const soloLyric = computed(() => getSoloLyricState(soloTimeline.value, soloPosit
 
 const soloWords = computed(() => soloLyric.value ? prepareSoloWords(soloLyric.value) : []);
 const soloLightMs = computed(() => soloLightTime(soloWords.value, soloPositionMs.value, stageMotion.value));
+const soloPreview = ref<SoloLighting>();
+const soloLightStyle = computed(() => {
+  const { angle, length, brightness } = soloPreview.value ?? settings.soloLighting;
+  return {
+    '--solo-angle': angle + 'deg',
+    '--solo-length': length,
+    '--solo-brightness': brightness / 100,
+    '--solo-pool': (50 + angle * .15) + '%',
+  };
+});
 
 // Keep the same ambient lightness levels without the app's fallback blue.
 const neutralSoloPalette: CoverPalette = {
@@ -853,11 +860,11 @@ function onScrubCancel() {
         </Transition>
       </div>
       <FluidCoverBackground
-        v-else-if="desktop.immersiveMode !== 'vinyl' && !isKtv && !isRain"
+        v-else-if="desktop.immersiveMode !== 'vinyl' && !isRain"
         :class="{ 'dt-gallery-background': desktop.immersiveMode === 'covers' }"
         :colors="stagePalette.fluidColors"
         :palette="stagePalette"
-        :active="desktop.immersiveOpen || leavingStage"
+        :active="(desktop.immersiveOpen || leavingStage) && (!(isKtv || isDialogue) || stageMotion)"
         :static-mode="!stageContentReady"
       />
 
@@ -870,8 +877,7 @@ function onScrubCancel() {
         aria-hidden="true"
       />
 
-      <!-- KTV applies the cue through its luminance-limited Flow palette. -->
-      <div v-if="scene && !isKtv" class="dt-direction" aria-hidden="true" :class="{ moving: stageMotion }">
+      <div v-if="scene" class="dt-direction" aria-hidden="true" :class="{ moving: stageMotion }">
         <div :style="lighting" />
       </div>
 
@@ -882,7 +888,7 @@ function onScrubCancel() {
         :class="[
           hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none',
           needsMacTrafficInset ? 'pl-[96px]' : 'pl-7',
-          { 'dt-compact-hud': ['covers', 'studio', 'vinyl', 'centered', 'ktv', 'rain'].includes(desktop.immersiveMode) },
+          { 'dt-compact-hud': ['covers', 'studio', 'vinyl', 'centered', 'ktv', 'rain', 'dialogue'].includes(desktop.immersiveMode) },
         ]"
         data-stage-hud
         data-tauri-drag-region
@@ -897,28 +903,56 @@ function onScrubCancel() {
           <span>{{ t('desktop.stage.collapse') }}</span>
         </button>
 
-        <div class="relative" @mousedown.stop @click.stop @keydown.space.stop>
+        <div class="relative flex items-center gap-2" @keydown.space.stop>
           <button
             ref="stageModeTrigger"
             type="button"
-            class="h-9 px-4 rounded-full border backdrop-blur-xl text-white text-[13px] font-semibold flex items-center gap-2 cursor-pointer transition-all dt-spring-press"
+            class="h-9 px-4 rounded-full border backdrop-blur-xl text-white text-[13px] font-semibold flex items-center gap-2 enabled:cursor-pointer disabled:cursor-default transition-all dt-spring-press"
             :class="
               stageModeMenuOpen
                 ? 'border-white/35 bg-white/22 shadow-lg'
-                : 'border-white/16 bg-white/10 hover:bg-white/18'
+                : 'border-white/16 bg-white/10 enabled:hover:bg-white/18'
             "
             aria-haspopup="dialog"
+            :disabled="!stageModes.length"
+            :title="stageModes.length ? undefined : tr('请在设置中勾选舞台', '請在設定中勾選舞台', 'Select stages in Settings')"
             :aria-expanded="stageModeMenuOpen"
             data-stage-mode-trigger
-            @click="toggleStageModeMenu"
+            @mousedown.stop
+            @click.stop="toggleStageModeMenu"
           >
             <span>{{ activeStageModeLabel }}</span>
             <Icon
+              v-if="stageModes.length"
               :icon="iconChevronDown"
               class="w-3.5 h-3.5 transition-transform duration-200"
               :class="{ 'rotate-180': stageModeMenuOpen }"
             />
           </button>
+
+          <button v-if="isDialogue" type="button" data-dialogue-edit aria-haspopup="dialog"
+            :aria-label="tr('对白编辑', '對白編輯', 'Edit dialogue')"
+            class="h-9 px-3 rounded-full border border-white/16 bg-white/10 enabled:hover:bg-white/18 disabled:opacity-40 backdrop-blur-xl text-white text-[13px] font-semibold flex items-center gap-1.5 enabled:cursor-pointer dt-spring-press"
+            :disabled="!dialogueStage?.canEdit" @click="dialogueStage?.openEditor()">
+            <Icon :icon="iconEdit" class="w-4 h-4" />
+            <span>{{ tr('对白编辑', '對白編輯', 'Edit dialogue') }}</span>
+          </button>
+
+          <div
+            v-if="desktop.immersiveMode === 'covers'"
+            class="dt-cover-styles"
+            role="group"
+            :aria-label="tr('封面展示方式', '封面展示方式', 'Cover layout')"
+          >
+            <button
+              v-for="(label, style) in coverStyles"
+              :key="style"
+              type="button"
+              :data-cover-style="style"
+              :aria-pressed="settings.coverStageStyle === style"
+              @click="settings.coverStageStyle = style; wakeHud()"
+            >{{ label }}</button>
+          </div>
 
           <Transition name="dt-popover">
             <div
@@ -928,14 +962,12 @@ function onScrubCancel() {
               role="dialog"
               :aria-label="t('desktop.settings.stageLayout')"
               data-stage-mode-menu
+              @mousedown.stop
+              @click.stop
               @keydown.up.stop.prevent="stepStageMenu($event, -1)"
               @keydown.down.stop.prevent="stepStageMenu($event, 1)"
             >
-              <button v-if="stageModePage === 'more'" type="button" class="stage-menu-action mb-1"
-                :aria-label="t('common.back')" data-stage-back @click="showStagePage('quick')">
-                <Icon :icon="iconChevronRight" class="w-4 h-4 rotate-180" />{{ moreLabel }}
-              </button>
-              <div v-if="stageModes.length" role="listbox" class="space-y-0.5" :aria-label="t('desktop.settings.stageLayout')">
+              <div role="listbox" class="space-y-0.5" :aria-label="t('desktop.settings.stageLayout')">
                 <button
                   v-for="mode in stageModes"
                   :key="mode.id"
@@ -956,13 +988,6 @@ function onScrubCancel() {
                   <Icon v-if="desktop.immersiveMode === mode.id" :icon="iconCheck" class="w-3.5 h-3.5 shrink-0" />
                 </button>
               </div>
-              <button v-if="stageModePage === 'quick' && moreModes.length" type="button" class="stage-menu-action justify-between"
-                data-stage-more @click="showStagePage('more')">
-                {{ moreLabel }}
-                <span class="flex items-center gap-1">
-                  {{ moreModes.length }}<Icon :icon="iconChevronRight" class="w-3.5 h-3.5" />
-                </span>
-              </button>
             </div>
           </Transition>
         </div>
@@ -1010,7 +1035,7 @@ function onScrubCancel() {
           </button>
           <StageDirector v-if="directorOpen" :track="directionKey" :duration="durationMs" :plan="plan"
             :scene="scene" :mode-label="activeStageModeLabel" @seek="seekStage" />
-          <div :class="{ relative: !isKtv }">
+          <div :class="{ relative: !isKtv && !isSolo }">
             <button
               v-if="player.currentSong"
               type="button"
@@ -1020,7 +1045,9 @@ function onScrubCancel() {
                   ? 'border-white/35 bg-white/24 text-white'
                   : 'border-white/16 bg-white/10 hover:bg-white/18 text-white'
               "
-              :title="isKtv || isRain ? t('lyrics.appearance') : '歌词外观（字号 / 字体 / 配色 / 行距 / 对齐）'"
+              :title="isSolo ? tr('聚光灯与倒影','聚光燈與倒影','Spotlight and reflection') :
+                isKtv || isRain || isDialogue ? t('lyrics.appearance') : '歌词外观（字号 / 字体 / 配色 / 行距 / 对齐）'"
+              :aria-expanded="stageLyricAppearanceOpen"
               data-lyric-appearance-btn
               @mousedown.stop
               @click.stop="
@@ -1032,11 +1059,17 @@ function onScrubCancel() {
             >
               Aa
             </button>
-            <div class="absolute z-[40]" :class="isKtv ? 'right-5 top-[60px]' : 'right-0 top-[46px]'">
+            <div class="absolute z-[40]" :class="isKtv || isSolo ? 'right-5 top-[60px]' : 'right-0 top-[46px]'">
+              <Transition v-if="isSolo" name="dt-popover">
+                <DesktopSoloLighting v-if="stageLyricAppearanceOpen" v-model="soloPreview"
+                  @close="stageLyricAppearanceOpen = false; wakeHud()" />
+              </Transition>
               <LyricAppearancePopover
+                v-else
                 :open="stageLyricAppearanceOpen"
                 :ktv="isKtv"
                 :rain="isRain"
+                :dialogue="isDialogue"
                 :poem="desktop.immersiveMode === 'centered'"
                 variant="stage"
                 @close="stageLyricAppearanceOpen = false; wakeHud()"
@@ -1564,14 +1597,18 @@ function onScrubCancel() {
         <div
           v-else-if="desktop.immersiveMode === 'solo'"
           class="dt-solo-stage pointer-events-none"
+          :style="soloLightStyle"
           :class="{
             'has-line': soloLyric?.phase === 'active',
+            'is-adjusting': stageLyricAppearanceOpen,
             'is-playing': player.isPlaying && !player.isBuffering,
             'has-motion': stageMotion,
           }"
           data-stage-solo-view
         >
-          <div class="dt-solo-spotlight" aria-hidden="true" />
+          <div class="dt-solo-spotlight" aria-hidden="true">
+            <div class="dt-solo-beam" />
+          </div>
           <div class="dt-solo-plane">
             <Transition name="dt-solo-line" mode="out-in" :css="stageMotion && !scrubbing">
               <div
@@ -1598,7 +1635,7 @@ function onScrubCancel() {
           </div>
         </div>
 
-        <!-- Mode 6: Ink & Rouge / 浪漫血液. Let the spray reach the screen edges behind the controls. -->
+        <!-- Mode 6: Ink & Rouge / 黑色幽默. Let the spray reach the screen edges behind the controls. -->
         <div
           v-else-if="desktop.immersiveMode === 'theater'"
           class="dt-theater-stage relative w-full h-full min-h-0 pointer-events-none"
@@ -1618,6 +1655,19 @@ function onScrubCancel() {
           </Transition>
         </div>
 
+        <DesktopDialogueStage
+          v-else-if="isDialogue"
+          ref="dialogueStage"
+          :key="dialogueTrack"
+          :track-key="dialogueTrack"
+          :cover-url="stageArtUrl"
+          :position-ms="displayedCurrentMs + currentLyricOffsetMs"
+          :motion="stageMotion && !scrubbing"
+          :hud="hudVisible"
+          @art-error="onStageArtError"
+          @seek="seekStage($event - currentLyricOffsetMs)"
+        />
+
         <DesktopRainStage
           v-else-if="isRain"
           :light-color="color"
@@ -1628,18 +1678,18 @@ function onScrubCancel() {
 
         <DesktopKtvStage
           v-else-if="isKtv"
-          :light-color="color"
           :position-ms="displayedCurrentMs + currentLyricOffsetMs"
           :motion="stageMotion"
         />
 
-        <!-- Mode 4: Horizontal Subtle-3D Cover Gallery (Swipe to pick from current queue) -->
+        <!-- Mode 4: Browse the current queue in the gallery or in sleeves. -->
         <div
           v-else
           class="w-full h-full min-h-0"
         >
           <DesktopCoverRailStage
             :active="desktop.immersiveOpen && desktop.immersiveMode === 'covers'"
+            :sealed="settings.coverStageStyle === 'sealed'"
             :hud-visible="hudVisible"
             :lyric-offset-ms="currentLyricOffsetMs"
             :motion="settings.desktopImmersiveMotion"
@@ -1648,17 +1698,18 @@ function onScrubCancel() {
         </div>
       </div>
 
-      <!-- Shared minimal track info + playback controls for Solo / Theater / KTV / Rain (hidden completely on idle) -->
+      <!-- Dialogue keeps its own artwork and title visible while the controls sleep. -->
       <div
         v-if="useLyricClock"
         class="dt-solo-controls absolute bottom-5 left-1/2 -translate-x-1/2 z-30 w-[min(880px,calc(100%-80px))] flex items-center gap-4 transition-opacity duration-500"
         :class="hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'"
         data-stage-solo-controls
+        :data-stage-dialogue-controls="isDialogue ? '' : undefined"
         :data-stage-rain-controls="isRain ? '' : undefined"
         :data-stage-ktv-controls="isKtv ? '' : undefined"
         :data-stage-theater-controls="desktop.immersiveMode === 'theater' ? '' : undefined"
       >
-        <div class="dt-solo-track-meta flex items-center gap-3 min-w-0 shrink-0 text-left" data-stage-solo-meta>
+        <div v-if="!isDialogue" class="dt-solo-track-meta flex items-center gap-3 min-w-0 shrink-0 text-left" data-stage-solo-meta>
           <div v-if="player.currentSong" class="dt-stage-art" aria-hidden="true" data-stage-track-cover>
             <img
               v-if="stageArtUrl"
@@ -1750,12 +1801,6 @@ function onScrubCancel() {
 </template>
 
 <style scoped>
-.stage-menu-action {
-  width: 100%; height: 36px; padding: 0 12px; border-radius: 11px;
-  display: flex; align-items: center; gap: 8px; cursor: pointer;
-  color: rgb(255 255 255 / 78%); font-size: 12.5px; font-weight: 600;
-}
-.stage-menu-action:hover { color: white; background: rgb(255 255 255 / 12%); }
 .dt-direction { position:absolute; inset:0; pointer-events:none; z-index:11; overflow:hidden; mask-image:linear-gradient(black, transparent 75%); }
 .dt-direction div {
   position:absolute; top:0; width:130%; height:100%; transform:translate(-50%, -40%);
@@ -1766,7 +1811,29 @@ function onScrubCancel() {
   container: stage-hud / inline-size;
 }
 
+.dt-cover-styles {
+  display: flex;
+  height: 36px;
+  padding: 3px;
+  border: 1px solid #ffffff29;
+  background: #ffffff16;
+  backdrop-filter: blur(18px);
+  border-radius: 999px;
+}
+.dt-cover-styles button {
+  padding: 0 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffffc9;
+}
+.dt-cover-styles button:hover { background: #ffffff18; }
+.dt-cover-styles button[aria-pressed="true"] { background: #fffffff0; color: #14141c; }
+
 .dt-compact-hud > button,
+.dt-compact-hud [data-dialogue-edit],
 .dt-compact-hud [data-stage-mode-trigger] {
   white-space: nowrap;
 }
@@ -1781,6 +1848,14 @@ function onScrubCancel() {
   .dt-compact-hud > button span { display: none; }
   .dt-compact-hud > div:last-child { gap: 4px; }
   .dt-compact-hud [data-stage-mode-trigger] { padding-inline: 10px; }
+}
+
+@container stage-hud (max-width: 900px) {
+  [data-dialogue-edit] { width: 36px; padding-inline: 0; justify-content: center; }
+  [data-dialogue-edit] span { display: none; }
+  .dt-cover-styles button { padding-inline: 8px; }
+  .dt-compact-hud:has(.dt-cover-styles) > button span { display: none; }
+  .dt-compact-hud:has(.dt-cover-styles) > div:last-child { gap: 4px; }
 }
 
 /* Limit the slower, softer palette treatment to the gallery. */
@@ -2218,6 +2293,10 @@ function onScrubCancel() {
 
 /* ---------- Solo Monologue stage mode ---------- */
 
+[data-stage-dialogue-controls] {
+  left: 66%;
+  width: min(680px, 61%);
+}
 .dt-solo-track-meta {
   width: clamp(210px, 30%, 264px);
 }
@@ -2246,7 +2325,7 @@ function onScrubCancel() {
   inset: var(--solo-horizon) 0 0;
   color: var(--stage-fluid-1);
   background:
-    radial-gradient(ellipse 58% 88% at 50% -40%, currentColor, transparent),
+    radial-gradient(ellipse 58% 88% at var(--solo-pool) -40%, currentColor, transparent),
     linear-gradient(color-mix(in srgb, currentColor 26%, black), color-mix(in srgb, currentColor 9%, black));
   mask-image: linear-gradient(transparent, #0004 2%, #000c 5%, black 11%);
 }
@@ -2256,24 +2335,40 @@ function onScrubCancel() {
   inset: 0;
   color: var(--solo-light);
   opacity: 0.32;
-  transform: scaleX(0.82);
+  --beam-width: 0.82;
 }
 
-/* Feather the beam from an offscreen source and aim it at the mirror's center. */
-.dt-solo-spotlight::before {
+/* Scale inside the skew so changes in audio energy never turn the beam. */
+.dt-solo-beam {
+  position: absolute;
+  inset: -1% -50% auto;
+  height: calc(var(--solo-horizon) + 1%);
+  transform-origin: 50% 100%;
+  transform: skewX(var(--solo-angle));
+}
+
+.dt-solo-beam::before,
+.dt-solo-beam::after {
   content: '';
   position: absolute;
-  inset: 0 0 auto;
-  height: calc(var(--solo-horizon) + 7%);
-  transform-origin: 50% 88%;
-  transform: skewX(12deg);
+  inset: 0;
+  transform: scaleX(var(--beam-width));
+}
+
+.dt-solo-beam::before {
   background:
-    radial-gradient(ellipse 28% 74% at 50% -18%, currentColor, transparent),
-    linear-gradient(currentColor -22%, transparent);
+    radial-gradient(ellipse 16% 94% at 50% -19%, currentColor, transparent),
+    linear-gradient(color-mix(in srgb, currentColor 55%, transparent), color-mix(in srgb, currentColor 23%, transparent) 77%, transparent);
   mask-image: conic-gradient(
-    from 140deg at 50% -30%, transparent, #0001 10deg, #0006 24deg, #0009 33deg,
-    #000a 39deg, #000a 43deg, #0009 48deg, #0004 60deg, #0001 70deg, transparent 80deg
+    from 138deg at 50% -26%, transparent, #0001 12deg, #0005 23deg, #0008 31deg,
+    #000a 40deg, #000a 44deg, #0007 54deg, #0003 66deg, transparent 84deg
   );
+}
+
+.dt-solo-beam::after {
+  background: linear-gradient(color-mix(in srgb, currentColor 42%, transparent), transparent);
+  mask-image: conic-gradient(from 165deg at 50% -32%, transparent, #0002 4deg, #0007 10deg,
+    #000a 15deg, #0006 20deg, #0002 25deg, transparent 30deg);
 }
 
 .dt-solo-spotlight::after {
@@ -2288,7 +2383,7 @@ function onScrubCancel() {
 
 .dt-solo-stage.has-line .dt-solo-spotlight {
   opacity: 0.68;
-  transform: scaleX(1);
+  --beam-width: 1;
 }
 
 .dt-solo-plane {
@@ -2301,7 +2396,7 @@ function onScrubCancel() {
 }
 
 .dt-solo-line-wrap {
-  --solo-font-size: clamp(38px, 5.8vw, 96px);
+  --solo-font-size: clamp(38px, 5.8vw, min(12vh, 96px));
   position: relative;
   width: fit-content;
   max-width: min(1480px, 86vw);
@@ -2339,14 +2434,19 @@ function onScrubCancel() {
   }
 
   .dt-solo-stage.has-motion .dt-solo-spotlight {
-    transition: opacity 1100ms ease-out, transform 1400ms ease-out, color 780ms ease;
+    transition: opacity 1100ms ease-out, color 780ms ease;
+  }
+
+  .dt-solo-stage.has-motion .dt-solo-beam::before,
+  .dt-solo-stage.has-motion .dt-solo-beam::after {
+    transition: transform 880ms ease-out;
   }
 
   /* Smooth the player's RMS samples without repainting gradients or running another clock. */
   .dt-solo-stage.has-motion.is-playing.has-line .dt-solo-spotlight {
     opacity: calc(0.67 + var(--stage-energy) * 0.33);
-    transform: scaleX(calc(0.94 + var(--stage-energy) * 0.2));
-    transition-duration: 480ms, 880ms, 780ms;
+    --beam-width: calc(0.94 + var(--stage-energy) * 0.2);
+    transition-duration: 480ms, 780ms;
   }
 }
 

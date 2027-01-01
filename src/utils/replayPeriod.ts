@@ -5,7 +5,7 @@ import type { ListenedTrack } from './listeningHistory';
 import { formatLocalMonth } from './date';
 import { shiftMonthKey, type MonthlyListeningBucket } from './monthlyReport';
 
-export type ReplaySpan = 'month' | 'quarter' | 'year';
+export type ReplaySpan = 'month' | 'year';
 
 export const replaySelection: InjectionKey<{
   month: Ref<string>;
@@ -13,9 +13,7 @@ export const replaySelection: InjectionKey<{
 }> = Symbol('replay-selection');
 
 export function periodStart(month: string, span: ReplaySpan): string {
-  if (span === 'month') return month;
-  if (span === 'year') return month.slice(0, 4) + '-01';
-  return shiftMonthKey(month, -((Number(month.slice(-2)) - 1) % 3));
+  return span === 'month' ? month : month.slice(0, 4) + '-01';
 }
 
 /** Combine archived rankings with the device's full track references. Never add a
@@ -26,7 +24,7 @@ export function collectPeriodTracks(
   monthly: Record<string, MonthlyListeningBucket>,
   references: Record<string, ListenedTrack>,
 ) {
-  const months = Array.from({ length: span === 'year' ? 12 : span === 'quarter' ? 3 : 1 },
+  const months = Array.from({ length: span === 'year' ? 12 : 1 },
     (_, i) => shiftMonthKey(start, i));
   const tracks = new Map<string, SongPlayStat>();
   const artists = new Map<string, number>();
@@ -122,7 +120,8 @@ export function resolveReplaySong(
 ): Song | undefined {
   // Do not silently substitute a different recording with the same title and artist.
   const existing = catalog.get(stat.key) || references[stat.key]?.song;
-  if (existing && (existing.hash || existing.resolvedUrl || existing.isCloudTrack || existing.sourcePluginId)) return existing;
+  if (existing && (existing.hash || existing.resolvedUrl || existing.isCloudTrack || existing.sourcePluginId ||
+    (existing.platform === 'netease' && existing.id))) return existing;
   // Older online archives only kept the content hash.
   if (/^[0-9a-f]{32}$/i.test(stat.key)) {
     return { id: stat.key, hash: stat.key, title: stat.title, artist: stat.artist,

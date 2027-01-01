@@ -105,7 +105,7 @@ function play(songs: Song[], shuffle = false) {
 </script>
 
 <template>
-  <div ref="scroll" class="dt-scroll h-full select-none mixes" data-desktop-mixes>
+  <div ref="scroll" class="dt-scroll h-full select-none mixes" :data-desktop-mixes="current ? 'detail' : 'grid'">
     <div class="dt-stage-container">
       <header class="mix-head">
         <button v-if="current" class="dt-ghost-btn !pl-0" @click="open()"><Icon :icon="iconBack" />{{ heading }}</button>
@@ -116,7 +116,7 @@ function play(songs: Song[], shuffle = false) {
             v-if="ai.settings.enabled && ai.settings.organizer" type="button" class="dt-ghost-btn"
             @click="ai.openAssistant('organizer', '', current ? { name: current.name, songs: current.songs } : undefined)"
           >
-            <Icon :icon="iconSparkles" />{{ tr('AI 歌单整理师', 'AI 歌單整理師', 'AI playlist organizer') }}
+            <Icon :icon="iconSparkles" class="size-4 shrink-0" />{{ tr('AI 歌单整理师', 'AI 歌單整理師', 'AI playlist organizer') }}
           </button>
           <button v-if="!current" class="action" @click="editor = {}">
             <Icon :icon="iconPlus" />{{ tr('新建智能歌单','新增智慧型播放列表','New Smart Playlist') }}
@@ -182,7 +182,8 @@ function play(songs: Song[], shuffle = false) {
 .mix-section { margin-top:24px; }
 .shelf { margin-top:14px; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:22px 16px; }
 .mix-card { position:relative; display:flex; flex-direction:column; align-items:start; min-width:0; }
-.art { width:100%; position:relative; border-radius:var(--dt-radius-card); overflow:hidden; box-shadow:var(--dt-card-shadow); }
+.art { width:100%; aspect-ratio:1; position:relative; border-radius:var(--dt-radius-card); overflow:hidden; box-shadow:var(--dt-card-shadow); }
+.art > .mix-art { height:100%; pointer-events:none; }
 .quick { position:absolute; z-index:1; right:10px; bottom:10px; width:34px; height:34px; border-radius:50%; background:#ffffffe8; display:grid; place-items:center; color:#181822; opacity:0; cursor:pointer; transition:opacity 150ms; }
 .mix-card:is(:hover,:focus-within) .quick { opacity:1; }
 .card-link { margin:10px 0 0; text-align:left; font-weight:600; font-size:15px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }

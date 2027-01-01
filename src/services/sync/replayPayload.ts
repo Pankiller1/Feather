@@ -51,7 +51,7 @@ export function replayPayload(shard: PeerListeningShard): PeerListeningShard {
   }
   return {
     deviceId: shard.deviceId,
-    platform: shard.platform === 'macos' ? 'macos' : 'windows',
+    platform: shard.platform === 'android' ? 'android' : shard.platform === 'macos' ? 'macos' : 'windows',
     totalSeconds: counter(shard.totalSeconds), totalPlays: counter(shard.totalPlays),
     daily, monthly, songs, updatedAt: counter(shard.updatedAt),
   };

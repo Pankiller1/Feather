@@ -1,0 +1,18 @@
+[package]
+name = "feather-karaoke-android"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+feather-karaoke-core = { path = "../feather-karaoke-core" }
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+lto = true
+opt-level = "s"
+strip = true

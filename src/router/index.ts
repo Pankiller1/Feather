@@ -111,6 +111,12 @@ const router = createRouter({
       meta: { tab: 'library', depth: 0, title: 'Replay' },
     },
     {
+      path: '/desktop/echo-cards',
+      name: 'desktop-echo-cards',
+      component: () => import('@/desktop/views/DesktopEchoCardsView.vue'),
+      meta: { tab: 'library', depth: 0, title: 'Echo Cards' },
+    },
+    {
       path: '/desktop/plugins',
       name: 'desktop-plugins',
       component: () => import('@/desktop/views/DesktopPluginsView.vue'),

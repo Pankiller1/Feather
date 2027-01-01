@@ -1,4 +1,5 @@
 import { echoSystem } from '@/native/echoSystem';
+import { cleanDialogueBackup, exportDialogueRoles, saveDialogueRoles, type DialogueBackup } from '../dialogueRoles';
 import type { PersistedListeningStatsV2 } from '@/stores/stats';
 import type { PersistedSettings } from '@/stores/settings';
 import type { PinnedSource } from '@/types/music';
@@ -13,6 +14,7 @@ export interface PureToneBackupPayload {
   stats: Partial<PersistedListeningStatsV2>;
   settings: Partial<PersistedSettings>;
   pinnedSources: Record<string, PinnedSource>;
+  dialogueRoles?: DialogueBackup;
 }
 
 /**
@@ -22,6 +24,7 @@ export function buildPureToneBackupJson(input: {
   stats: Partial<PersistedListeningStatsV2>;
   settings: Partial<PersistedSettings>;
   pinnedSources: Record<string, PinnedSource>;
+  dialogueRoles?: DialogueBackup;
 }): string {
   const payload: PureToneBackupPayload = {
     app: 'Feather',
@@ -30,6 +33,7 @@ export function buildPureToneBackupJson(input: {
     stats: input.stats,
     settings: input.settings,
     pinnedSources: input.pinnedSources,
+    dialogueRoles: input.dialogueRoles,
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -62,6 +66,7 @@ export function parsePureToneBackupJson(raw: string): PureToneBackupPayload {
     stats,
     settings,
     pinnedSources,
+    dialogueRoles: cleanDialogueBackup(parsed.dialogueRoles),
   };
 }
 
@@ -74,6 +79,7 @@ export async function exportLocalBackupJson(
     stats: statsSnapshot,
     settings: settingsSnapshot,
     pinnedSources,
+    dialogueRoles: await exportDialogueRoles(),
   });
 }
 
@@ -87,6 +93,9 @@ export async function restoreLocalBackupJson(
   const backup = parsePureToneBackupJson(raw);
   await appliers.applyStats(backup.stats);
   await appliers.applySettings(backup.settings);
+  for (const [track, roles] of Object.entries(backup.dialogueRoles ?? {})) {
+    await saveDialogueRoles(track, roles);
+  }
   const pinnedKeys = Object.keys(backup.pinnedSources);
   if (pinnedKeys.length > 0) {
     const existing = await echoSystem.kvGetJson<Record<string, PinnedSource>>(PINNED_STORAGE_KEY, {});

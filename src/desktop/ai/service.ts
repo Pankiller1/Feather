@@ -153,13 +153,24 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
     return { config, key: keyFor(config.base, entered, remove) };
   }
 
+  async function commitSettings(config: AiSettings, key: string) {
+    await echoSystem.kvSetJson(CREDENTIAL, isDesktopRuntime() ? { ...config, key } : config)
+      .catch(() => { throw new Error('storage'); });
+    configure(config, key);
+  }
+
   async function save(draft: AiSettings, entered: string, remove = false) {
     const { config, key } = credentials(draft, entered, remove);
     if (remove) config.enabled = false;
     if (config.enabled && new URL(config.base).hostname === 'opencode.ai' && !key) throw new Error('key');
-    await echoSystem.kvSetJson(CREDENTIAL, isDesktopRuntime() ? { ...config, key } : config)
-      .catch(() => { throw new Error('storage'); });
-    configure(config, key);
+    await commitSettings(config, key);
+  }
+
+  async function setSwitch(field: Feature | 'enabled' | 'lyrics', checked: boolean) {
+    // Only activating the service requires a key. Other switches can be changed
+    // even after a browser restart, when the session key is no longer available.
+    if (field === 'enabled' && checked) return save({ ...settings.value, enabled: true }, '');
+    await commitSettings({ ...settings.value, [field]: checked }, secret);
   }
 
   async function test(draft: AiSettings, entered: string, remove = false) {
@@ -208,6 +219,6 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
     await persist({ ...archive.value, directions });
   }
 
-  return { settings, hasKey, ready, archive, busy, cacheSize, listModels, save, test, generate, removeDirection, clear,
+  return { settings, hasKey, ready, archive, busy, cacheSize, listModels, save, setSwitch, test, generate, removeDirection, clear,
     assistant, openAssistant, closeAssistant, cancelTool, ask };
 });

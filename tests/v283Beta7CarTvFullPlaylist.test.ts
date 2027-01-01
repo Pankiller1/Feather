@@ -325,8 +325,8 @@ describe('v2.8.3-beta.7 — Car & TV Full Playlist / Cloud / Chart Loading & Pro
     const changelog = readApp('CHANGELOG.md');
     expect(tauri.version).toBe(pkg.version);
     expect(FALLBACK_APP_VERSION).toBe(pkg.version);
-    expect(gradle).toContain('versionCode 84');
-    expect(gradle).toContain('versionName "1.0.0"');
+    expect(gradle).toContain('versionCode 85');
+    expect(gradle).toContain('versionName "1.3.0"');
     expect(cargo).toContain(`version = "${pkg.version}"`);
     expect(changelog).toContain('## v2.8.3-beta.7');
   });

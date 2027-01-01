@@ -25,7 +25,7 @@ const palette: CoverPalette = {
 const rootDir = path.resolve(__dirname, '..');
 const readText = (relPath: string) => fs.readFileSync(path.resolve(rootDir, relPath), 'utf8');
 
-describe('Desktop macOS Ink & Rouge / 浪漫血液 Stage Mode', () => {
+describe('Desktop macOS Ink & Rouge / 黑色幽默 Stage Mode', () => {
   it('1. places each lyric line deterministically at random safe zones without repeating adjacent zones', () => {
     const a1 = getTheaterPlacement('song-hash-1', 0, '第一句歌词');
     const a2 = getTheaterPlacement('song-hash-1', 0, '第一句歌词');
@@ -73,8 +73,8 @@ describe('Desktop macOS Ink & Rouge / 浪漫血液 Stage Mode', () => {
 
   it('4. registers theater mode and renders the graffiti stage with shared controls', () => {
     expect(sanitizeDesktopImmersiveMode('theater')).toBe('theater');
-    expect(zhCN['desktop.stage.modeTheater']).toBe('浪漫血液');
-    expect(zhTW['desktop.stage.modeTheater']).toBe('浪漫血液');
+    expect(zhCN['desktop.stage.modeTheater']).toBe('黑色幽默');
+    expect(zhTW['desktop.stage.modeTheater']).toBe('黑色幽默');
     expect(enUS['desktop.stage.modeTheater'].trim().length).toBeGreaterThan(0);
 
     const rel = 'src/desktop/DesktopImmersiveStage.vue';

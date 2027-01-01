@@ -60,15 +60,16 @@ export function nearestCoverRailPosition(index: number, from: number, total: num
 export function getCoverRailVisibleRange(
   centerIndex: number,
   total: number,
+  before = COVER_RAIL_VISIBLE_RADIUS,
 ): { start: number; end: number } {
   if (total <= 0) return { start: 0, end: -1 };
-  const radius = COVER_RAIL_VISIBLE_RADIUS;
+  const after = COVER_RAIL_CAPACITY - before - 1;
   if (total >= COVER_RAIL_CAPACITY) {
     const center = Math.round(centerIndex);
-    return { start: center - radius, end: center + radius };
+    return { start: center - before, end: center + after };
   }
   const center = clampCoverRailIndex(centerIndex, total);
-  return { start: Math.max(0, center - radius), end: Math.min(total - 1, center + radius) };
+  return { start: Math.max(0, center - before), end: Math.min(total - 1, center + after) };
 }
 
 export function computeCoverRailCardSize(stageWidth: number, stageHeight: number): number {

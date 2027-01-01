@@ -7,6 +7,7 @@ import iconDevices from '@iconify/icons-tabler/devices';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
 import { echoSystem } from '@/native/echoSystem';
 import {
+  isAndroidRuntime,
   isDesktopUiMode,
   resolveActiveShellMode,
   shouldShowFormFactorEscapePill,
@@ -44,6 +45,10 @@ import ComplianceDisclaimerModal, {
   type ComplianceAcceptanceRecord,
 } from '@/components/ComplianceDisclaimerModal.vue';
 
+const phoneMode = isAndroidRuntime() || (import.meta.env.DEV && typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('platform') === 'android');
+const PhoneShell = defineAsyncComponent(() => import('@/phone/PhoneShell.vue'));
+const phone = ref<{ back: () => boolean }>();
 const FoliaPortraitWallStage = defineAsyncComponent(() => import('@/components/FoliaPortraitWallStage.vue'));
 const AudioEffectSheet = defineAsyncComponent(() => import('@/components/AudioEffectSheet.vue'));
 const AccountVipSheet = defineAsyncComponent(() => import('@/components/AccountVipSheet.vue'));
@@ -90,14 +95,14 @@ const stats = useStatsStore();
 const statsReady = ref(false);
 const loadStats = ref(false);
 let archiveLoad = Promise.resolve();
-watch(() => loadStats.value && (isDesktopUiMode() ? getMusicScope() : undefined), (scope, _, onCleanup) => {
+watch(() => loadStats.value && (isDesktopUiMode() || phoneMode ? getMusicScope() : undefined), (scope, _, onCleanup) => {
   if (scope === false) return;
   statsReady.value = false;
   let cancelled = false;
   onCleanup(() => { cancelled = true; });
   archiveLoad = archiveLoad.then(async () => {
     if (cancelled) return;
-    await stats.hydrate(scope?.userId, scope?.platform);
+    await stats.hydrate(scope?.userId, scope?.platform, phoneMode);
     if (!cancelled) statsReady.value = true;
   }).catch(error => console.warn('Replay archive unavailable', error));
 });
@@ -111,7 +116,7 @@ const detectedFormFactor = computed({
   },
 });
 const activeShellMode = computed(() =>
-  resolveActiveShellMode({
+  phoneMode ? 'mobile' : resolveActiveShellMode({
     override: settings.uiFormFactorMode,
     detected: detectedFormFactor.value,
   }),
@@ -568,6 +573,7 @@ function startOnlineServicesOnce() {
     pendingOpenNowPlayingOnConsent = false;
     ui.openNowPlaying('cover');
   }
+  if (phoneMode) return;
   if (pendingDeepLinkOnConsent) {
     const uri = pendingDeepLinkOnConsent;
     pendingDeepLinkOnConsent = '';
@@ -672,7 +678,7 @@ watch(
 watch(
   () => ui.nowPlayingOpen,
   (open) => {
-    if (!open) return;
+    if (phoneMode || !open) return;
     if (mountedOverlays.audioEffect && mountedOverlays.songComments && mountedOverlays.songAction) return;
     if (nowPlayingPrewarmTimer) clearTimeout(nowPlayingPrewarmTimer);
     // Pre-warm high-frequency NowPlaying bottom sheets after entrance settles so first tap never cold-snaps
@@ -883,6 +889,8 @@ onMounted(async () => {
     })(),
   ]);
 
+  if (phoneMode && launchFlags.launcherIcon) settings.appIcon = launchFlags.launcherIcon;
+
   // Instant 0ms cold launch by default! Only play brand splash when explicitly enabled in Settings.
   if (settings.enableSplashAnimation && !launchFlags.playbackServiceActive && !launchFlags.openNowPlaying) {
     ui.replaySplash();
@@ -910,7 +918,7 @@ onMounted(async () => {
   // Stage 1 deferred non-blocking local hydration (stats + chunked plugin sandbox boot) after first paint!
   setTimeout(() => {
     loadStats.value = true;
-    void plugins.hydrate(resolvedAppVersion);
+    if (!phoneMode) void plugins.hydrate(resolvedAppVersion);
   }, 110);
 
   await echoSystem.onHardwareBack(() => {
@@ -922,6 +930,7 @@ onMounted(async () => {
       plugins.closePluginDetail();
       return;
     }
+    if (phoneMode && phone.value?.back()) return;
     if (ui.closeTopOverlay()) return;
     const isRootTab = ['/home', '/library', '/search'].includes(router.currentRoute.value.path);
     if (!isRootTab && window.history.length > 1) {
@@ -937,6 +946,7 @@ onMounted(async () => {
     }
   });
 
+  if (phoneMode) return;
   await echoSystem.onDeepLink((uri) => {
     if (complianceReady.value) {
       void plugins.handleDeepLinkUri(uri);
@@ -969,6 +979,9 @@ onMounted(async () => {
   <template v-if="desktopMode">
     <DesktopShellAsync v-if="complianceReady && desktopHydrated" />
   </template>
+  <template v-else-if="phoneMode">
+    <PhoneShell v-if="complianceReady && desktopHydrated" ref="phone" :version="resolvedAppVersion" :stats-ready="statsReady" />
+  </template>
   <template v-else-if="tvMode">
     <TvShellAsync v-if="complianceReady" />
   </template>
@@ -980,7 +993,8 @@ onMounted(async () => {
     <NowPlayingSheet />
   </template>
   <ReplayDelivery
-    v-if="complianceReady && statsReady && !tvMode && !carMode && canUseKugou()"
+    v-if="!phoneMode && complianceReady && statsReady && !tvMode && !carMode && (desktopMode || canUseKugou())"
+    :key="stats.archiveScope"
     :desktop-mode="desktopMode"
   />
   <FoliaPortraitWallStage v-if="mountedOverlays.portraitWall" />

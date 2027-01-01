@@ -17,6 +17,7 @@ export interface SafeAreaInsets {
 
 export interface AppLaunchFlags {
   openNowPlaying: boolean;
+  launcherIcon?: 'black-yellow' | 'white-red';
   pendingDeepLink?: string;
   pendingOpenPluginId?: string;
   playbackServiceActive?: boolean;
@@ -259,6 +260,9 @@ export interface EchoSystemPluginInterface {
   moveToBackground(): Promise<void>;
   exitApp(): Promise<void>;
   getLaunchFlags(): Promise<AppLaunchFlags>;
+  setLauncherIcon(options: { whiteRed: boolean }): Promise<void>;
+  uploadReplay(options: { key: string; host: string; data: string }): Promise<{ host: string; receipt: string }>;
+  cancelReplayUpload(): Promise<void>;
   checkNotificationPermission(): Promise<{ granted: boolean; systemEnabled: boolean; runtimeGranted: boolean }>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
   checkLocalAudioPermission(): Promise<{ granted: boolean; apiLevel?: number }>;
@@ -641,6 +645,17 @@ export const echoSystem = {
     } else if (typeof window !== 'undefined') {
       window.close();
     }
+  },
+
+  async setLauncherIcon(whiteRed: boolean): Promise<void> {
+    if (Capacitor.getPlatform() === 'android') await EchoSystemNative.setLauncherIcon({ whiteRed });
+  },
+
+  uploadReplay(key: string, host: string, data: string) {
+    return EchoSystemNative.uploadReplay({ key, host, data });
+  },
+  cancelReplayUpload() {
+    return EchoSystemNative.cancelReplayUpload();
   },
 
   async getLaunchFlags(): Promise<AppLaunchFlags> {

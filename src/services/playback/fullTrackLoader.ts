@@ -77,7 +77,8 @@ export async function loadFullPlaylistWithSnapshot(
 
   const cachedSongs = snap?.songs?.length ? sortPlaylistSongs(snap.songs, sortMode) : [];
   const hadLocal = cachedSongs.length > 0;
-  const expectedTotal = Math.max(playlist.trackCount || 0, snap?.totalCount || 0, cachedSongs.length);
+  // The manifest and actual rows take precedence over a previous, larger estimate.
+  const expectedTotal = playlist.trackCount || cachedSongs.length;
   const needsSync =
     Boolean(options.forceRefresh) ||
     deps.shouldSync(snap, {
@@ -95,6 +96,9 @@ export async function loadFullPlaylistWithSnapshot(
       done: !needsSync,
     });
     if (!needsSync) {
+      if (snap && snap.totalCount !== cachedSongs.length && cachedSongs.length === playlist.trackCount) {
+        void deps.writeSnapshot(cacheKey, snap.songs, cachedSongs.length, snap.totalVer);
+      }
       return { songs: cachedSongs, total: expectedTotal, fromCache: true };
     }
   }
@@ -113,9 +117,9 @@ export async function loadFullPlaylistWithSnapshot(
       signal: sig,
       onProgress(batch, total, done) {
         if (sig.aborted) return;
-        const nextTotal = Math.max(total, playlist.trackCount || 0, batch.length, latestTotal);
+        const nextTotal = playlist.trackCount || Math.max(total, batch.length);
         latestTotal = nextTotal;
-        const shouldEmitStreamedList = !hadLocal || done || batch.length >= cachedSongs.length;
+        const shouldEmitStreamedList = !hadLocal || batch.length >= cachedSongs.length;
         if (shouldEmitStreamedList) {
           latestSongs = sortPlaylistSongs(batch, sortMode);
         }
@@ -139,7 +143,19 @@ export async function loadFullPlaylistWithSnapshot(
 
     if (result.songs.length > 0) {
       const sortedFinal = sortPlaylistSongs(result.songs, sortMode);
-      const finalTotal = Math.max(result.total, sortedFinal.length);
+      // A failed later page must not overwrite a good snapshot or clear hearts.
+      // The personal API may also count unavailable rows after deduplication.
+      const matchesManifest = playlist.trackCount === sortedFinal.length;
+      if (!matchesManifest && result.total > sortedFinal.length) {
+        const partial = {
+          songs: hadLocal ? cachedSongs : sortedFinal,
+          total: playlist.trackCount || result.total,
+          fromCache: hadLocal,
+        };
+        options.onUpdate?.({ ...partial, loadedCount: partial.songs.length, syncing: false, done: true });
+        return partial;
+      }
+      const finalTotal = sortedFinal.length;
       latestSongs = sortedFinal;
       latestTotal = finalTotal;
       deps.recordCovers(cacheKey, result.songs);
@@ -164,12 +180,12 @@ export async function loadFullPlaylistWithSnapshot(
   if (!sig.aborted) {
     options.onUpdate?.({
       songs: latestSongs,
-      total: Math.max(latestTotal, latestSongs.length),
+      total: latestTotal || latestSongs.length,
       loadedCount: latestSongs.length,
       syncing: false,
       fromCache: hadLocal,
       done: true,
     });
   }
-  return { songs: latestSongs, total: Math.max(latestTotal, latestSongs.length), fromCache: hadLocal };
+  return { songs: latestSongs, total: latestTotal || latestSongs.length, fromCache: hadLocal };
 }

@@ -1,0 +1,40 @@
+// Build one JNI library for each APK ABI. Use the NDK linker directly so local
+// and CI builds need only the standard Rust targets and no extra Cargo tools.
+def crateDir = rootProject.file('../crates/feather-karaoke-android')
+def generated = layout.buildDirectory.dir('generated/karaoke')
+def abis = [
+    'arm64-v8a': ['aarch64-linux-android', 'aarch64-linux-android'],
+    'armeabi-v7a': ['armv7-linux-androideabi', 'armv7a-linux-androideabi'],
+    'x86_64': ['x86_64-linux-android', 'x86_64-linux-android'],
+    'x86': ['i686-linux-android', 'i686-linux-android'],
+]
+android.sourceSets.main.jniLibs.srcDir(generated)
+def buildKaraoke = tasks.register('buildKaraoke') {
+    inputs.files(fileTree(crateDir.parentFile) {
+        include '*/src/**/*.rs', '*/Cargo.toml', '*/Cargo.lock'
+    })
+    outputs.dir(generated)
+    doLast {
+        def ndk = System.getenv('ANDROID_NDK_HOME') ?: new File(android.sdkDirectory, 'ndk/27.3.13750724')
+        def host = org.gradle.internal.os.OperatingSystem.current()
+        def system = host.macOsX ? 'darwin' : host.windows ? 'windows' : 'linux'
+        def bin = new File("${ndk}/toolchains/llvm/prebuilt/${system}-x86_64/bin")
+        if (!bin.isDirectory()) throw new GradleException("Set ANDROID_NDK_HOME or install ndk;27.3.13750724")
+        def targetDir = layout.buildDirectory.dir('karaoke-target').get().asFile
+        abis.each { abi, arch ->
+            def target = arch[0]
+            def linker = new File(bin, "${arch[1]}23-clang" + (host.windows ? '.cmd' : ''))
+            exec {
+                workingDir crateDir
+                environment "CARGO_TARGET_${target.toUpperCase(Locale.ROOT).replace('-', '_')}_LINKER", linker.absolutePath
+                environment 'RUSTFLAGS', '-C link-arg=-Wl,-z,max-page-size=16384'
+                commandLine 'cargo', 'build', '--release', '--locked', '--target', target, '--target-dir', targetDir
+            }
+            copy {
+                from new File(targetDir, "${target}/release/libfeather_karaoke_android.so")
+                into new File(generated.get().asFile, abi)
+            }
+        }
+    }
+}
+tasks.named('preBuild') { dependsOn(buildKaraoke) }

@@ -63,7 +63,6 @@ import {
   prependSongsToPlaylistSnapshot,
   readPlaylistSnapshot,
   removeSongsFromPlaylistSnapshot,
-  stampPlaylistSnapshotVersion,
 } from '@/services/playback/playlistSnapshotCache';
 import { useSettingsStore } from './settings';
 import { useStatsStore } from './stats';
@@ -548,7 +547,7 @@ export const usePlayerStore = defineStore('player', () => {
     return queue.value[currentIndex.value] || null;
   });
 
-  const { karaoke, ktvLyrics, enterKtvStage, setKaraokeMix, holdKaraokeOriginal, exitKaraoke, karaokeFailed } =
+  const { karaoke, ktvLyrics, enterKtvStage, prepareNextKaraoke, setKaraokeMix, holdKaraokeOriginal, exitKaraoke, karaokeFailed } =
     createDesktopKaraoke(
       () => currentSong.value,
       () => trackSeq,
@@ -2878,6 +2877,7 @@ export const usePlayerStore = defineStore('player', () => {
     mode?: PersonalFmMode;
     poolId?: PersonalFmPoolId;
     station?: FmStationSelection | null;
+    preview?: { tracks: Song[]; index: number };
   }) {
     if (sessionSuspended || !canUseKugou()) return;
     echoSystem.haptic('medium');
@@ -2890,7 +2890,7 @@ export const usePlayerStore = defineStore('player', () => {
       void persistFmConfig();
     }
     try {
-      const tracks = await fetchFmBatch('play');
+      const tracks = override?.preview?.tracks ?? await fetchFmBatch('play');
       if (opSeq !== fmSwitchSeq) return;
       if (!tracks.length) {
         ui.showToast('私人 FM 暂无推荐歌曲，请稍后重试');
@@ -2899,7 +2899,7 @@ export const usePlayerStore = defineStore('player', () => {
       activeFmMode.value = fmMode.value;
       activeFmPoolId.value = fmPoolId.value;
       activeFmStationId.value = fmMode.value === 'radio' ? fmStation.value?.fmid || '' : '';
-      await playQueue(tracks, 0, 'fm');
+      await playQueue(tracks, override?.preview?.index ?? 0, 'fm');
       if (opSeq === fmSwitchSeq) {
         ui.showToast(`已切换：${fmSummaryLabel.value}`);
       }
@@ -3452,19 +3452,10 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
-  function syncFavoriteSnapshotVersion(favKey: string) {
-    if (!favKey) return;
+  async function recordFavoriteChange(delta: 1 | -1) {
     const account = favoriteAccountVersion;
-    void kugouApi
-      .getUserPlaylists()
-      .then((pls) => {
-        if (account !== favoriteAccountVersion) return;
-        const fav = pls.find((p) => p.isFavorite || p.listId === favoriteListId.value);
-        if (fav?.totalVer) {
-          void stampPlaylistSnapshotVersion(favKey, fav.totalVer, fav.trackCount);
-        }
-      })
-      .catch(() => {});
+    const { usePlaylistsStore } = await import('./playlists');
+    if (account === favoriteAccountVersion) usePlaylistsStore().recordFavoriteChange(favoriteListId.value, delta);
   }
 
   async function ensureFavoriteListReady(): Promise<boolean> {
@@ -3582,7 +3573,7 @@ export const usePlayerStore = defineStore('player', () => {
         cloudFavoriteSongs.value = cloudFavoriteSongs.value.filter(s => s.hash?.toLowerCase() !== key);
         await removeSongsFromPlaylistSnapshot(favSnapKey, [{ ...song, fileId }]);
         if (account !== favoriteAccountVersion) return;
-        syncFavoriteSnapshotVersion(favSnapKey);
+        if (fileId) await recordFavoriteChange(-1);
         ui.showToast(fileId ? '已从“我喜欢”移除' : '已取消红心标记');
       } catch {
         ui.showToast('取消收藏失败，请检查网络');
@@ -3613,7 +3604,7 @@ export const usePlayerStore = defineStore('player', () => {
       if (account !== favoriteAccountVersion) return;
       clearCachedResolvedStream(song);
       void refreshFavoriteFileId(key);
-      syncFavoriteSnapshotVersion(favSnapKey);
+      await recordFavoriteChange(1);
 
       // Respectful KuGou Concept Favorite-to-Unlock: if this gray/trial/stalled track is active, immediately re-resolve!
       const isCurrentTarget =
@@ -3935,6 +3926,7 @@ export const usePlayerStore = defineStore('player', () => {
     karaoke,
     ktvLyrics,
     enterKtvStage,
+    prepareNextKaraoke,
     setKaraokeMix,
     holdKaraokeOriginal,
     exitKaraoke,

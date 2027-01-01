@@ -2032,6 +2032,7 @@ pub fn run() {
             app.manage(audio_state);
             app.manage(connect_state);
             app.manage(replay_lan::ReplayLan::default());
+            app.manage(replay_lan::phone::PhoneReceiver::default());
 
             // Explicitly bind crisp 256px rounded-rectangle squircle icon at runtime on Windows so Taskbar & Alt-Tab
             // never fall back to stale shell IconCache entries (macOS uses its dedicated HIG icon.icns bundle).
@@ -2195,6 +2196,8 @@ pub fn run() {
             audio::echo_player_set_device,
             // App-Native Zero-Friction Feather Connect (UDP Auto-Discovery + HTTP + HMAC Handshake + Built-in Web Remote)
             replay_lan::echo_replay_lan_update,
+            replay_lan::phone::echo_replay_phone_listen,
+            replay_lan::phone::echo_replay_phone_ack,
             connect::echo_connect_get_info,
             connect::echo_connect_set_account_secret,
             connect::echo_connect_set_discovery,

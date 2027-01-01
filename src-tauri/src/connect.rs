@@ -406,7 +406,7 @@ fn generate_token() -> String {
     hex::encode(raw)
 }
 
-fn detect_local_lan_ipv4() -> String {
+pub(crate) fn detect_local_lan_ipv4() -> String {
     // Connecting a UDP socket to an external address doesn't send packets — OS chooses the best LAN interface!
     if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
         if sock.connect("114.114.114.114:53").is_ok() || sock.connect("8.8.8.8:80").is_ok() {

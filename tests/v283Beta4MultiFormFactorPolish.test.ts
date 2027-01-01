@@ -158,8 +158,8 @@ describe('v2.8.3-beta.6 Multi-Form-Factor & PC Dock Popover Polish', () => {
     const gradle = readSrc('android/app/build.gradle');
     const cargo = readSrc('src-tauri/Cargo.toml');
     expect(tauri.version).toBe(pkg.version);
-    expect(gradle).toContain('versionCode 84');
-    expect(gradle).toContain('versionName "1.0.0"');
+    expect(gradle).toContain('versionCode 85');
+    expect(gradle).toContain('versionName "1.3.0"');
     expect(cargo).toContain(`version = "${pkg.version}"`);
   });
 

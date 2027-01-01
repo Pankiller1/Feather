@@ -39,8 +39,8 @@ describe('MELUNE v2.8.1-beta.4 — Audio Stability, Dynamic FM, Tray Console, Ha
     // Permanent immutable identities MUST NOT change (breaks overwrite installs & Windows Keyring!)
     const gradle = read('android/app/build.gradle');
     expect(gradle).toContain('applicationId "com.xhd2005.puretone"');
-    expect(gradle).toContain('versionCode 84');
-    expect(gradle).toContain('versionName "1.0.0"');
+    expect(gradle).toContain('versionCode 85');
+    expect(gradle).toContain('versionName "1.3.0"');
 
     const tauriConf = JSON.parse(read('src-tauri/tauri.conf.json'));
     expect(tauriConf.identifier).toBe('com.pankiller.feather');

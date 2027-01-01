@@ -7,10 +7,14 @@ import { useI18n } from '@/i18n';
 import { isDesktopRuntime } from '@/platform/runtime';
 import { useAccountsStore } from '@/stores/accounts';
 import { useReplayLanStore } from '@/stores/replayLan';
+import { useDesktopPhoneReplay } from '@/stores/desktopPhoneReplay';
 import { useUiStore } from '@/stores/ui';
 import { useDesktopStore } from '@/desktop/desktopState';
 import { replayMonthLabel, replayRelease, useMonthlyReplayStore } from '@/stores/monthlyReplay';
 import { isMonthKey } from '@/utils/monthlyReport';
+import { canUseKugou } from '@/services/providers/context';
+import { useEchoArchive } from '@/desktop/echo/archive';
+import { useDesktopText } from '@/desktop/desktopText';
 
 const props = defineProps<{ desktopMode: boolean }>();
 const { t, effectiveLocale } = useI18n();
@@ -18,10 +22,17 @@ const router = useRouter();
 const replay = useMonthlyReplayStore();
 const desktop = useDesktopStore();
 const accounts = useAccountsStore();
-const lan = isDesktopRuntime() ? useReplayLanStore() : null;
+const tr = useDesktopText();
+const lan = isDesktopRuntime() && canUseKugou() ? useReplayLanStore() : null;
+const phone = isDesktopRuntime() && canUseKugou() ? useDesktopPhoneReplay() : null;
+const archive = props.desktopMode ? useEchoArchive() : null;
 // App remounts delivery only after loading the next account's archive.
 const account = accounts.activeAccount?.userid;
 const signedIn = computed(() => accounts.isLoggedIn && accounts.activeAccount?.userid === account);
+watch(() => signedIn.value && lan?.ready && lan.enabled, enabled => {
+  if (enabled) void phone?.start();
+  else phone?.stop();
+}, { immediate: true });
 watch(signedIn, loggedIn => {
   if (loggedIn) void lan?.start();
   else lan?.stop();
@@ -67,7 +78,7 @@ function open(key: string) {
   replay.acknowledge(key);
   replay.requestedMonth = key;
   if (props.desktopMode) {
-    void router.push('/desktop/replay');
+    void router.push('/desktop/echo-cards');
   } else {
     ui.openAccountSheet('profile');
   }
@@ -95,6 +106,7 @@ onMounted(async () => {
   await replay.hydrate();
   if (disposed) return;
   tick();
+  if (archive) void archive.hydrate();
   hydrated.value = true;
   window.addEventListener('focus', resume);
   document.addEventListener('visibilitychange', resume);
@@ -103,6 +115,7 @@ onMounted(async () => {
 onUnmounted(() => {
   disposed = true;
   lan?.stop();
+  phone?.stop();
   clearTimeout(timer);
   window.removeEventListener('focus', resume);
   document.removeEventListener('visibilitychange', resume);
@@ -121,7 +134,7 @@ onUnmounted(() => {
         <span class="replay-stamp" aria-hidden="true">{{ replay.invitation.slice(-2) }}</span>
         <span>
           <strong>{{ t('monthly.arrived', { month: label }) }}</strong>
-          <span>{{ t('monthly.invitation') }}</span>
+          <span>{{ desktopMode ? tr('打开回响卡片', '打開回響卡片', 'Open Echo Cards') : t('monthly.invitation') }}</span>
         </span>
       </button>
       <button type="button" class="replay-dismiss" :aria-label="t('common.close')" @click="replay.invitation = ''">

@@ -2360,7 +2360,7 @@ export const kugouApi = {
       description: String(item.intro ?? ''),
       isOwner: false,
       createUserId: item.suid ? String(item.suid) : item.list_create_userid ? String(item.list_create_userid) : undefined,
-      createListId: item.specialid ? String(item.specialid) : item.list_create_listid ? String(item.list_create_listid) : undefined,
+      createListId: item.list_create_listid || item.slid ? String(item.list_create_listid || item.slid) : undefined,
     }));
   },
 
@@ -3193,6 +3193,8 @@ export const kugouApi = {
     const maxPages = options.maxPages ?? 40; // up to 5,000+ tracks safely even if server caps 100/page
     const accumulated: Song[] = [];
     const seenKeys = new Set<string>();
+    // A cached estimate must be allowed to shrink after cloud deletions.
+    let reportedTotal = 0;
     let total = Math.max(0, options.expectedCount ?? 0);
 
     for (let page = 1; page <= maxPages; page += 1) {
@@ -3207,7 +3209,7 @@ export const kugouApi = {
       });
       if (options.signal?.aborted) break;
 
-      if (res.total > total) total = res.total;
+      if (res.total > 0) reportedTotal = total = res.total;
       let addedInPage = 0;
       for (const s of res.songs) {
         const key = s.fileId ? `f:${s.fileId}` : s.hash ? `h:${s.hash.toLowerCase()}` : `i:${s.id}:${s.title}`;
@@ -3217,7 +3219,7 @@ export const kugouApi = {
         addedInPage += 1;
       }
 
-      const reachedTotal = total > 0 && accumulated.length >= total;
+      const reachedTotal = reportedTotal > 0 && accumulated.length >= reportedTotal;
       const isDone =
         res.songs.length === 0 ||
         addedInPage === 0 ||
@@ -4447,18 +4449,20 @@ export const kugouApi = {
     const list =
       res?.body?.data?.special_list ??
       res?.body?.data?.list ??
-      res?.body?.special_db?.info ??
-      [];
-    if (!Array.isArray(list)) return [];
+      res?.body?.special_db?.info;
+    // Keep a failed page retryable instead of treating it as the end of the list.
+    if (!Array.isArray(list)) throw new Error('精选歌单加载失败');
     return list
       .map((item: any) => ({
-        id: String(item.global_collection_id ?? item.specialid ?? item.id ?? ''),
-        globalCollectionId: String(item.global_collection_id ?? item.gid ?? item.specialid ?? ''),
+        id: String(item.global_collection_id ?? item.gid ?? ''),
+        globalCollectionId: String(item.global_collection_id ?? item.gid ?? ''),
         name: String(item.specialname ?? item.name ?? '精选歌单'),
         coverUrl: fixCoverUrl(item.imgurl ?? item.flexible_cover ?? item.pic ?? '', 400),
         trackCount: Number(item.songcount ?? item.song_count ?? 0),
         creator: String(item.nickname ?? item.username ?? ''),
         description: String(item.intro ?? ''),
+        createUserId: item.suid ? String(item.suid) : undefined,
+        createListId: item.slid ? String(item.slid) : undefined,
         isOwner: false,
       }))
       .filter((p: PlaylistSummary) => Boolean(p.id && p.name));

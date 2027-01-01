@@ -193,42 +193,33 @@ export function buildPaletteFromSamples(samples: Rgb[]): CoverPalette {
 
 const paletteCache = new Map<string, CoverPalette>();
 
-function sampleCanvasFromImage(img: HTMLImageElement): CoverPalette | null {
-  try {
-    const canvas = document.createElement('canvas');
-    const size = 24;
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return null;
-    ctx.drawImage(img, 0, 0, size, size);
-    const data = ctx.getImageData(0, 0, size, size).data;
-    const samples: Rgb[] = [];
-    for (let i = 0; i < data.length; i += 16) {
-      if (data[i + 3] < 128) continue;
-      samples.push({ r: data[i], g: data[i + 1], b: data[i + 2] });
-    }
-    return samples.length > 0 ? buildPaletteFromSamples(samples) : null;
-  } catch {
-    return null;
-  }
-}
-
-function loadImageElement(src: string, withCors: boolean, timeoutMs = 3500): Promise<CoverPalette | null> {
+function loadImageElement(src: string, withCors: boolean, size: number, timeoutMs = 3500): Promise<Uint8ClampedArray | null> {
   return new Promise((resolve) => {
     const img = new Image();
     if (withCors) {
       img.crossOrigin = 'anonymous';
     }
     let settled = false;
-    const finish = (res: CoverPalette | null) => {
+    const finish = (res: Uint8ClampedArray | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       resolve(res);
     };
     const timer = setTimeout(() => finish(null), timeoutMs);
-    img.onload = () => finish(sampleCanvasFromImage(img));
+    img.onload = () => {
+      if (settled) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return finish(null);
+        ctx.drawImage(img, 0, 0, size, size);
+        finish(ctx.getImageData(0, 0, size, size).data);
+      } catch {
+        finish(null);
+      }
+    };
     img.onerror = () => finish(null);
     img.src = src;
   });
@@ -256,31 +247,28 @@ async function fetchCoverViaNativeHttp(coverUrl: string): Promise<string | null>
   return null;
 }
 
+/** Shared CDN/native decoding for playback and phone detail color sampling. */
+export async function readCoverPixels(url: string, size: number): Promise<Uint8ClampedArray | null> {
+  if (!url || typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  if (url.startsWith('data:') || url.startsWith('blob:')) return loadImageElement(url, false, size);
+  const dataUri = await fetchCoverViaNativeHttp(url);
+  const pixels = dataUri && await loadImageElement(dataUri, false, size, 3000);
+  return pixels || loadImageElement(url, true, size);
+}
+
 export async function extractPaletteFromCoverUrl(coverUrl: string): Promise<CoverPalette> {
   const cleanUrl = (coverUrl || '').trim();
-  if (!cleanUrl) return DEFAULT_APPLE_PALETTE;
   const cached = paletteCache.get(cleanUrl);
   if (cached) return cached;
-  if (typeof document === 'undefined' || typeof Image === 'undefined') {
-    return DEFAULT_APPLE_PALETTE;
+  const data = await readCoverPixels(cleanUrl, 24);
+  if (!data) return DEFAULT_APPLE_PALETTE;
+  const samples: Rgb[] = [];
+  for (let i = 0; i < data.length; i += 16) {
+    if (data[i + 3] < 128) continue;
+    samples.push({ r: data[i], g: data[i + 1], b: data[i + 2] });
   }
-
-  // Try native HTTP first when inside Tauri / Capacitor (bypasses KuGou CDN CORS restrictions reliably)
-  const dataUri = cleanUrl.startsWith('data:') || cleanUrl.startsWith('blob:') ? cleanUrl : await fetchCoverViaNativeHttp(cleanUrl);
-  if (dataUri) {
-    const nativePalette = await loadImageElement(dataUri, false, 3000);
-    if (nativePalette) {
-      paletteCache.set(cleanUrl, nativePalette);
-      return nativePalette;
-    }
-  }
-
-  // Fallback to direct CORS image sampling (browser / CORS-enabled CDNs)
-  const directPalette = await loadImageElement(cleanUrl, true, 3500);
-  if (directPalette) {
-    paletteCache.set(cleanUrl, directPalette);
-    return directPalette;
-  }
-
-  return DEFAULT_APPLE_PALETTE;
+  if (!samples.length) return DEFAULT_APPLE_PALETTE;
+  const palette = buildPaletteFromSamples(samples);
+  paletteCache.set(cleanUrl, palette);
+  return palette;
 }

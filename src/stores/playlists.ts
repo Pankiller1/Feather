@@ -268,6 +268,22 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     void echoSystem.kvSetJson(playlistManifestKey(activeUid), playlists.value);
   }
 
+  // The player's heart button also mutates the same cloud list as the library.
+  function recordFavoriteChange(listId: string, delta: 1 | -1) {
+    const fav = favoritePlaylist.value;
+    if (!fav || fav.listId !== listId) return;
+    fav.trackCount = Math.max(0, fav.trackCount + delta);
+    const expiresAt = Date.now() + PENDING_GUARD_TTL_MS;
+    for (const key of collectPlaylistMatchKeys(fav)) {
+      guards.counts[key] = delta > 0
+        ? { minCount: fav.trackCount, expiresAt }
+        : { maxCount: fav.trackCount, expiresAt };
+    }
+    persistPlaylistsNow();
+    playlistMutationSeq.value++;
+    scheduleCloudReconcile(`tracks:${listId}`, { cacheKey: getPlaylistCacheKey(fav), targetListId: listId });
+  }
+
   function scheduleCloudReconcile(
     key: string,
     opts?: { cacheKey?: string; targetListId?: string; playlistId?: string },
@@ -766,6 +782,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     findById,
     isCollected,
     fetchPlaylists,
+    recordFavoriteChange,
     createPlaylist,
     updatePlaylist,
     deletePlaylist,

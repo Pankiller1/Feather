@@ -27,7 +27,7 @@ export function useReplayCatalog() {
   function resolve(stat: SongPlayStat) {
     const track = library.value.get(stat.key);
     if (track) return localTrackToSong(track);
-    return resolveReplaySong(stat, stats.listenedTracks, recent.value);
+    return resolveReplaySong(stat, stats.replayTracks, recent.value);
   }
   function play(stat: SongPlayStat) {
     const song = resolve(stat);

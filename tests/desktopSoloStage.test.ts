@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { compileTemplate, parse as parseSfc } from 'vue/compiler-sfc';
 import { createPinia } from 'pinia';
-import { createSSRApp } from 'vue';
+import { createSSRApp, nextTick } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LyricLine } from '@/types/music';
@@ -15,6 +15,8 @@ import {
 import { sanitizeDesktopImmersiveMode, useDesktopStore } from '@/desktop/desktopState';
 import { stageModeLabels } from '@/desktop/stageLayout';
 import DesktopImmersiveStage from '@/desktop/DesktopImmersiveStage.vue';
+import DesktopSoloLighting from '@/desktop/components/DesktopSoloLighting.vue';
+import { echoSystem } from '@/native/echoSystem';
 import { buildPaletteFromSamples, DEFAULT_APPLE_PALETTE } from '@/services/playback/coverPalette';
 import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
@@ -126,7 +128,10 @@ describe('Desktop macOS Solo Monologue Stage Mode', () => {
       expect(source).not.toContain('text-shadow:');
       expect(source).not.toContain('v-html');
     }
-    expect(line).toContain('top: calc(100% + 2px);');
+    expect(line).toContain('transform-origin: 50% 0;');
+    expect(line).toContain('skewX(var(--solo-angle)) scaleY(calc(-1 * var(--solo-length))) translateY(-100%)');
+    expect(line).toContain('var(--solo-brightness)');
+    expect(code).toContain('skewX(var(--solo-angle))');
     expect(line).toContain('dt-solo-text-wrap');
     expect(line).toContain('filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.55));');
     expect(code).toContain('.dt-solo-line-fade');
@@ -168,6 +173,7 @@ describe('Desktop macOS Solo Monologue Stage Mode', () => {
       vi.stubGlobal('requestAnimationFrame', () => 1);
     });
     afterEach(() => {
+      vi.restoreAllMocks();
       vi.unstubAllGlobals();
       vi.useRealTimers();
     });
@@ -187,6 +193,49 @@ describe('Desktop macOS Solo Monologue Stage Mode', () => {
       useSettingsStore(pinia).desktopImmersiveMotion = motion;
       return renderToString(app);
     }
+
+    it('starts vertical and keeps one saved light across tracks, seeks, restarts and snapshot imports', async () => {
+      const saved = new Map<string, unknown>();
+      vi.spyOn(echoSystem, 'kvGetJson').mockImplementation(async (key, fallback) => saved.get(key) ?? fallback);
+      vi.spyOn(echoSystem, 'kvSetJson').mockImplementation(async (key, value) => { saved.set(key, value); });
+      const pinia = createPinia();
+      const settings = useSettingsStore(pinia);
+      await settings.hydrate();
+      expect(settings.soloLighting).toEqual({ angle: 0, length: 1.42, brightness: 56 });
+      const desktop = useDesktopStore(pinia);
+      desktop.openImmersive('solo');
+      const player = usePlayerStore(pinia);
+      player.queue = ['first', 'second'].map(id => ({ id, title: id, hash: id, artist: '', album: '', coverUrl: '', duration: 60 }));
+      player.lyrics.lines = lines;
+      const stage = () => renderToString(createSSRApp(DesktopImmersiveStage).use(pinia));
+      expect(await stage()).toContain('--solo-angle:0deg');
+      const choice = { angle: -31, length: 1.63, brightness: 62 };
+      settings.soloLighting = { ...choice };
+      await nextTick();
+      for (const [index, time] of [[0, 1600], [0, 5500], [1, 0], [1, 5100], [0, 1200]]) {
+        player.currentIndex = index;
+        player.currentTimeMs = time;
+        const html = await stage();
+        expect(html).toContain('--solo-angle:-31deg');
+        expect(html).toContain('--solo-length:1.63');
+        expect(html).toContain('--solo-brightness:0.62');
+      }
+      const panel = await renderToString(createSSRApp(DesktopSoloLighting).use(pinia));
+      expect(panel.match(/type="range"/g)).toHaveLength(3);
+      expect(panel).toContain('1.63×');
+      const reopened = useSettingsStore(createPinia());
+      await reopened.hydrate();
+      expect(reopened.soloLighting).toEqual(choice);
+      await reopened.importSnapshot({ lyricFontSize: 'large' });
+      expect(reopened.soloLighting).toEqual(choice);
+      const snapshot = reopened.exportSnapshot();
+      await reopened.importSnapshot({ soloLighting: { angle: 200, length: 0, brightness: NaN } });
+      expect(reopened.soloLighting).toEqual({ angle: 46, length: .85, brightness: 56 });
+      await reopened.importSnapshot(snapshot);
+      expect(reopened.soloLighting).toEqual(choice);
+      desktop.openImmersive('studio');
+      expect(await stage()).not.toContain('--solo-angle');
+    });
 
     it('keeps untimed lines whole with two decorative reflections and dims the beam during gaps', async () => {
       const active = await render(1600);

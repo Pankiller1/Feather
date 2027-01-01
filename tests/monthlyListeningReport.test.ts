@@ -518,7 +518,7 @@ describe('MELUNE Monthly Listening Report', () => {
     expect(merged.deviceShards.pc.monthly?.[monthKey].artists.A).toBe(3);
   });
 
-  it('5. Monthly report UI compiles cleanly, is wired into Mobile & Desktop Replay, and ships full i18n', () => {
+  it('5. Mobile retains its monthly report while desktop opens the Echo reader', () => {
     const componentRel = 'src/components/MonthlyListeningReport.vue';
     const code = readText(componentRel);
     const parsed = parseSfc(code, { filename: componentRel });
@@ -547,8 +547,9 @@ describe('MELUNE Monthly Listening Report', () => {
     expect(accountVip).toContain('<MonthlyListeningReport />');
 
     const desktopReplay = readText('src/desktop/views/DesktopReplayView.vue');
-    expect(desktopReplay).toContain("import MonthlyListeningReport from '@/components/MonthlyListeningReport.vue'");
-    expect(desktopReplay).toContain('<MonthlyListeningReport variant="narrative" />');
+    expect(desktopReplay).not.toContain('MonthlyListeningReport');
+    expect(readText('src/desktop/views/DesktopEchoCardsView.vue')).toContain('<EchoReader');
+    expect(readText('src/components/ReplayDelivery.vue')).toContain("router.push('/desktop/echo-cards')");
 
     const keys = [
       'monthly.title',

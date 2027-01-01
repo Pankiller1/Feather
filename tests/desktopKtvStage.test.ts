@@ -9,10 +9,9 @@ import { sanitizeDesktopImmersiveMode, useDesktopStore } from '@/desktop/desktop
 import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore, type KtvSignStyle, type LyricFontSize } from '@/stores/settings';
 import { echoSystem } from '@/native/echoSystem';
-import { createFlowScene, flowColors } from '@/utils/ktvFlow';
 import { ktvFrame, prepareKtvLyrics } from '@/utils/ktvLyrics';
 import {
-  buildPaletteFromSamples, computeRelativeLuminance, DEFAULT_APPLE_PALETTE, hexToRgb, rgbToHsl,
+  buildPaletteFromSamples, DEFAULT_APPLE_PALETTE, hexToRgb, rgbToHsl,
 } from '@/services/playback/coverPalette';
 import { computeWordSweepPosPercent } from '@/utils/lyricClock';
 import { parseKrcText, parseLrcText, parseNeteaseYrcText } from '@/services/playback/krcParser';
@@ -202,7 +201,7 @@ describe('Musicman phrase breaks', () => {
   });
 });
 
-describe('Flow', () => {
+describe('Cover palette', () => {
   it('groups similar hues, favors broad areas and retains four distinct artwork colors', () => {
     const samples = [
       ...Array(18).fill('#2a5599'), ...Array(3).fill('#264994'), ...Array(10).fill('#c03278'),
@@ -211,68 +210,33 @@ describe('Flow', () => {
     const palette = buildPaletteFromSamples(samples);
     const hue = (hex: string) => Math.round(rgbToHsl(hexToRgb(hex)).h);
     expect(palette.artworkColors).toHaveLength(4);
-    const colors = flowColors(palette);
-    expect(colors).toHaveLength(4);
-    const hues = colors.map(hue);
-    expect(hues[0]).toBeGreaterThan(210);
-    expect(hues[0]).toBeLessThan(225);
+    const mainHue = hue(palette.artworkColors![0]);
+    expect(mainHue).toBeGreaterThan(210);
+    expect(mainHue).toBeLessThan(225);
     expect(palette.artworkColors?.slice(1)).toEqual(['#c03278', '#ffb06c', '#229868']);
-    // The brightness adjustment rounds back to 8-bit RGB.
-    palette.artworkColors!.forEach((hex, i) => expect(Math.abs(hues[i] - hue(hex))).toBeLessThanOrEqual(1));
-  });
-
-  it('extends a single hue and falls back to blue-violet for missing or gray artwork', () => {
-    const green = flowColors(buildPaletteFromSamples([hexToRgb('#168e79')]));
-    expect(new Set(green).size).toBe(4);
-    expect(green.every(hex => hexToRgb(hex).g > hexToRgb(hex).r)).toBe(true);
-    const fallback = flowColors(DEFAULT_APPLE_PALETTE);
-    expect(flowColors(buildPaletteFromSamples([hexToRgb('#777777')]))).toEqual(fallback);
-    expect(green).not.toEqual(fallback);
-  });
-
-  it.each([
-    { samples: [] },
-    { samples: ['#ffff00'] },
-    { samples: ['#00ff00'] },
-    { samples: ['#00ffff'] },
-    { samples: ['#ff0000'] },
-    { samples: ['#0000ff'] },
-    { samples: ['#fff2d9', '#d4ffdd', '#e1fcff', '#ffe177'] },
-  ])('keeps the glow and shadow distinct without glare for $samples', ({ samples }) => {
-    const colors = flowColors(buildPaletteFromSamples(samples.map(hexToRgb)));
-    const [main, side, glow, shadow] = colors.map(computeRelativeLuminance);
-    expect(glow).toBeLessThanOrEqual(.16);
-    expect(glow).toBeGreaterThan(Math.max(main, side));
-    expect(shadow).toBeLessThan(Math.min(main, side));
-    for (const hex of colors) expect(rgbToHsl(hexToRgb(hex)).s).toBeLessThan(.75);
-  });
-
-  it('blends smoothly over time with a stable paused frame and no audio input', () => {
-    const width = 48, height = 27;
-    const data = new Uint8ClampedArray(width * height * 4);
-    const ctx = {
-      canvas: { width, height }, createImageData: () => ({ data }), putImageData: vi.fn(),
-    } as unknown as CanvasRenderingContext2D;
-    const paint = createFlowScene(ctx, flowColors(DEFAULT_APPLE_PALETTE));
-    paint(0);
-    const start = data.slice();
-    const difference = () => data.reduce((n, value, i) => n + Math.abs(value - start[i]), 0) / data.length;
-    paint(.06);
-    expect(difference()).toBeLessThan(1);
-    paint(15);
-    expect(difference()).toBeGreaterThan(5);
-    paint(0);
-    expect(data).toEqual(start);
   });
 });
 
 describe('Desktop KTV stage', () => {
-  it('uses the current artwork without altering the shared player palette', () => {
+  it('uses the same four cover colors as Studio and Gallery, including the fallback palette', async () => {
+    vi.useFakeTimers();
     const warm = buildPaletteFromSamples([hexToRgb('#ed3c0c'), hexToRgb('#ed9c0e')]);
     const cool = buildPaletteFromSamples([hexToRgb('#00b3aa'), hexToRgb('#145fe7')]);
-    const before = JSON.stringify(warm);
-    expect(flowColors(warm)).not.toEqual(flowColors(cool));
-    expect(JSON.stringify(warm)).toBe(before);
+    for (const palette of [warm, cool, DEFAULT_APPLE_PALETTE]) {
+      const before = JSON.stringify(palette);
+      for (const mode of ['studio', 'covers', 'ktv'] as const) {
+        const pinia = createPinia();
+        const app = createSSRApp(DesktopImmersiveStage).use(pinia);
+        useDesktopStore(pinia).openImmersive(mode);
+        usePlayerStore(pinia).palette = palette;
+        const html = await renderToString(app);
+        const background = html.match(/<div[^>]*data-fluid-static[^>]*>/g);
+        expect(background).toHaveLength(1);
+        for (const color of palette.fluidColors) expect(background![0]).toContain(color);
+        expect(html).not.toContain('data-ktv-background=');
+      }
+      expect(JSON.stringify(palette)).toBe(before);
+    }
   });
 
   it('renames the sing-along stage without changing the saved mode or preferences', async () => {
@@ -358,7 +322,7 @@ describe('Desktop KTV stage', () => {
     expect(animated).toContain('aria-label="Feather Studio"');
     // Letter shapes and light layers share paths inside the same SVG.
     const sign = animated.match(/<svg[^>]*data-ktv-neon[^>]*>[\s\S]*?<\/svg>/)?.[0] ?? '';
-    // Only the neon strokes sit over Flow, with no mounting clips or backplate.
+    // Only the neon strokes sit over the cover background, with no mounting clips or backplate.
     expect(sign).not.toMatch(/<rect\b|<image\b|<feDropShadow\b|shadow-tube|class="shade"/);
     expect(sign).toMatch(/fill="none"/);
     const references = [...sign.matchAll(/<use[^>]*href="#([^"]+)"/g)].map(match => match[1]);
@@ -369,21 +333,21 @@ describe('Desktop KTV stage', () => {
     expect(script).toContain('data-ktv-neon="script"');
     expect(script).toContain('aria-label="Feather"');
     expect(script).toContain('sign breathing script');
-    expect(script).toContain('data-ktv-background="flow"');
+    expect(script).toContain('data-fluid-static');
     expect(script).toContain('inset(-10% 50% -10% -.06em)');
   });
 
-  it('renders only Flow with two rows, offset-aware countdown and shared playback', async () => {
+  it('renders two rows, offset-aware countdown and shared playback', async () => {
     const html = await render(6500);
     expect(html).toContain('data-stage-ktv-view');
-    expect(html).toContain('data-ktv-background="flow"');
+    expect(html).toContain('data-fluid-static');
     expect(html).not.toContain('data-ktv-background-trigger');
     expect(html).toContain('data-stage-ktv-controls');
     const countdown = html.match(/data-ktv-countdown="1"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
     expect(countdown.match(/<i\b/g)).toHaveLength(3);
     expect(countdown.match(/class="spent"/g)).toHaveLength(2);
     expect(html.match(/data-ktv-row=/g)).toHaveLength(2);
-    expect(html).not.toMatch(/Translation|Jia|data-fluid-static|data-stage-romanization-btn/);
+    expect(html).not.toMatch(/Translation|Jia|data-stage-romanization-btn/);
     const active = await render(8750);
     expect(active).toContain('inset(-10% 50% -10% -.06em)');
     expect(active).not.toContain('data-ktv-countdown');

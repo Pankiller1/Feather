@@ -21,6 +21,8 @@ use tokio::{
     time::{interval, sleep, timeout, MissedTickBehavior},
 };
 
+pub mod phone;
+
 const DISCOVERY: u16 = 43829;
 const TRANSFER: u16 = 43830;
 const MAGIC: &[u8] = b"MRP1";
@@ -193,8 +195,17 @@ async fn send(
 }
 
 async fn receive(stream: &mut TcpStream, cipher: &Aes256Gcm, aad: &[u8]) -> io::Result<String> {
+    receive_limited(stream, cipher, aad, MAX_BYTES).await
+}
+
+async fn receive_limited(
+    stream: &mut TcpStream,
+    cipher: &Aes256Gcm,
+    aad: &[u8],
+    limit: usize,
+) -> io::Result<String> {
     let len = stream.read_u32().await? as usize;
-    if !(OVERHEAD + 1..=MAX_BYTES + OVERHEAD).contains(&len) {
+    if !(OVERHEAD + 1..=limit + OVERHEAD).contains(&len) {
         return Err(invalid());
     }
     let mut packet = vec![0u8; len];

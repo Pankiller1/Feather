@@ -606,7 +606,9 @@ html.dark[data-liquid-glass="liquid"] {
   transition: box-shadow var(--dt-duration-normal) var(--dt-ease-apple);
 }
 
-[data-dock-lens="surface"] ~ [data-dock-backdrop] {
+/* Keep WebKit's full-surface displacement filter off the SVG-heavy mixes grid.
+   Hover repaints there only need the dock's own backdrop blur. */
+[data-dock-lens="surface"] ~ [data-dock-backdrop]:not(:has(> [data-desktop-mixes="grid"])) {
   filter: url(#dt-dock-refraction);
 }
 

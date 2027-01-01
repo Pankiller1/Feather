@@ -1,6 +1,6 @@
 [package]
 name = "feather-desktop"
-version = "1.2.7"
+version = "1.3.0"
 description = "Feather desktop music player for macOS and Windows"
 authors = ["Feather contributors", "Hayden Xue <@HaydenXue>"]
 license = "GPL-3.0-only"
@@ -14,6 +14,7 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+feather-karaoke-core = { path = "../crates/feather-karaoke-core" }
 ncm-api-rs = { git = "https://github.com/linyisu/ncm-api-rs.git", rev = "582f7b76b83ac8ce50e3ad760a074c16bf7a0af3", default-features = false }
 tauri = { version = "2", features = ["tray-icon", "protocol-asset", "macos-private-api"] }
 tauri-plugin-single-instance = "2"

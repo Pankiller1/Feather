@@ -169,6 +169,18 @@ describe('desktop player scoped to platform and account', () => {
     expect(player.currentTimeMs).toBe(42_000);
   });
 
+  it('starts the selected radio preview without replacing it with a fresh batch', async () => {
+    const fm = vi.spyOn(kugouApi, 'getPersonalFm').mockResolvedValue([]);
+    await player.hydrate();
+    const tracks = Array.from({ length: 14 }, (_, i) => local(i));
+    await player.playPersonalFm({ mode: 'normal', poolId: 0, preview: { tracks, index: 3 } });
+    expect(player.currentSong?.id).toBe('local:3');
+    expect(player.playMode).toBe('fm');
+    expect(fm).not.toHaveBeenCalled();
+    await player.next();
+    expect(player.currentSong?.id).toBe('local:4');
+  });
+
   it('keeps local audio available without calling KuGou in the inactive provider', async () => {
     const fm = vi.spyOn(kugouApi, 'getPersonalFm').mockResolvedValue([online]);
     const plugin = vi.spyOn(pluginRuntime, 'resolveFallbackAudio').mockResolvedValue(null);

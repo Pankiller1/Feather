@@ -57,9 +57,10 @@ describe('macOS Desktop Design Tokens & Replay Narrative Edition', () => {
     expect(css.slice(settingsRowStart, settingsRowStart + 260)).toContain('gap: var(--dt-space-3);');
   });
 
-  it('2. Desktop Replay uses grouped surface tokens and narrative monthly report variant', () => {
+  it('2. Desktop Replay keeps its grouped account and sync surfaces separate from reports', () => {
     const replay = readText('src/desktop/views/DesktopReplayView.vue');
-    expect(replay).toContain('<MonthlyListeningReport variant="narrative" />');
+    expect(replay).not.toContain('<MonthlyListeningReport');
+    expect(replay).toContain('<ReplayReminderSettings section="sync"');
     expect(replay).toContain('data-replay-identity-hero');
     expect(replay).toContain('class="dt-grouped-card relative"');
     expect(replay).toContain('class="dt-grouped-card"');

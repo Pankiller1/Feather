@@ -60,11 +60,9 @@ import java.util.TreeSet
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -162,6 +160,7 @@ interface PlayerBridgeListener {
     fun onTimeUpdate(currentTimeMs: Long, durationMs: Long, isPlaying: Boolean, trackSeq: Int)
     fun onStateChange(isPlaying: Boolean, isBuffering: Boolean, ended: Boolean, trackSeq: Int)
     fun onError(code: String, message: String, trackSeq: Int)
+    fun onKaraokeError(trackSeq: Int, sessionId: Int) {}
     fun onMediaCommand(command: String, positionMs: Long?)
     fun onNativeTrackAdvanced(queueIndex: Int, trackSeq: Int)
     fun onPlaybackRecoveryNeeded(
@@ -466,6 +465,7 @@ class EchoPlaybackService : MediaLibraryService() {
         val deckIndex: Int,
         val slotName: String,
         val dsp: PureToneDspAudioProcessor,
+        val karaoke: KaraokeProcessor,
         val player: ExoPlayer,
         val sessionForwardingPlayer: ForwardingPlayer,
     ) {
@@ -1799,6 +1799,7 @@ class EchoPlaybackService : MediaLibraryService() {
         extractorsFactory: ExtractorsFactory,
         audioAttributes: AudioAttributes,
     ): PlaybackDeck {
+        val karaoke = KaraokeProcessor()
         val dsp = PureToneDspAudioProcessor().apply {
             setPreset(eqPresetName)
             setVolumeLeveling(volumeLevelingEnabled)
@@ -1808,21 +1809,7 @@ class EchoPlaybackService : MediaLibraryService() {
         val deckMediaSourceFactory = DefaultMediaSourceFactory(routingDataSourceFactory, extractorsFactory)
             .setLoadErrorHandlingPolicy(ResilientAudioLoadErrorPolicy())
         val deckLoadControl = createDeckLoadControl()
-        val renderersFactory = object : DefaultRenderersFactory(this) {
-            override fun buildAudioSink(
-                context: Context,
-                enableFloatOutput: Boolean,
-                enableAudioTrackPlaybackParams: Boolean,
-            ): AudioSink {
-                // Keep float-output disabled on the Sink so Media3 1.5.1 never bypasses
-                // audioProcessorChain (PureToneDspAudioProcessor still runs 64-bit Double internally).
-                return DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(false)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(dsp))
-                    .build()
-            }
-        }
+        val renderersFactory = FeatherRenderersFactory(this, karaoke, dsp)
         // Service manages AudioFocus centrally so Deck B never steals focus from Deck A during crossfades
         val player = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(deckMediaSourceFactory)
@@ -1854,6 +1841,7 @@ class EchoPlaybackService : MediaLibraryService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (deckIdx != activeDeckIndex || isExplicitLoading || mediaItem == null) return
+                if (karaokeSession?.mediaId == mediaItem.mediaId) return
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && sleepTimerMode == "track") {
                     sleepTimerMode = "off"
                     sleepDeadlineElapsedMs = 0L
@@ -1975,6 +1963,9 @@ class EchoPlaybackService : MediaLibraryService() {
                     return
                 }
                 val buffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY && karaokeSession != null) {
+                    karaokeSession?.complete(true)
+                }
                 val ended = playbackState == Player.STATE_ENDED
                 if (ended) {
                     val curEndIdx = player.currentMediaItemIndex.coerceAtLeast(0)
@@ -2150,6 +2141,13 @@ class EchoPlaybackService : MediaLibraryService() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val song = karaokeSession
+                if (deckIdx == activeDeckIndex && song != null && currentTrackSeq == song.seq &&
+                    player.currentMediaItem?.mediaId == song.mediaId) {
+                    restoreKaraoke()
+                    bridgeListener?.onKaraokeError(song.seq, song.id)
+                    return
+                }
                 if (deckIdx != activeDeckIndex) {
                     // Isolated standby/fading deck error NEVER touches the active playing track,
                     // AND evicts the dead upcoming track so standbyDeck immediately prepares the next valid song!
@@ -2386,6 +2384,7 @@ class EchoPlaybackService : MediaLibraryService() {
             deckIndex = deckIdx,
             slotName = slotName,
             dsp = dsp,
+            karaoke = karaoke,
             player = player,
             sessionForwardingPlayer = forwardingPlayer,
         )
@@ -3299,7 +3298,7 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     private fun isDualDeckOverlapMode(): Boolean {
-        return shouldUseDualDeckOverlap(transitionMode, isAppInForeground, isScreenOn)
+        return karaokeSession == null && shouldUseDualDeckOverlap(transitionMode, isAppInForeground, isScreenOn)
     }
 
     private fun emitLoudnessTelemetry(dsp: PureToneDspAudioProcessor = activeDeck.dsp) {
@@ -4276,6 +4275,7 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     fun stopPlayback() = mainHandler.post {
+        resetTrackVariantStateForNewTrack()
         cancelFade()
         cancelRetry()
         cancelRecoveryFallback()
@@ -4667,6 +4667,7 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     private fun resetTrackVariantStateForNewTrack(clearDeckOverrides: Boolean = true) {
+        releaseKaraoke()
         activeVariantId = ""
         activeVariantTrackSeq = -1
         activeVariantUrl = ""
@@ -4817,6 +4818,94 @@ class EchoPlaybackService : MediaLibraryService() {
             audioTrackIndex = if (active) desiredVariantAudioTrackIndex else -1,
             availableAudioTracks = count,
         )
+    }
+
+    // Session ownership is checked on the same handler as queue changes. A delayed
+    // cancellation or slider update must never touch the next song.
+    private class KaraokeSession(
+        val seq: Int, val id: Int, val mediaId: String, val processor: KaraokeProcessor,
+        var reply: ((Boolean) -> Unit)?,
+    ) {
+        fun complete(ok: Boolean) {
+            val pending = reply
+            reply = null
+            pending?.invoke(ok)
+        }
+    }
+    private var karaokeSession: KaraokeSession? = null
+
+    private fun releaseKaraoke() {
+        val session = karaokeSession ?: return
+        karaokeSession = null
+        session.processor.gains = null
+        session.complete(false)
+    }
+
+    private fun restoreKaraoke(): Boolean {
+        releaseKaraoke()
+        val restored = restoreOriginalTrackStreamInternal()
+        if (restored) applyUpcomingQueuePlan()
+        return restored
+    }
+
+    fun karaokeCommand(
+        action: String, seq: Int, id: Int, url: String, expectedBytes: Long,
+        vocal: Float, backing: Float, reply: (Boolean) -> Unit,
+    ) = mainHandler.post {
+        if (!isPlayerReady() || currentTrackSeq != seq || id <= 0) {
+            reply(false)
+            return@post
+        }
+        val levels = KaraokeGains(vocal.coerceIn(0f, 1f), backing.coerceIn(0f, 1f))
+        val previous = karaokeSession
+        if (action != "start") {
+            if (previous == null || previous.seq != seq || previous.id != id) reply(false)
+            else if (action == "exit") reply(restoreKaraoke())
+            else if (action == "mix") {
+                previous.processor.gains = levels
+                reply(true)
+            } else reply(false)
+            return@post
+        }
+        val base = variantOriginalEntry ?: activeDeck.currentEntry ?: queuedTracks.firstOrNull()
+        if (base == null || Uri.parse(url).scheme !in listOf("https", "http") ||
+            runCatching { NativeKaraoke }.isFailure) {
+            reply(false)
+            return@post
+        }
+        val mediaId = base.mediaId + "_karaoke_" + id
+        val media = buildMediaItem(mediaId, url, base.metadata, currentArtworkBytes, null)
+        val source = ProgressiveMediaSource.Factory(OkHttpDataSource.Factory(okHttpClient),
+            ExtractorsFactory { arrayOf(KaraokeExtractor(expectedBytes, base.metadata.durationMs)) })
+            .createMediaSource(media)
+        val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = exoPlayer.playWhenReady
+        releaseKaraoke()
+        val session = KaraokeSession(seq, id, mediaId, activeDeck.karaoke, reply)
+        karaokeSession = session
+        session.processor.gains = levels
+        variantOriginalEntry = base
+        activeVariantId = "karaoke"
+        activeVariantTrackSeq = seq
+        activeVariantUrl = url
+        desiredVariantAudioTrackIndex = -1
+        isExplicitLoading = true
+        try {
+            cancelFade()
+            clearAudioTrackOverrides(exoPlayer)
+            exoPlayer.setMediaSource(source, pos)
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = wasPlaying
+            setActiveDeckRawVolume(targetVolume)
+            applyUpcomingQueuePlan()
+        } catch (_: Exception) {
+            restoreKaraoke()
+        } finally {
+            isExplicitLoading = false
+        }
+        mainHandler.postDelayed({
+            if (karaokeSession === session && session.reply != null) restoreKaraoke()
+        }, 15000L)
     }
 
     fun swapTrackVariantStream(

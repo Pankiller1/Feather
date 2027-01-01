@@ -112,6 +112,7 @@ impl SensitiveKvCipher {
     pub fn is_sensitive_key(key: &str) -> bool {
         SENSITIVE_KEYS.contains(&key)
             || key.starts_with("replay.lan.pair.v1:")
+            || key.starts_with("replay.phone.inbox.v1:")
             || key.starts_with("desktop.ai.archive.v1")
     }
 
@@ -444,6 +445,7 @@ pub(crate) mod tests {
 
     #[test]
     fn replay_pair_is_encrypted_per_account() {
+        assert!(SensitiveKvCipher::is_sensitive_key("replay.phone.inbox.v1:123"));
         let store = test_storage();
         let key = "replay.lan.pair.v1:123";
         store.kv_set(key, "test-pair-secret").unwrap();

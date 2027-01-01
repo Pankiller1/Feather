@@ -12,12 +12,19 @@ import iconBellOff from '@iconify/icons-tabler/bell-off';
 import { useI18n } from '@/i18n';
 import { useMonthlyReplayStore } from '@/stores/monthlyReplay';
 import ReplayLanPairing from './ReplayLanPairing.vue';
+import ReplayPhonePairing from './ReplayPhonePairing.vue';
+import { useDesktopPhoneReplay } from '@/stores/desktopPhoneReplay';
+import { useDesktopText } from '@/desktop/desktopText';
+defineProps<{ section?: 'sync' | 'reminder' }>();
 
 const { t, effectiveLocale } = useI18n();
 const accounts = useAccountsStore();
 const lan = isDesktopRuntime() ? useReplayLanStore() : null;
 const pairingOpen = ref(false);
-function closePairing() { pairingOpen.value = false; }
+const phone = isDesktopRuntime() ? useDesktopPhoneReplay() : null;
+const phoneOpen = ref(false);
+const tr = useDesktopText();
+function closePairing() { pairingOpen.value = phoneOpen.value = false; }
 watch([() => accounts.activeAccount?.userid, () => accounts.isLoggedIn, () => lan?.enabled], closePairing);
 onDeactivated(closePairing);
 const detail = computed(() => {
@@ -40,7 +47,7 @@ const replay = useMonthlyReplayStore();
 </script>
 
 <template>
-  <div v-if="replay.ready" class="reminder" data-monthly-reminder>
+  <div v-if="section !== 'sync' && replay.ready" class="reminder" data-monthly-reminder>
     <Icon :icon="replay.enabled ? iconBell : iconBellOff" class="shrink-0 w-4 h-4" />
     <div class="flex-1">
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -58,12 +65,12 @@ const replay = useMonthlyReplayStore();
       @click="replay.setEnabled(!replay.enabled)"
     ><span /></button>
   </div>
-  <div v-if="lan?.ready && accounts.isLoggedIn" class="reminder" data-replay-lan>
+  <div v-if="section !== 'reminder' && lan?.ready && accounts.isLoggedIn" class="reminder" data-replay-lan>
     <Icon :icon="iconDevices" class="shrink-0 w-4 h-4" />
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1 flex-1">
       <strong>{{ t('monthly.lan') }}</strong>
       <span role="status">{{ detail }}</span>
-      <div v-if="lan.enabled" class="flex items-center gap-3">
+      <div v-if="lan.enabled" class="flex flex-wrap items-center gap-3">
         <button
           type="button" class="lan-action am-tap"
           :disabled="!lan.canSyncNow" :aria-busy="lan.checking"
@@ -79,6 +86,11 @@ const replay = useMonthlyReplayStore();
           <Icon :icon="iconLink" aria-hidden="true" />
           {{ t(lan.paired ? 'monthly.lanPaired' : 'monthly.lanPair') }}
         </button>
+        <button v-if="phone" type="button" class="lan-action am-tap" aria-haspopup="dialog"
+          :disabled="!phone.ready" :aria-expanded="phoneOpen" @click="phoneOpen = true">
+          <Icon :icon="iconDevices" aria-hidden="true" />
+          {{ phone.paired ? tr('手机已配对','手機已配對','Phone paired') : tr('配对手机','配對手機','Pair phone') }}
+        </button>
       </div>
     </div>
     <button
@@ -87,6 +99,7 @@ const replay = useMonthlyReplayStore();
       @click="lan.setEnabled(!lan.enabled)"
     ><span /></button>
     <ReplayLanPairing v-if="pairingOpen && lan.enabled" @close="closePairing" />
+    <ReplayPhonePairing v-if="phoneOpen && lan.enabled" @close="closePairing" />
   </div>
 </template>
 

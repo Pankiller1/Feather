@@ -362,6 +362,15 @@ export interface EchoPlayerPluginInterface {
   setOutputGainDb(options: { gainDb: number }): Promise<void>;
   setVocalRemovalConfig(options: VocalRemovalConfigPayload): Promise<void>;
   getTrackVariantStatus(): Promise<TrackVariantStatus>;
+  karaokeCommand(options: {
+    action: 'start' | 'mix' | 'exit';
+    trackSeq: number;
+    sessionId: number;
+    url?: string;
+    bytes?: number;
+    vocal?: number;
+    accompaniment?: number;
+  }): Promise<{ ok: boolean }>;
   swapTrackVariantStream(options: {
     url: string;
     headers?: Record<string, string>;
@@ -623,6 +632,24 @@ function withBridgeTimeout<T>(promise: Promise<T>, timeoutMs: number, errorMessa
 
 let lastDesktopTransitionMode: TransitionConfigPayload['mode'] = 'rhythm';
 let lastDesktopTargetLufs = -11;
+
+export const androidKaraokeBridge = {
+  async startKaraoke(trackSeq: number, sessionId: number, source: { url: string; bytes?: number }, vocal: number, accompaniment: number) {
+    const result = await withBridgeTimeout(EchoPlayerNative.karaokeCommand({
+      action: 'start', trackSeq, sessionId, ...source, vocal, accompaniment,
+    }), 17000, 'K 歌加载超时');
+    if (!result.ok) throw new Error('双轨解码失败');
+  },
+  async setKaraokeMix(trackSeq: number, sessionId: number, vocal: number, accompaniment: number) {
+    const result = await withBridgeTimeout(EchoPlayerNative.karaokeCommand({
+      action: 'mix', trackSeq, sessionId, vocal, accompaniment,
+    }), 3000, 'K 歌调节超时');
+    return result.ok;
+  },
+  async exitKaraoke(trackSeq: number, sessionId: number) {
+    await EchoPlayerNative.karaokeCommand({ action: 'exit', trackSeq, sessionId });
+  },
+};
 
 export const echoPlayer = {
   async load(options: Parameters<EchoPlayerPluginInterface['load']>[0]) {

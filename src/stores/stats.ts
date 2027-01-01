@@ -3,6 +3,7 @@ import { defineStore } from 'pinia';
 import { computed, ref, toRaw } from 'vue';
 import type { Song } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
+import { replayReferences } from '@/services/sync/phoneArchive';
 import { formatLocalDate } from '@/utils/date';
 import { addListenedTrack, listeningKey, type ListenedTrack } from '@/utils/listeningHistory';
 import {
@@ -52,6 +53,7 @@ export interface OwnListeningStatsBucket {
 
 export interface PeerListeningShard {
   deviceId: string;
+  details?: Record<string, ListenedTrack>;
   platform?: string;
   totalSeconds: number;
   totalPlays: number;
@@ -269,6 +271,7 @@ export const useStatsStore = defineStore('stats', () => {
   const ownSongs = ref<Record<string, SongPlayStat>>({});
   const ownArtists = ref<Record<string, number>>({});
   const peerShards = ref<Record<string, PeerListeningShard>>({});
+  const replayTracks = computed(() => replayReferences(listenedTracks.value, peerShards.value));
 
   const archiveScope = ref('');
   // The first desktop account uses the legacy empty scope. Keep the actual owner
@@ -533,6 +536,8 @@ export const useStatsStore = defineStore('stats', () => {
       });
       nextPeers[devId] = {
         deviceId: devId,
+        details: shard.details && (!prev?.details || shard.updatedAt >= prev.updatedAt)
+          ? shard.details : prev?.details,
         platform: shard.platform || prev?.platform || 'unknown',
         totalSeconds: Math.max(prev?.totalSeconds || 0, Math.max(0, Number(shard.totalSeconds) || 0)),
         totalPlays: Math.max(prev?.totalPlays || 0, Math.max(0, Number(shard.totalPlays) || 0)),
@@ -664,10 +669,12 @@ export const useStatsStore = defineStore('stats', () => {
 
   // v1/v2 archives predate account separation. Keep the original keys for the
   // first desktop account and never offer that history to a subsequent login.
-  async function hydrate(desktopAccount?: string, platform: MusicPlatform = 'kugou') {
+  async function hydrate(desktopAccount?: string, platform: MusicPlatform = 'kugou', phone = false) {
     let scope = '';
     if (platform !== 'kugou') {
       scope = '.' + platform + (desktopAccount ? '.user.' + encodeURIComponent(desktopAccount) : '.guest');
+    } else if (phone && !desktopAccount) {
+      scope = '.guest';
     } else if (desktopAccount !== undefined) {
       const ownerKey = 'replay.archive.owner.v1';
       const owner = await echoSystem.kvGetJson(ownerKey, '');
@@ -834,6 +841,7 @@ export const useStatsStore = defineStore('stats', () => {
     hourly,
     songs,
     listenedTracks,
+    replayTracks,
     tracksAccountId,
     last7DaysSeries,
     today24HourSeries,

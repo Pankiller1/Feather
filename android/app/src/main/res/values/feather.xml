@@ -1,0 +1,7 @@
+<resources>
+    <!-- Same small-size mark as design/feather-air/line/Feather-small.svg. -->
+    <string name="feather_path" translatable="false">M59 10 C44 15 23 10 20 34 C26 20 34 18 51 14 Q46 20 38 22 C49 22 51 20 59 10 Z M42 18.4 C30 21 24 31 20 41 C16.5 49 7.6 53.5 9.2 49 Q10.5 45.4 16.6 42.7 C9 42.7 0 54 10 54 C16 54 21 49 25 40 C30 36 35 41 42 31 Q36 31 31 32.5 L36 33 C32 35 29 34 26 36 L29 31 Q44 31 51 22 Q40 24 33 25.7 L43 25.7 Q41 27.5 30 28.6 Q35 22 42 18.4 Z</string>
+    <color name="feather_graphite">#111214</color>
+    <color name="feather_volt">#DFFF00</color>
+    <color name="feather_red">#E82231</color>
+</resources>

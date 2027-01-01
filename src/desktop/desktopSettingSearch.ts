@@ -90,7 +90,7 @@ export function buildSettingIndex({ locale, mac, shortcuts, options }: SettingSe
   add('personalization', 'xiaoyu', { 'zh-CN': '小羽 · 自由桌宠', 'zh-TW': '小羽 · 自由桌寵', en: 'Xiaoyu · Desktop pet' },
     '银喉长尾山雀 銀喉長尾山雀 雪团子 雪糰子 桌面宠物 桌宠动作预览 桌寵動作預覽 鼠标穿透 滑鼠穿透 安静模式 安靜模式 桌宠置顶 全屏隐藏 desktop companion long-tailed tit quiet mode click-through pet size');
   row('personalization', 'stageLayout', [
-    '自定义舞台 更多舞台 舞台模式 排序 顺序 快速 自訂舞台 順序 stage order quick access customize stages',
+    '自定义舞台 舞台模式 排序 顺序 快速 自訂舞台 順序 stage order quick access customize stages',
     ...Object.values(MESSAGES).flatMap(dict => Object.values(stageModeLabels).map(key => dict[key])),
   ].join(' '));
   add('ai', 'intelligence', { 'zh-CN': '智能服务', 'zh-TW': '智慧服務', en: 'AI services' },

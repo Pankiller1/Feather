@@ -84,12 +84,7 @@ function isValidAlbumId(raw?: string | number | null): string {
   return s && s !== '0' && s !== 'null' && s !== 'undefined' ? s : '';
 }
 
-export async function openAlbumFromSong(
-  song: Song,
-  router: Router,
-  ui: ArtistNavUiBridge,
-  fallbackNotFound?: string,
-): Promise<boolean> {
+export async function resolveAlbumFromSong(song: Song) {
   let albumId = isValidAlbumId(song.albumId);
   let albumName = String(song.album || '').trim();
   let albumCover = song.coverUrl || '';
@@ -132,10 +127,21 @@ export async function openAlbumFromSong(
     if (!albumCover && found[0]?.coverUrl) albumCover = found[0].coverUrl;
   }
 
-  if (!albumId) {
+  return albumId ? { albumId, albumName, albumCover } : null;
+}
+
+export async function openAlbumFromSong(
+  song: Song,
+  router: Router,
+  ui: ArtistNavUiBridge,
+  fallbackNotFound?: string,
+): Promise<boolean> {
+  const resolved = await resolveAlbumFromSong(song);
+  if (!resolved) {
     if (fallbackNotFound) ui.showToast(fallbackNotFound);
     return false;
   }
+  const { albumId, albumName, albumCover } = resolved;
   ui.actionSheetSong = null;
   ui.commentsSheetSong = null;
   ui.nowPlayingOpen = false;

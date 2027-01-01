@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { isDesktopRuntime } from '@/platform/runtime';
 import { useDesktopText } from '../desktopText';
 import { useIntelligence } from './service';
-import { aiError, defaults, providerFor } from './client';
+import { aiError, defaults, providerFor, type Feature } from './client';
 import ModelPicker from './ModelPicker.vue';
 import { resolveModelId, type ModelOption } from './modelCatalog';
 
@@ -54,9 +54,11 @@ async function loadModels(refresh = false) {
   }
 }
 watch(() => ai.settings, config => {
+  // A switch save must not replace the user's connection draft.
+  if (busy.value === 'switch') return;
   form.value = { ...config };
   provider.value = providerFor(config.base);
-});
+}, { flush: 'sync' });
 // Don't request a partially typed URL or send an unfinished API key.
 watch(() => form.value.base, resetModels, { flush: 'sync' });
 watch([() => ai.ready, () => form.value.enabled, provider], () => {
@@ -83,6 +85,24 @@ function changeProvider() {
   form.value.model = previous?.model ?? (custom.value ? '' : defaults.model);
   entered.value = '';
   message.value = '';
+}
+async function saveSwitch(field: Feature | 'enabled' | 'lyrics') {
+  const checked = form.value[field];
+  if (checked === ai.settings[field]) return;
+  // Never activate the previous provider while the user is configuring a new one.
+  if (field === 'enabled' && checked && (form.value.base !== ai.settings.base ||
+      form.value.model !== ai.settings.model || entered.value || remove.value)) return;
+  busy.value = 'switch';
+  failed.value = false;
+  try {
+    await ai.setSwitch(field, checked);
+  } catch (error) {
+    // First-time setup still needs the API key and an explicit save.
+    if (field === 'enabled' && checked && error instanceof Error && error.message === 'key') return;
+    form.value[field] = ai.settings[field];
+    message.value = aiError(error, tr);
+    failed.value = true;
+  } finally { busy.value = ''; }
 }
 async function run(action: 'save' | 'test' | 'clear') {
   if (busy.value) return;
@@ -116,8 +136,11 @@ async function run(action: 'save' | 'test' | 'clear') {
     <h2>{{ tr('智能服务', '智慧服務', 'AI services') }}</h2>
     <fieldset :disabled="!ai.ready || !!busy">
       <div class="group">
-        <label class="line"><span>{{ tr('启用 AI 功能', '啟用 AI 功能', 'Enable AI features') }}</span>
-          <input type="checkbox" role="switch" v-model="form.enabled" data-ai-enable />
+        <label class="line">
+          <span>{{ tr('启用 AI 功能', '啟用 AI 功能', 'Enable AI features') }}
+            <small v-if="form.enabled && !ai.settings.enabled && !busy">{{ tr('请完成服务配置并保存以启用 AI', '請完成服務設定並儲存以啟用 AI', 'Save your service configuration to enable AI.') }}</small>
+          </span>
+          <input type="checkbox" role="switch" v-model="form.enabled" @change="saveSwitch('enabled')" data-ai-enable />
         </label>
         <label class="line">{{ tr('服务商', '服務商', 'Provider') }}
           <select v-model="provider" @change="changeProvider">
@@ -163,11 +186,11 @@ async function run(action: 'save' | 'test' | 'clear') {
       <div class="group">
         <label class="line" v-for="item in features" :key="item.id">
           <span>{{ item.name }}<small>{{ item.tip }}</small></span>
-          <input type="checkbox" role="switch" v-model="form[item.id]" />
+          <input type="checkbox" role="switch" v-model="form[item.id]" @change="saveSwitch(item.id)" />
         </label>
         <label class="line">
           <span>{{ tr('允许舞台导演使用歌词正文', '允許舞台導演使用歌詞正文', 'Include lyrics in stage direction') }}</span>
-          <input type="checkbox" role="switch" v-model="form.lyrics" />
+          <input type="checkbox" role="switch" v-model="form.lyrics" @change="saveSwitch('lyrics')" />
         </label>
         <p>{{ tr('主动使用时，按功能发送你的需求、粘贴的文字、必要的曲目信息、歌词时间或所选听歌摘要。不会向 AI 发送音频、封面文件或播放地址。', '主動使用時，依功能傳送你的需求、貼上的文字、必要的曲目資訊、歌詞時間或所選聆聽摘要。不會向 AI 傳送音訊、封面檔案或播放位址。', 'On request, the selected tool sends your prompt, pasted text, relevant track details, lyric timing or selected listening summaries. Audio, artwork and playback URLs are excluded.') }}</p>
       </div>

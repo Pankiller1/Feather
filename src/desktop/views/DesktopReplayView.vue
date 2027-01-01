@@ -16,14 +16,13 @@ import iconDevices from '@iconify/icons-tabler/devices';
 import type { AccountProfile } from '@/stores/accounts';
 import { useAccountsStore } from '@/stores/accounts';
 import { useReplayCatalog } from '../useReplayCatalog';
-import DesktopReplayPeriod from '../components/DesktopReplayPeriod.vue';
+import ReplayReminderSettings from '@/components/ReplayReminderSettings.vue';
 import ReplayStories from '../ai/ReplayStories.vue';
 import { useIntelligence } from '../ai/service';
 import { useStatsStore } from '@/stores/stats';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import ListeningStatsChart from '@/components/ListeningStatsChart.vue';
-import MonthlyListeningReport from '@/components/MonthlyListeningReport.vue';
 import LoginDevicesSheet from '@/components/LoginDevicesSheet.vue';
 
 const accounts = useAccountsStore();
@@ -299,9 +298,7 @@ async function onRefreshProfile() {
       <ReplayStories v-if="ai.settings.enabled && (ai.settings.echo || ai.settings.magazine)"
         :key="stats.archiveScope + ':' + ai.settings.echo + ':' + ai.settings.magazine" :catalog="catalog" />
 
-      <DesktopReplayPeriod :catalog="catalog">
-        <MonthlyListeningReport variant="narrative" />
-      </DesktopReplayPeriod>
+      <ReplayReminderSettings section="sync" />
 
       <section class="dt-grouped-card relative" data-replay-identity-hero>
         <template v-if="active">

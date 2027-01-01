@@ -189,7 +189,7 @@ class PureToneWidgetProvider : AppWidgetProvider() {
             if (artwork != null && !artwork.isRecycled) {
                 views.setImageViewBitmap(R.id.widget_cover, artwork)
             } else {
-                views.setImageViewResource(R.id.widget_cover, R.mipmap.ic_launcher)
+                views.setImageViewResource(R.id.widget_cover, R.mipmap.ic_feather)
             }
 
             val openIntent = Intent(context, MainActivity::class.java).apply {

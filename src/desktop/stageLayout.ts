@@ -10,6 +10,7 @@ export const stageModeLabels = {
   theater: 'desktop.stage.modeTheater',
   ktv: 'desktop.stage.modeKtv',
   rain: 'desktop.stage.modeRain',
+  dialogue: 'desktop.stage.modeDialogue',
 } as const satisfies Record<string, I18nKey>;
 
 export type DesktopImmersiveMode = keyof typeof stageModeLabels;

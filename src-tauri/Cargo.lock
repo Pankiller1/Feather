@@ -1556,13 +1556,14 @@ dependencies = [
 
 [[package]]
 name = "feather-desktop"
-version = "1.2.7"
+version = "1.3.0"
 dependencies = [
  "aes-gcm 0.10.3",
  "base64 0.22.1",
  "cpal",
  "dashmap",
  "dirs 5.0.1",
+ "feather-karaoke-core",
  "futures-util",
  "hex",
  "keyring",
@@ -1595,6 +1596,13 @@ dependencies = [
  "walkdir",
  "window-vibrancy 0.6.0",
  "windows-version",
+]
+
+[[package]]
+name = "feather-karaoke-core"
+version = "0.1.0"
+dependencies = [
+ "symphonia",
 ]
 
 [[package]]

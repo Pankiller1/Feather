@@ -24,6 +24,7 @@ const props = withDefaults(
     previewTimeMs?: number;
     hideHover?: boolean;
     motion?: boolean;
+    controlsHidden?: boolean;
     theme?: 'dark' | 'light';
   }>(),
   {
@@ -31,6 +32,7 @@ const props = withDefaults(
     compact: false,
     poem: false,
     motion: true,
+    controlsHidden: undefined,
     theme: 'dark',
   },
 );
@@ -38,6 +40,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   userScroll: [];
   tapBlank: [];
+  revealControls: [];
   lineSeek: [];
 }>();
 
@@ -237,6 +240,11 @@ function syncCanvasResolution(forceSnap = false) {
   const changed = nextW !== viewportW || nextH !== viewportH || nextDpr !== dpr;
   if (!changed && docLayout) return;
 
+  // Preserve the current line while the phone transport folds away. Resize
+  // the canvas once, then use the lyric scroller for the new anchor.
+  const previousLine = props.controlsHidden !== undefined && props.motion && nextW === viewportW
+    ? docLayout?.lines[activeIndex] : undefined;
+  const previousY = previousLine && previousLine.y - scrollY;
   viewportW = nextW;
   viewportH = nextH;
   dpr = nextDpr;
@@ -250,6 +258,11 @@ function syncCanvasResolution(forceSnap = false) {
   }
   rebuildEdgeMask();
   rebuildLayout(forceSnap || !userScrolling);
+  const line = docLayout?.lines[activeIndex];
+  if (line && previousY !== undefined && !forceSnap) {
+    scrollY = clampScrollY(line.y - previousY);
+    if (!userScrolling) scrollToActive(true);
+  }
   drawNow();
 }
 
@@ -600,6 +613,10 @@ let tapGuardUntilPerf = 0;
 let tapPulseTimer: ReturnType<typeof setTimeout> | null = null;
 
 function handlePointTap(clientY: number) {
+  if (props.controlsHidden) {
+    emit('revealControls');
+    return;
+  }
   const canvas = canvasRef.value;
   if (!canvas || !docLayout) {
     emit('tapBlank');

@@ -25,6 +25,7 @@ const props = withDefaults(
     poem?: boolean;
     ktv?: boolean;
     rain?: boolean;
+    dialogue?: boolean;
     /** 'stage' = dark translucent Apple Music glass popover; 'sheet' = mobile sheet overlay */
     variant?: 'stage' | 'mobile';
   }>(),
@@ -116,6 +117,7 @@ function resetAppearance() {
   // Quill owns its typeface. Switching styles must preserve the shared font.
   if (props.poem) settings.poemStyle = 'quill';
   else settings.lyricFontFamily = 'system';
+  if (props.dialogue) return;
   if (props.ktv) {
     settings.ktvHighlight = 'blue';
     settings.ktvSignStyle = 'retro';
@@ -320,7 +322,7 @@ function resetAppearance() {
             </button>
           </div>
         </div>
-        <div v-else-if="!props.rain" class="space-y-1.5">
+        <div v-else-if="!props.rain && !props.dialogue" class="space-y-1.5">
           <div class="text-[11px] font-semibold text-white/62">{{ t('lyrics.highlight') }}</div>
           <div class="grid grid-cols-4 gap-1.5">
             <button
@@ -346,7 +348,7 @@ function resetAppearance() {
         </div>
 
         <!-- Line Spacing & Alignment -->
-        <div v-if="!props.ktv && !props.rain" class="grid gap-2.5" :class="effectiveLocale === 'en' ? 'grid-cols-1' : 'grid-cols-2'">
+        <div v-if="!props.ktv && !props.rain && !props.dialogue" class="grid gap-2.5" :class="effectiveLocale === 'en' ? 'grid-cols-1' : 'grid-cols-2'">
           <div class="space-y-1.5">
             <div class="text-[11px] font-semibold text-white/62">{{ t('lyrics.spacing') }}</div>
             <div class="grid grid-cols-3 gap-1">

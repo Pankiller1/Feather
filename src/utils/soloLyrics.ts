@@ -73,7 +73,7 @@ const hasContent = /[^\s\p{P}]/u;
 const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
 /** Split only within real word timings, keeping the original line's typography and pauses. */
-export function prepareSoloWords(line: SoloLyricState): LyricWord[] {
+export function prepareSoloWords(line: Pick<SoloLyricState, 'words' | 'text' | 'startMs' | 'durationMs'>): LyricWord[] {
   if (!line.words?.length || !segmenter) return [];
   const words = line.words.filter(w => hasContent.test(w.text));
   const glyphs = Array.from(segmenter.segment(line.text)).filter(g => hasContent.test(g.segment));

@@ -22,3 +22,7 @@ src-tauri/gen/schemas/
 
 # Local agent instructions
 AGENTS.md
+
+/crates/*/target/
+
+/android/.kotlin/

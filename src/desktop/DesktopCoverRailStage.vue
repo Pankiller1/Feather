@@ -26,16 +26,18 @@ import {
   computeCoverRailSnapTarget,
   getCoverRailVisibleRange,
 } from '@/utils/coverRail';
+import { advanceSleeve, sleevePose, SLEEVE_BEFORE } from '@/utils/coverSleeves';
 
 const props = defineProps<{
   active: boolean;
   hudVisible: boolean;
   lyricOffsetMs: number;
   motion: boolean;
+  sealed?: boolean;
 }>();
 
 const emit = defineEmits<{ wake: [] }>();
-const motionQuery = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+const motionQuery = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : null;
 const reduceMotion = ref(Boolean(motionQuery?.matches));
 function syncMotion() {
   reduceMotion.value = Boolean(motionQuery?.matches);
@@ -47,6 +49,7 @@ const { withShortcut } = useDesktopShortcutLabels();
 
 const FALLBACK_COLORS = ['#232b42', '#35223e', '#1d3533', '#3d232b', '#272c46', '#352d22'];
 
+const animated = computed(() => props.motion && !reduceMotion.value);
 const deckRef = ref<HTMLElement | null>(null);
 const scrubberRef = ref<HTMLElement | null>(null);
 const cardSizePx = ref(300);
@@ -86,6 +89,12 @@ const currentDisplayPosition = computed(() => {
 });
 const railWindowCenter = ref(Math.max(0, currentDisplayPosition.value));
 
+// During a multi-song slide, keep the title and transport on the destination
+// instead of flashing each intermediate preview and its return button.
+const targetIndex = ref<number | null>(null);
+const focusedPosition = computed(() => (props.sealed ? targetIndex.value : null) ?? railWindowCenter.value);
+
+let deckWidth = 1;
 let pitchPx = 300 * COVER_RAIL_PITCH_RATIO;
 let inputPitchPx = pitchPx;
 
@@ -93,6 +102,7 @@ interface CardDomRefs {
   slot: HTMLElement;
   tilt: HTMLElement;
   shade: HTMLElement | null;
+  sleeve: HTMLElement | null;
 }
 
 const cardDomByIndex = new Map<number, CardDomRefs>();
@@ -103,7 +113,7 @@ const visibleSlots = computed(() => {
   const order = displayOrder.value;
   const total = order.length;
   if (!total) return [];
-  const range = getCoverRailVisibleRange(railWindowCenter.value, total);
+  const range = getCoverRailVisibleRange(railWindowCenter.value, total, props.sealed ? SLEEVE_BEFORE : undefined);
   const list: Array<{
     position: number;
     queueIndex: number;
@@ -124,7 +134,7 @@ const visibleSlots = computed(() => {
   return list;
 });
 
-const focusedIndex = computed(() => coverRailIndex(railWindowCenter.value, displayOrder.value.length));
+const focusedIndex = computed(() => coverRailIndex(focusedPosition.value, displayOrder.value.length));
 const focusedQueueIndex = computed(() => displayOrder.value[focusedIndex.value] ?? -1);
 const focusedSong = computed(() => {
   const queue = player.queue;
@@ -171,7 +181,7 @@ function formatTime(ms: number): string {
 // ---- Imperative GPU transform loop (zero per-frame Vue reactivity) ----
 
 let focusPos = Math.max(0, currentDisplayPosition.value);
-let targetIndex: number | null = null;
+const sleeveMotion = { slot: focusPos, extension: 1 };
 let velocity = 0;
 let rafId = 0;
 let lastRafNow = 0;
@@ -209,13 +219,29 @@ function syncCardDomCache() {
     const tilt = node.querySelector<HTMLElement>('[data-rail-tilt]');
     const shade = node.querySelector<HTMLElement>('[data-rail-shade]');
     if (!tilt) continue;
-    cardDomByIndex.set(idx, { slot: node, tilt, shade });
+    const sleeve = node.querySelector<HTMLElement>('[data-rail-sleeve]');
+    cardDomByIndex.set(idx, { slot: node, tilt, shade, sleeve });
   }
 }
 
 function applyCardTransforms() {
   const pitch = Math.max(1, pitchPx);
   cardDomByIndex.forEach((entry, idx) => {
+    if (entry.sleeve) {
+      const pose = sleevePose(idx, focusPos, deckWidth, cardSizePx.value, sleeveMotion);
+      entry.slot.style.transform = pose.slotTransform;
+      entry.slot.style.opacity = String(pose.opacity);
+      entry.slot.style.zIndex = String(pose.zIndex);
+      entry.slot.style.pointerEvents = 'none';
+      entry.slot.style.setProperty('--cr-caption-opacity', String(pose.caption));
+      entry.slot.classList.toggle('is-center', pose.caption > 0);
+      entry.slot.classList.toggle('is-hidden', pose.opacity < 0.06);
+      entry.sleeve.style.opacity = String(pose.sleeveOpacity);
+      entry.tilt.style.transform = pose.cardTransform;
+      entry.tilt.style.filter = 'none';
+      if (entry.shade) entry.shade.style.opacity = String(pose.shade);
+      return;
+    }
     const transform = computeCoverRailCardTransform(idx - focusPos, pitch);
     entry.slot.style.transform = buildCoverRailSlotTransform(transform);
     entry.slot.style.opacity = transform.opacity <= 0.01 ? '0' : transform.opacity.toFixed(3);
@@ -241,6 +267,7 @@ function measureDeck() {
   const height = deck.clientHeight;
   if (width < 80 || height < 80) return;
   const nextSize = computeCoverRailCardSize(width, height);
+  deckWidth = Math.min(width, nextSize * 4.6);
   if (nextSize !== cardSizePx.value) {
     cardSizePx.value = nextSize;
   }
@@ -257,7 +284,7 @@ function markDirty() {
 
 function isBrowsingAwayFromCurrent() {
   const currentPos = nearestCoverRailPosition(currentDisplayPosition.value, focusPos, displayOrder.value.length);
-  const pendingTarget = targetIndex !== null ? targetIndex : focusPos;
+  const pendingTarget = targetIndex.value ?? focusPos;
   return Math.abs(pendingTarget - currentPos) > 0.01 || Math.abs(focusPos - currentPos) > 0.01;
 }
 
@@ -307,7 +334,7 @@ function stopRaf() {
   }
   rafId = 0;
   lastRafNow = 0;
-  targetIndex = null;
+  targetIndex.value = null;
   velocity = 0;
 }
 
@@ -319,13 +346,22 @@ function stepFrame(now: number) {
   lastRafNow = now;
   let needMore = false;
 
-  if (targetIndex !== null && !isDragging && !wheelActive) {
+  const browsingByHand = isDragging || wheelActive;
+  let canScroll = !browsingByHand;
+  if (props.sealed && animated.value) {
+    const destination = wheelActive || (isDragging && didDragMove) ? null : targetIndex.value ?? railWindowCenter.value;
+    const step = advanceSleeve(sleeveMotion, focusPos, destination, dt);
+    canScroll = canScroll && step.canScroll;
+    needMore = step.moving;
+    dirty = true;
+  }
+  if (targetIndex.value !== null && canScroll) {
     const step = stepCriticallyDampedSpring(
       focusPos,
-      targetIndex,
+      targetIndex.value,
       velocity,
       dt,
-      13.5,
+      props.sealed ? 21 : 13.5,
       0.004,
       0.04,
     );
@@ -334,9 +370,9 @@ function stepFrame(now: number) {
     syncDetent();
     dirty = true;
     if (step.settled) {
-      focusPos = targetIndex;
+      focusPos = targetIndex.value;
       syncDetent();
-      targetIndex = null;
+      targetIndex.value = null;
       velocity = 0;
     } else {
       needMore = true;
@@ -358,6 +394,7 @@ function syncDetent() {
   const rounded = computeCoverRailSnapTarget(focusPos, 0, maxIndex.value);
   if (rounded !== railWindowCenter.value) {
     railWindowCenter.value = rounded;
+    if (!animated.value) sleeveMotion.slot = rounded;
   }
   if (rounded !== lastHapticIndex) {
     lastHapticIndex = rounded;
@@ -383,12 +420,12 @@ function springToIndex(
   if (!total) return;
   // Input positions already include their direction across the queue boundary.
   const target = computeCoverRailSnapTarget(rawIndex, 0, maxIndex.value);
-  if (!props.motion || reduceMotion.value) {
+  if (!animated.value) {
     snapToIndexImmediate(target);
     if (options.commit) commitPlayback(target);
     return;
   }
-  targetIndex = target;
+  targetIndex.value = target;
   velocity = Math.max(-16, Math.min(16, Number(initialVelocity) || 0));
   if (options.commit) {
     commitPlayback(target);
@@ -402,6 +439,8 @@ function snapToIndexImmediate(rawIndex: number) {
   const total = displayOrder.value.length;
   focusPos = coverRailIndex(rawIndex, total);
   railWindowCenter.value = focusPos;
+  sleeveMotion.slot = focusPos;
+  sleeveMotion.extension = 1;
   lastHapticIndex = railWindowCenter.value;
   dirty = true;
   void nextTick(() => {
@@ -430,7 +469,7 @@ function onPointerDown(e: PointerEvent) {
   emit('wake');
   cancelWheel();
   clearBrowseReturnTimer();
-  targetIndex = null;
+  targetIndex.value = null;
   velocity = 0;
   activePointerId = e.pointerId;
   isDragging = true;
@@ -484,7 +523,7 @@ function handleCardClick(position: number) {
   const total = displayOrder.value.length;
   if (!total) return;
   cancelWheel();
-  if (position === railWindowCenter.value && isFocusedCurrent.value) {
+  if (position === focusedPosition.value && isFocusedCurrent.value) {
     void player.togglePlay();
     springToIndex(position, 0, { commit: false });
     return;
@@ -554,7 +593,7 @@ function onWheel(e: WheelEvent) {
   if (Math.abs(delta) < 1) return;
   e.preventDefault();
   clearBrowseReturnTimer();
-  targetIndex = null;
+  targetIndex.value = null;
   velocity = 0;
 
   if (!wheelActive) {
@@ -607,7 +646,7 @@ function onKeyDown(e: KeyboardEvent) {
   e.preventDefault();
   e.stopImmediatePropagation();
   cancelWheel();
-  const base = targetIndex ?? railWindowCenter.value;
+  const base = targetIndex.value ?? railWindowCenter.value;
   const next = computeCoverRailSnapTarget(base + (e.key === 'ArrowRight' ? 1 : -1), 0, maxIndex.value);
   clearBrowseReturnTimer();
   if (next === base) echoSystem.haptic('light');
@@ -677,7 +716,7 @@ function returnToCurrent() {
 }
 
 function onPrimaryPlay() {
-  handleCardClick(railWindowCenter.value);
+  handleCardClick(focusedPosition.value);
 }
 
 function onPreviousTrack() {
@@ -702,10 +741,17 @@ watch(
       return;
     }
     if (isDragging) return;
-    if (targetIndex !== null && coverRailIndex(targetIndex, total) === target) return;
+    if (targetIndex.value !== null && coverRailIndex(targetIndex.value, total) === target) return;
     returnToCurrent();
   },
 );
+
+watch(() => props.sealed, () => {
+  snapToIndexImmediate(targetIndex.value ?? railWindowCenter.value);
+});
+watch(animated, enabled => {
+  if (!enabled) snapToIndexImmediate(targetIndex.value ?? railWindowCenter.value);
+});
 
 watch(
   visibleSlots,
@@ -730,6 +776,8 @@ watch(
       const total = displayOrder.value.length;
       focusPos = total ? clampCoverRailIndex(currentDisplayPosition.value, total) : 0;
       railWindowCenter.value = focusPos;
+      sleeveMotion.slot = focusPos;
+      sleeveMotion.extension = 1;
       lastHapticIndex = focusPos;
       dirty = true;
       void nextTick(() => {
@@ -778,6 +826,7 @@ onUnmounted(() => {
 <template>
   <div
     class="cr-root"
+    :data-cover-layout="sealed ? 'sealed' : 'gallery'"
     :class="{ 'is-idle': !showControls, 'no-motion': !motion || reduceMotion }"
     :style="{ '--cr-card-size': cardSizePx + 'px' }"
     data-desktop-cover-rail-stage
@@ -801,6 +850,24 @@ onUnmounted(() => {
           :data-rail-queue-index="slot.queueIndex"
           class="cr-slot"
         >
+          <div v-if="sealed" class="cr-sleeve" data-rail-sleeve aria-hidden="true">
+            <div class="cr-case-back" />
+            <div class="cr-case-top" />
+            <div class="cr-spine" :style="{ backgroundColor: slot.fallbackColor }">
+              <img
+                v-if="slot.song.coverUrl"
+                :key="slot.song.coverUrl"
+                :src="slot.song.coverUrl"
+                alt=""
+                referrerpolicy="no-referrer"
+                decoding="async"
+                draggable="false"
+                @error="($event.target as HTMLImageElement).hidden = true"
+              />
+              <span class="cr-spine-title">{{ slot.song.title }}</span>
+              <span class="cr-spine-number">{{ String(slot.queueIndex + 1).padStart(2, '0') }}</span>
+            </div>
+          </div>
           <div
             class="cr-card"
             data-rail-tilt
@@ -1036,6 +1103,134 @@ onUnmounted(() => {
   box-shadow: 0 22px 48px #03031055, 0 4px 12px #0002;
 }
 
+/* The slot is a full square for the extracted artwork. Only the projected
+   faces take hits, leaving the gaps and the cases behind it clickable. */
+[data-cover-layout="sealed"] .cr-slot.is-hidden { visibility: hidden; }
+[data-cover-layout="sealed"] .cr-card,
+.cr-case-top, .cr-case-back, .cr-spine { pointer-events: auto; }
+[data-cover-layout="sealed"] .cr-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 2.4%;
+  will-change: transform;
+}
+[data-cover-layout="sealed"] .cr-card .cr-shade {
+  background: linear-gradient(136deg, #ffebec30, #110e2340 30%, #07091882 84%, #baa3e131);
+}
+[data-cover-layout="sealed"] .cr-slot:not(.is-center) .cr-card {
+  box-shadow: none;
+}
+.cr-sleeve {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cr-sleeve::before {
+  content: "";
+  position: absolute;
+  left: -10%;
+  bottom: -11%;
+  width: 106%;
+  height: 14%;
+  background: radial-gradient(ellipse, #07040eb3, transparent 68%);
+}
+/* The broad face projects to 34% of the height and drops by 9%.
+   Its top right corner is the origin of the narrow spine. */
+.cr-case-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 2%;
+  transform: matrix(.34, .09, 0, 1, 0, 0);
+  background: linear-gradient(127deg, #ffffff52, #ffffff08 46%, #15152c30 90%, #fff9);
+  box-shadow: inset 0 0 0 2px #fff9, inset 0 0 0 6px #909cc044, 0 16px 36px #03061552;
+}
+.cr-case-top {
+  position: absolute;
+  top: -4.5%;
+  left: 33%;
+  width: 100%;
+  height: 13%;
+  transform-origin: 0 0;
+  transform: matrix(.34, .09, 1, -.16, 0, 0);
+  background:
+    linear-gradient(90deg, transparent 3%, #fff9 21%, #fff1 36%, transparent 54%, #ffedd58a 83%, #fff2 91%),
+    linear-gradient(#eff8ffe6, #8c94ab8f 6%, #fffb 11%, #282639aa 17%, #373446a6 78%, #fffd 91%, #ffffff63);
+  box-shadow: inset 0 0 0 3px #fff9;
+  border-radius: 5px;
+}
+.cr-spine {
+  position: absolute;
+  top: 4.5%;
+  left: 67%;
+  width: 13%;
+  height: 100%;
+  transform-origin: 0 0;
+  transform: skewY(-9.1deg);
+  border-radius: calc(var(--cr-card-size) * .012);
+  overflow: hidden;
+  color: #fff9eb;
+  box-shadow: 1px 3px 8px #090c1c4d;
+}
+.cr-spine img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: .84;
+  transform: scale(1.5);
+}
+.cr-spine::before, .cr-spine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cr-spine::before {
+  z-index: 1;
+  background: linear-gradient(#0b0b19a8, #0b0b19a6 44%, #1210211a 69%, #090916b3);
+}
+.cr-spine::after {
+  z-index: 2;
+  background:
+    linear-gradient(90deg, #fffe, #fff1 4%, #17132670 6%, #fff8 9%, transparent 14%, transparent 82%, #09091988 89%, #fffb 94%, #fff3),
+    linear-gradient(#fffe, #fff2 1%, #fff7 2.6%, transparent 3%, transparent 97%, #fff8 97.5%, #190a2188 99%, #fffe);
+  box-shadow: inset 0 0 0 1px #fffb;
+}
+.cr-slot:hover .cr-spine::after { box-shadow: inset 0 0 0 2px white, inset 0 0 18px #fff4; }
+.cr-spine-title, .cr-spine-number {
+  z-index: 1;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  text-shadow: 0 1px 5px #030311d9;
+  font-weight: 550;
+}
+.cr-spine-title {
+  top: 9%;
+  max-height: 65%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  letter-spacing: .065em;
+  font-size: calc(var(--cr-card-size) * .052);
+  font-family: Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+}
+.cr-spine-number {
+  bottom: 7%;
+  font-size: calc(var(--cr-card-size) * .03);
+  font-variant-numeric: tabular-nums;
+}
+.cr-spine-number::before {
+  content: "";
+  display: block;
+  width: .78em;
+  height: 1.35em;
+  transform: skew(-22deg);
+  border-radius: 90% 10% 80% 5%;
+  margin: 0 auto .7em;
+  background: linear-gradient(110deg, currentColor 50%, transparent 52% 57%, currentColor 59%);
+}
+
 .cr-cover,
 .cr-fallback,
 .cr-shade,
@@ -1154,6 +1349,13 @@ onUnmounted(() => {
 .cr-slot.is-left .cr-playing-pill {
   right: auto;
   left: 7%;
+}
+
+[data-cover-layout="sealed"] .cr-slot .cr-playing-pill {
+  top: 7%;
+  left: 73.5%;
+  right: auto;
+  transform: translateX(-50%);
 }
 
 .cr-eq-bar {

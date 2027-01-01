@@ -55,7 +55,7 @@ it('offers only supported sidebar destinations in each platform’s appearance s
   expect(netease).toContain('每日推荐');
   expect(netease).toContain('私人漫游');
   const sidebar = await render();
-  for (const label of ['私人漫游', '排行榜', '新歌速递', '听歌档案']) {
+  for (const label of ['私人漫游', '排行榜', '新歌速递', '听歌档案', '回响卡片']) {
     expect(sidebar).toContain(label);
     expect(netease).toContain(label);
   }
@@ -63,13 +63,14 @@ it('offers only supported sidebar destinations in each platform’s appearance s
   expect(sidebar).not.toContain('最近播放');
   expect(netease).not.toContain('每日精选');
   expect(Array.from(netease.matchAll(/data-sidebar-toggle-item="([^"]+)"/g), m => m[1]))
-    .toEqual(['home', 'daily', 'roam', 'rankings', 'new-songs', 'library', 'mixes', 'local', 'record', 'playlists']);
+    .toEqual(['home', 'daily', 'roam', 'rankings', 'new-songs', 'library', 'mixes', 'local', 'record', 'echo-cards', 'playlists']);
 
   activateMusicScope('kugou', '');
   const kugou = await renderSettings();
   expect(kugou).toContain('侧边栏布局与置顶 · 酷狗音乐');
   expect(kugou).toContain('每日精选');
   expect(kugou).toContain('data-sidebar-toggle-item="fm"');
+  expect(kugou).toContain('data-sidebar-toggle-item="echo-cards"');
   expect(kugou).toContain('私人 FM');
   expect(kugou).not.toContain('data-sidebar-toggle-item="roam"');
 });

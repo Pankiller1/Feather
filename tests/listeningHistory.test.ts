@@ -5,6 +5,8 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { echoSystem } from '@/native/echoSystem';
 import DesktopReplayView from '@/desktop/views/DesktopReplayView.vue';
+import DesktopEchoCardsView from '@/desktop/views/DesktopEchoCardsView.vue';
+import { useEchoArchive } from '@/desktop/echo/archive';
 import { echoPlayer, type PlayerTimeEvent } from '@/native/echoPlayer';
 import { usePlayerStore } from '@/stores/player';
 import * as lyrics from '@/services/playback/krcParser';
@@ -185,9 +187,9 @@ describe('Listening history and Replay', () => {
       A: addListenedTrack(undefined, a, 1, new Date(2026, 9, 1)),
       B: addListenedTrack(undefined, b, 1, new Date(2026, 9, 2)),
     };
-    expect(periodStart('2026-11', 'quarter')).toBe('2026-10');
+    expect(periodStart('2026-11', 'month')).toBe('2026-11');
     expect(periodStart('2026-02', 'year')).toBe('2026-01');
-    const period = collectPeriodTracks('2026-10', 'quarter', monthly, refs);
+    const period = collectPeriodTracks('2026-01', 'year', monthly, refs);
     expect(period.ranking.map(s => [s.key, s.count])).toEqual([['A', 7], ['B', 1]]);
     expect(periodSummary(period.months, monthly)).toMatchObject({ days: 2, plays: 8, seconds: 270 });
     expect(period.first?.song.id).toBe('A');
@@ -233,7 +235,7 @@ describe('Listening history and Replay', () => {
     });
   });
 
-  it('renders the playable archive and its original monthly sleeve together on desktop', async () => {
+  it('keeps account statistics in Replay and moves both previews into the independent shelf', async () => {
     const pinia = createPinia();
     const app = createSSRApp(DesktopReplayView).use(pinia).use(createRouter({
       history: createMemoryHistory(), routes: [{ path: '/', component: DesktopReplayView }],
@@ -242,13 +244,15 @@ describe('Listening history and Replay', () => {
     stats.recordSongPlay(local('Track A'));
     stats.recordSongPlay(local('Track A'));
     const html = await renderToString(app);
-    expect(html).toContain('data-desktop-replay-period');
-    for (const option of ['month', 'quarter', 'year']) {
-      expect(html).toContain('data-segment-id="' + option + '"');
-    }
-    expect(html).toContain('data-replay-cover');
-    expect(html).toContain('period-actions');
-    expect(html).toContain('period-memories');
+    expect(html).not.toContain('data-desktop-replay-period');
+    expect(html).not.toContain('data-replay-cover');
     expect(html).toContain('Track A');
+    await useEchoArchive(pinia).hydrate();
+    const shelf = await renderToString(createSSRApp(DesktopEchoCardsView).use(pinia).use(createRouter({
+      history: createMemoryHistory(), routes: [{ path: '/', component: DesktopEchoCardsView }],
+    })));
+    expect(shelf).toContain('data-echo-cards');
+    expect(shelf.match(/class="issue"/g)).toHaveLength(2);
+    expect(shelf).not.toContain('quarter');
   });
 });

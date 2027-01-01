@@ -1,4 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia';
+import { createRenderer, ssrContextKey } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { echoSystem } from '@/native/echoSystem';
 import * as http from '@/native/echoHttp';
@@ -6,6 +7,7 @@ import { aiError, chat, cleanSettings, defaults, normalizeBase, OPENCODE_GO_MODE
 import { directorInput, directionId, parseDirection, sceneAt } from '@/desktop/ai/director';
 import { parseReading, readingInput } from '@/desktop/ai/reading';
 import { useIntelligence } from '@/desktop/ai/service';
+import IntelligenceSettings from '@/desktop/ai/IntelligenceSettings.vue';
 import { useStatsStore } from '@/stores/stats';
 import { addListenedTrack } from '@/utils/listeningHistory';
 import { createEmptyMonthlyBucket } from '@/utils/monthlyReport';
@@ -161,6 +163,71 @@ describe('Device-only AI settings and history', () => {
     vi.spyOn(echoSystem, 'kvGetJson').mockImplementation(async <T>(key: string, fallback: T) =>
       disk.has(key) ? disk.get(key) as T : fallback);
     vi.spyOn(echoSystem, 'kvSetJson').mockImplementation(async (key, value) => { disk.set(key, structuredClone(value)); });
+  });
+  async function preferences() {
+    const pinia = createPinia();
+    const ai = useIntelligence(pinia);
+    vi.spyOn(ai, 'listModels').mockResolvedValue({ models: [], stale: false });
+    const renderer = createRenderer({
+      createElement: () => ({}), createText: () => ({}), createComment: () => ({}),
+      insert() {}, remove() {}, patchProp() {}, setText() {}, setElementText() {},
+      parentNode: () => null, nextSibling: () => null,
+    });
+    const app = renderer.createApp({ ...IntelligenceSettings, render: () => null }).use(pinia).provide(ssrContextKey, {});
+    const vm = app.mount({});
+    const view = (vm.$ as unknown as { setupState: {
+      form: typeof defaults; entered: string; failed: boolean;
+      saveSwitch: (field: Exclude<keyof typeof defaults, 'base' | 'model'>) => Promise<void>;
+    } }).setupState;
+    await vi.waitFor(() => expect(ai.ready).toBe(true));
+    return { ai, view, app };
+  }
+  it('remembers all switches across relaunch without committing or discarding connection edits', async () => {
+    disk.set('desktop.ai.service.v1', config);
+    const { app, ai, view } = await preferences();
+    view.form.base = 'unfinished';
+    view.form.model = '';
+    view.entered = 'unsaved-key';
+    for (const field of ['enabled', 'listen', 'organizer', 'director', 'echo', 'magazine', 'lyrics'] as const) {
+      view.form[field] = !config[field];
+      await view.saveSwitch(field);
+      expect(ai.settings[field]).toBe(!config[field]);
+    }
+    expect(view.form).toMatchObject({ base: 'unfinished', model: '' });
+    expect(view.entered).toBe('unsaved-key');
+    app.unmount();
+    const reopened = await preferences();
+    expect(reopened.view.form).toEqual({
+      ...config, enabled: false, listen: false, organizer: false, director: false, echo: false, magazine: false, lyrics: true,
+    });
+    reopened.view.form.enabled = true;
+    await reopened.view.saveSwitch('enabled');
+    expect(reopened.ai.settings.enabled).toBe(true);
+    reopened.app.unmount();
+  });
+  it('keeps initial activation pending and rolls back failed switch writes', async () => {
+    const { app, ai, view } = await preferences();
+    view.form.enabled = true;
+    await view.saveSwitch('enabled');
+    expect(view.form.enabled).toBe(true);
+    expect(ai.settings.enabled).toBe(false);
+    expect(disk.size).toBe(0);
+    vi.mocked(echoSystem.kvSetJson).mockRejectedValueOnce(new Error('disk full'));
+    view.form.organizer = false;
+    await view.saveSwitch('organizer');
+    expect(view.failed).toBe(true);
+    expect(view.form.organizer).toBe(true);
+    expect(ai.settings).toEqual(defaults);
+    app.unmount();
+  });
+  it('can revoke permissions after a browser restart without re-entering a key', async () => {
+    disk.set('desktop.ai.service.v1', { ...go, lyrics: true });
+    const ai = useIntelligence();
+    await vi.waitFor(() => expect(ai.ready).toBe(true));
+    await ai.setSwitch('lyrics', false);
+    await ai.setSwitch('enabled', false);
+    await expect(ai.setSwitch('enabled', true)).rejects.toThrow('key');
+    expect(disk.get('desktop.ai.service.v1')).toEqual({ ...go, enabled: false });
   });
   it('defaults off and does not reuse a saved credential after an endpoint change', async () => {
     const ai = useIntelligence();

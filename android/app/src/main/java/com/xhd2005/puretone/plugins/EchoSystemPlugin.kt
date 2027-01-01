@@ -227,6 +227,7 @@ class EchoSystemPlugin : Plugin() {
     private val cancelledDownloadIds = ConcurrentHashMap.newKeySet<String>()
     private val lanDiscoveryExecutor = Executors.newSingleThreadExecutor()
     private val lanHttpExecutor = Executors.newFixedThreadPool(2)
+    private val replaySender = ReplaySender()
     private val lanDiscoveryRunning = AtomicBoolean(false)
     private val discoveredLanPeers = ConcurrentHashMap<String, JSONObject>()
     private var lanDiscoverySocket: DatagramSocket? = null
@@ -316,6 +317,7 @@ class EchoSystemPlugin : Plugin() {
         } catch (_: Exception) {}
         lanMulticastLock = null
         lanDiscoveryExecutor.shutdownNow()
+        replaySender.cancel()
         lanHttpExecutor.shutdownNow()
         ioExecutor.shutdownNow()
         if (::dbHelper.isInitialized) {
@@ -794,6 +796,65 @@ class EchoSystemPlugin : Plugin() {
         call.resolve()
     }
 
+    private fun launcher(red: Boolean) = ComponentName(
+        context.packageName,
+        context.packageName + if (red) ".FeatherRedLauncher" else ".MeluneLauncher",
+    )
+
+    @PluginMethod
+    fun cancelReplayUpload(call: PluginCall) {
+        replaySender.cancel()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun uploadReplay(call: PluginCall) {
+        val ticket = replaySender.ticket()
+        lanHttpExecutor.execute {
+            try {
+                val (host, receipt) = replaySender.upload(
+                    context, ticket, call.getString("key").orEmpty(),
+                    call.getString("host").orEmpty(), call.getString("data").orEmpty(),
+                )
+                call.resolve(JSObject().put("host", host).put("receipt", receipt))
+            } catch (error: Exception) {
+                call.reject(if (error.message == "wifi") "wifi" else "unavailable")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun setLauncherIcon(call: PluginCall) {
+        val red = call.getBoolean("whiteRed") ?: return call.reject("Missing icon selection")
+        val pm = context.packageManager
+        val enable = launcher(red)
+        val disable = launcher(!red)
+        val flags = PackageManager.DONT_KILL_APP
+        val on = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        val off = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                pm.setComponentEnabledSettings(listOf(
+                    PackageManager.ComponentEnabledSetting(enable, on, flags),
+                    PackageManager.ComponentEnabledSetting(disable, off, flags),
+                ))
+            } else {
+                // Always keep a working launcher on versions without atomic changes.
+                val previous = pm.getComponentEnabledSetting(enable)
+                pm.setComponentEnabledSetting(enable, on, flags)
+                try {
+                    pm.setComponentEnabledSetting(disable, off, flags)
+                } catch (e: Exception) {
+                    pm.setComponentEnabledSetting(enable, previous, flags)
+                    throw e
+                }
+            }
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("Unable to change launcher icon", e)
+        }
+    }
+
     @PluginMethod
     fun getLaunchFlags(call: PluginCall) {
         val pkgInfo = try {
@@ -815,9 +876,12 @@ class EchoSystemPlugin : Plugin() {
             pkgInfo?.versionCode ?: BuildConfig.VERSION_CODE
         }
         val formFactor = DeviceFormFactorDetector.detect(context)
+        val redIcon = context.packageManager.getComponentEnabledSetting(launcher(true)) ==
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         call.resolve(
             JSObject()
                 .put("openNowPlaying", openNowPlaying)
+                .put("launcherIcon", if (redIcon) "white-red" else "black-yellow")
                 .put("pendingDeepLink", deepLink)
                 .put("pendingOpenPluginId", openPluginId)
                 .put("playbackServiceActive", com.xhd2005.puretone.player.EchoPlaybackService.isWarmResumeEligible())
@@ -3817,7 +3881,8 @@ class EchoSystemPlugin : Plugin() {
 
         fun isSensitiveKvKey(key: String): Boolean {
             val clean = key.trim()
-            return clean == "accounts.v1" || clean.startsWith("accounts.")
+            return clean == "accounts.v1" || clean.startsWith("accounts.") ||
+                clean.startsWith("replay.phone.desktops.v1:")
         }
 
         fun sha256Hex(data: ByteArray): String {

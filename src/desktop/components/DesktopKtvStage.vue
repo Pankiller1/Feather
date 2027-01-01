@@ -3,13 +3,11 @@ import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { usePlayerStore } from '@/stores/player';
 import { KTV_COLORS, useSettingsStore } from '@/stores/settings';
 import { ktvFrame, prepareKtvLyrics } from '@/utils/ktvLyrics';
-import { flowColors } from '@/utils/ktvFlow';
 import { resolveLyricFontStack } from '@/utils/lyricCanvasEngine';
-import KtvBackdrop from './KtvBackdrop.vue';
 import KtvLine from './KtvLine.vue';
 import KtvNeonSign from './KtvNeonSign.vue';
 
-const props = defineProps<{ positionMs: number; motion: boolean; lightColor?: string }>();
+const props = defineProps<{ positionMs: number; motion: boolean }>();
 const player = usePlayerStore();
 let leaveKtvStage: (() => void) | undefined;
 onMounted(() => { leaveKtvStage = player.enterKtvStage(); });
@@ -32,9 +30,6 @@ const cues = computed(() => prepareKtvLyrics(
   (player.ktvLyrics ?? player.lyrics).lines, player.currentSong?.title, player.currentSong?.artist, measure.value, 10.5 / size.value,
 ));
 const frame = computed(() => ktvFrame(cues.value, props.positionMs));
-const colors = computed(() => flowColors(props.lightColor ? {
-  ...player.palette, hasCoverColor: true, artworkColors: [props.lightColor, ...(player.palette.artworkColors || [])],
-} : player.palette));
 const type = computed(() => ({
   fontFamily: font.value,
   '--lyric-weight': weight,
@@ -48,15 +43,6 @@ const type = computed(() => ({
 
 <template>
   <div class="ktv" :style="type" data-stage-ktv-view>
-    <div class="scene">
-      <Transition name="ktv-lighting" :css="motion">
-        <KtvBackdrop
-          :key="colors.join('')"
-          :colors="colors"
-          :position-ms="motion ? positionMs : undefined"
-        />
-      </Transition>
-    </div>
     <Transition name="ktv-sign" :css="motion">
       <KtvNeonSign :key="settings.ktvSignStyle" :variant="settings.ktvSignStyle" :motion="motion" />
     </Transition>
@@ -83,12 +69,7 @@ const type = computed(() => ({
   overflow: hidden;
   container-type: size;
   pointer-events: none;
-  background: #050611;
 }
-.scene { position: absolute; inset: 0; isolation: isolate; }
-/* Reveal the new opaque canvas underneath, keeping brightness constant. */
-.ktv-lighting-leave-active { z-index: 1; transition: opacity 1.7s ease; }
-.ktv-lighting-leave-to { opacity: 0; }
 .ktv-sign-enter-active, .ktv-sign-leave-active { transition: opacity .24s ease; }
 .ktv-sign-enter-from, .ktv-sign-leave-to { opacity: 0; }
 .intro {

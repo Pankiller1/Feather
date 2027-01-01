@@ -5,7 +5,7 @@ export interface StageCue extends LyricLine {
 }
 
 // Credits at the beginning of a KRC often have timestamps of their own.
-const credit = /^(?:作[词詞曲]|[词詞曲]|[编編]曲|制作人|製作人|混音|和声|和聲|录音|錄音|演唱|原唱|出品|监制|監製|lyrics by|composed by|arranged by)\s*[:：]/i;
+export const stageCredit = /^(?:作[词詞曲]|[词詞曲]|[编編]曲|制作人|製作人|混音|和声|和聲|录音|錄音|演唱|原唱|出品|监制|監製|lyrics by|composed by|arranged by)\s*[:：]/i;
 
 function timedWords(line: LyricLine, text: string) {
   const words = line.words?.filter(w => w.text.trim()) ?? [];
@@ -42,7 +42,7 @@ export function prepareStageCues(lines: readonly LyricLine[], title = '', artist
       lastBlank ??= line.startMs;
       continue;
     }
-    if (credit.test(text) || (!cues.length && title && artist && headers.has(text))) continue;
+    if (stageCredit.test(text) || (!cues.length && title && artist && headers.has(text))) continue;
     const words = timedWords(line, text);
     const startMs = Math.max(0, words[0]?.startMs ?? line.startMs);
     const last = words[words.length - 1];
