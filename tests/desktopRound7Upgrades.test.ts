@@ -182,7 +182,7 @@ describe('MELUNE Desktop Round 7 Fixes, Circular Icon & New Capabilities', () =>
     const miniSrc = read('src/desktop/DesktopMiniPlayer.vue');
     expect(miniSrc).toContain('data-mini-live-lyric');
     expect(miniSrc).toContain('data-mini-volume-hud');
-    expect(miniSrc).toContain('data-mini-climax-segment');
+    expect(miniSrc).toContain('computeWordSweepPosPercent');
     expect(miniSrc).toContain('@wheel.prevent="onWheelVolume"');
   });
 

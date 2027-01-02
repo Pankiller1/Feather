@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sanitizeDesktopImmersiveMode, useDesktopStore } from '@/desktop/desktopState';
 import DesktopImmersiveStage from '@/desktop/DesktopImmersiveStage.vue';
 import LyricAppearancePopover from '@/components/LyricAppearancePopover.vue';
-import { rainGlyphFont, rainGlyphLayout, rainLineAt, rainWritingLine } from '@/desktop/rain/lettering';
+import { rainGlyphFont, rainGlyphLayout, rainLineAt, rainWrapTokens, rainWritingLine } from '@/desktop/rain/lettering';
 import { createRainField } from '@/desktop/rain/water';
 import { prepareStageCues } from '@/utils/stageCues';
 import { useSettingsStore, type RainIntensity, type RainLyricStyle } from '@/stores/settings';
@@ -27,6 +27,20 @@ const lines = [
 ];
 
 describe('Endless Rain', () => {
+  it('keeps a cleared stroke visible until handoff and re-fogs on the playback clock', () => {
+    const cues = prepareStageCues([
+      { text: '雨落', startMs: 0, endMs: 2000 },
+      { text: '在你心上', startMs: 2000, endMs: 5000 },
+    ]);
+    const at = (ms: number) => rainLineAt(cues, ms, true, true);
+    expect(at(1999)?.opacity).toBe(1);
+    expect(at(2000)?.previous).toBe(cues[0]);
+    expect(at(5750)?.opacity).toBeCloseTo(.5);
+    expect(at(6500)).toBeNull();
+    expect(at(1999)?.opacity).toBe(1);
+    expect(rainLineAt(cues, 1999, true)?.opacity).toBeLessThan(.1);
+  });
+
   it('approaches full size once per cue, independently of playback history or word timing', () => {
     const cues = prepareStageCues([
       { text: '窗外的雨', startMs: 1000, endMs: 5000 },
@@ -202,8 +216,20 @@ describe('Endless Rain', () => {
     }
     expect(rainGlyphLayout(cue, 1600, 900, 'standard', true)).toEqual(first);
     expect(rainGlyphLayout(cue, 1600, 900, 'standard', false).every(g => g.startMs === 1000)).toBe(true);
-    expect(rainGlyphFont('晚', 100)).toContain('300 100px');
-    expect(rainGlyphFont('A', 100)).toContain('italic 400 100px');
+    expect(rainGlyphFont('晚', 100)).toContain('"Jason Handwriting 1"');
+    expect(rainGlyphFont('A', 100)).toMatch(/^400 100px "Nothing You Could Do"/);
+    expect(rainGlyphFont('雨 Rain', 100)).toMatch(/Nothing You Could Do.*Jason Handwriting 1/);
+    expect(rainGlyphFont('かな', 100)).toContain('Mincho');
+  });
+
+  it('keeps punctuation with handwritten words while retaining spaces and real timings', () => {
+    const cue = { text: 'Rain keeps falling, 我想你。', startMs: 0, endMs: 4000, words: [] };
+    const tokens = rainWrapTokens(cue).map(word => word.text);
+    expect(tokens.join('')).toBe(cue.text);
+    expect(tokens).toContain('falling,');
+    expect(tokens).toContain('你。');
+    const timed = { ...cue, words: [{ text: cue.text, startMs: 0, durationMs: 2000 }] };
+    expect(rainWrapTokens(timed)).toBe(timed.words);
   });
 
   it('registers rain with shared playback, timing, caption preferences and no fluid backdrop', async () => {

@@ -6,6 +6,7 @@ import dots from '@iconify/icons-tabler/dots';
 import check from '@iconify/icons-tabler/check';
 import { echoSystem } from '@/native/echoSystem';
 import { phoneMotion, activeChoice, choicePlacement, type ChoiceOption } from './choice';
+import { phoneKeyboardActive } from './inputMode';
 import './surfaces.css';
 
 const props = defineProps<{
@@ -33,7 +34,9 @@ const popup = ref<HTMLElement>();
 function close() {
   if (!visible.value) return;
   active.value = undefined;
-  void nextTick(() => trigger.value?.focus({ preventScroll:true }));
+  void nextTick(() => {
+    if (!active.value && phoneKeyboardActive()) trigger.value?.focus({ preventScroll:true });
+  });
 }
 
 function open() {
@@ -122,9 +125,8 @@ function navigate(e:KeyboardEvent) {
 
 <style scoped>
 .choice { display:flex; width:100%; align-items:center; min-height:55px; text-align:left; font-size:15px; font-weight:500; gap:6px; }
-.choice:focus-visible { outline:none; color:var(--ink); background:var(--bg-subtle); border-radius:12px; }
 .choice:disabled { opacity:.5; }
-.value { margin-left:auto; text-align:right; font-weight:450; color:var(--ink); }
+.value { margin-left:auto; text-align:right; font-weight:450; color:var(--text-secondary); }
 .choice svg { flex:none; color:var(--text-tertiary); }
 .sorting { width:44px; min-height:44px; flex:none; justify-content:center; border-radius:50%; background:var(--bg-subtle);
   box-shadow:inset 0 1px 1px #ffffff38; transition:transform .18s; }
@@ -138,13 +140,11 @@ function navigate(e:KeyboardEvent) {
   border-radius:15px; text-align:left; font-size:16px; line-height:1.38; font-variant-numeric:tabular-nums; position:relative; }
 .choice-menu button.divider { margin-top:9px; }
 .divider::before { content:""; position:absolute; top:-5px; left:10px; right:10px; height:1px; background:var(--hairline); }
-.choice-menu button[aria-checked=true] { background:rgba(var(--accent-rgb),.12); color:var(--phone-ink); font-weight:620; }
-.choice-menu button:focus-visible,.choice-menu button:active { background:var(--bg-subtle); outline:none; }
-.choice-menu svg { margin-left:auto; font-size:20px; flex:none; }
+.choice-menu button[aria-checked=true] { font-weight:620; }
+.choice-menu button:active { background:var(--bg-subtle); }
+.choice-menu svg { margin-left:auto; font-size:20px; flex:none; color:var(--phone-ink); }
 .sort-menu { max-width:232px; padding:8px; border-radius:32px; }
 .sort-menu button { border-radius:22px; padding-inline:17px; }
-.sort-menu button[aria-checked=true]:not(:active,:focus-visible) { background:transparent; color:inherit; font-weight:550; }
-.sort-menu svg { color:var(--phone-ink); }
 .choice-menu i { width:17px; height:17px; border-radius:50%; box-shadow:inset 0 0 0 1px var(--hairline); }
 .choice-fade-enter-active,.choice-fade-leave-active { transition:opacity .19s; }
 .choice-fade-enter-active .choice-menu,.choice-fade-leave-active .choice-menu { transition:transform .19s cubic-bezier(.22,.86,.25,1); }

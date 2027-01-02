@@ -75,7 +75,7 @@ function setModel(value: string) {
 const features = computed(() => [
   { id: 'listen', name: tr('一句话听歌', '一句話聽歌', 'Describe a playlist'), tip: tr('在搜索框描述想听的音乐，预览后播放或保存', '在搜尋框描述想聽的音樂，預覽後播放或儲存', 'Describe music in Search, then preview, play or save it.') },
   { id: 'organizer', name: tr('AI 歌单整理师', 'AI 歌單整理師', 'Playlist organizer'), tip: tr('从智能歌单或歌单详情按曲风分类、查重或导入文字歌单', '從智慧型播放列表或歌單詳情依曲風分類、查重或匯入文字歌單', 'Group tracks by genre, check duplicates or import a list from text in Smart Playlists or a playlist page.') },
-  { id: 'director', name: tr('AI 舞台导演', 'AI 舞台導演', 'Stage director'), tip: tr('从沉浸舞台的星光按钮编排本曲灯光', '從沉浸舞台的星光按鈕編排本曲燈光', 'Use the sparkle button on the immersive stage.') },
+  { id: 'translation', name: tr('AI 歌词翻译', 'AI 歌詞翻譯', 'AI lyric translation'), tip: tr('在沉浸舞台点击星光，确认后仅发送缺少翻译的歌词', '在沉浸舞台點選星光，確認後僅傳送缺少翻譯的歌詞', 'Use the sparkle button on the immersive stage. Only untranslated lines are sent after confirmation.') },
   { id: 'echo', name: tr('昨日回响', '昨日回響', 'Echoes'), tip: tr('在首页与 Replay 回看听歌记录', '在首頁與 Replay 回看聆聽記錄', 'Revisit your listening history in Home and Replay.') },
   { id: 'magazine', name: tr('音乐杂志', '音樂雜誌', 'Music magazine'), tip: tr('在 Replay 生成周刊、月刊和年刊', '在 Replay 生成週刊、月刊及年刊', 'Create weekly, monthly and yearly editions in Replay.') },
 ] as const);
@@ -86,7 +86,7 @@ function changeProvider() {
   entered.value = '';
   message.value = '';
 }
-async function saveSwitch(field: Feature | 'enabled' | 'lyrics') {
+async function saveSwitch(field: Feature | 'enabled') {
   const checked = form.value[field];
   if (checked === ai.settings[field]) return;
   // Never activate the previous provider while the user is configuring a new one.
@@ -188,11 +188,7 @@ async function run(action: 'save' | 'test' | 'clear') {
           <span>{{ item.name }}<small>{{ item.tip }}</small></span>
           <input type="checkbox" role="switch" v-model="form[item.id]" @change="saveSwitch(item.id)" />
         </label>
-        <label class="line">
-          <span>{{ tr('允许舞台导演使用歌词正文', '允許舞台導演使用歌詞正文', 'Include lyrics in stage direction') }}</span>
-          <input type="checkbox" role="switch" v-model="form.lyrics" @change="saveSwitch('lyrics')" />
-        </label>
-        <p>{{ tr('主动使用时，按功能发送你的需求、粘贴的文字、必要的曲目信息、歌词时间或所选听歌摘要。不会向 AI 发送音频、封面文件或播放地址。', '主動使用時，依功能傳送你的需求、貼上的文字、必要的曲目資訊、歌詞時間或所選聆聽摘要。不會向 AI 傳送音訊、封面檔案或播放位址。', 'On request, the selected tool sends your prompt, pasted text, relevant track details, lyric timing or selected listening summaries. Audio, artwork and playback URLs are excluded.') }}</p>
+        <p>{{ tr('主动使用时，按功能发送你的需求、粘贴的文字、必要的曲目信息、待翻译歌词或所选听歌摘要。不会向 AI 发送音频、封面文件或播放地址。', '主動使用時，依功能傳送你的需求、貼上的文字、必要的曲目資訊、待翻譯歌詞或所選聆聽摘要。不會向 AI 傳送音訊、封面檔案或播放位址。', 'On request, the selected tool sends your prompt, pasted text, relevant track details, lyrics for translation or selected listening summaries. Audio, artwork and playback URLs are excluded.') }}</p>
       </div>
     </fieldset>
   </form>

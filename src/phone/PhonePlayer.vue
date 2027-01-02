@@ -55,7 +55,9 @@ function switchIpod(enabled: boolean) {
   echoSystem.haptic('selection');
   try { localStorage.setItem('feather.phone.ipod', enabled ? '1' : '0'); } catch { /* Session only */ }
 }
-const words = computed(() => ui.nowPlayingMode === 'lyrics');
+// Keep the regular artwork slot measurable while iPod covers the player,
+// including when the user entered from lyrics. Preserve the return mode.
+const words = computed(() => !ipod.value && ui.nowPlayingMode === 'lyrics');
 const idle = useLyricIdle(
   () => !ipod.value && words.value && !player.phraseLoop && player.isPlaying && !message.value && !!player.lyrics.lines.length && !player.lyricsLoading &&
     !props.covered && !ui.addToPlaylistSongs && !ui.loginModalOpen,
@@ -68,6 +70,18 @@ const hasTranslation = computed(() => player.lyrics.hasTranslation);
 const showLanguages = computed(() => words.value && (hasTranslation.value || hasRomanization.value || player.karaoke.status === 'active'));
 const { displayedCoverUrl } = useDecodedCover(() => song.value?.coverUrl || '');
 const art = ref<HTMLElement>();
+const pausedScale = .905;
+const ipodCoverSize = ref<number>();
+watch([ipod, art], ([enabled, element], _, cleanup) => {
+  if (!enabled || !element) return;
+  // Layout bounds are stable during playback, unlike the animated image.
+  ipodCoverSize.value = element.offsetWidth * pausedScale;
+  const observer = new ResizeObserver(([entry]) => {
+    ipodCoverSize.value = entry.contentRect.width * pausedScale;
+  });
+  observer.observe(element);
+  cleanup(() => observer.disconnect());
+}, { flush: 'post' });
 const coverFailed = ref(false);
 const fallback = computed(() => settings.appIcon === 'white-red' ? redMark : mark);
 const cover = computed(() => !coverFailed.value && displayedCoverUrl.value || fallback.value);
@@ -91,13 +105,14 @@ const badge = computed(() => {
 watch(displayedCoverUrl, () => { coverFailed.value = false; });
 watch(() => player.isPlaying, (playing) => {
   const face = art.value?.querySelector<HTMLElement>('.main-face');
-  if (words.value || !face?.animate || !props.motion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (ipod.value || words.value || !face?.animate || !props.motion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const scale = face.getBoundingClientRect().width / face.offsetWidth;
   if (!Number.isFinite(scale)) return;
-  face.animate([{ transform:'scale(' + scale + ')' }, { transform:playing ? 'scale(1)' : 'scale(.905)' }],
+  face.animate([{ transform:'scale(' + scale + ')' }, { transform:playing ? 'scale(1)' : 'scale(' + pausedScale + ')' }],
     { duration:360, easing:'cubic-bezier(.21,.8,.22,1)' });
 });
-watch(words, async () => {
+watch(() => ui.nowPlayingMode, async () => {
+  if (ipod.value) return;
   const animate = captureLayout(sheet.value);
   await nextTick();
   animate?.();
@@ -145,7 +160,7 @@ let pull: ReturnType<typeof startPlayerPull>;
 
 function press(e: PointerEvent) {
   const target = e.target as HTMLElement;
-  if (ipod.value && target.closest('button, .wheel')) return;
+  if (ipod.value) return;
   if (drag || !sheet.value || !e.isPrimary || e.button !== 0) return;
   // Keep native sliders, lyric seeking and action buttons independent.
   const catching = sheet.value.classList.contains('dragging');
@@ -176,7 +191,9 @@ function move(e: PointerEvent) {
     swipe.move(delta.distance);
     return;
   }
-  pull?.move(delta.distance);
+  // WebView can report a pointerup behind the last displayed move. Use it
+  // for gesture intent and velocity, but settle from the pose already drawn.
+  if (e.type !== 'pointerup') pull?.move(delta.distance);
 }
 
 function restore(e: PointerEvent, direction = 0) {
@@ -218,14 +235,16 @@ function tap(e: MouseEvent, cover: boolean) {
     @pointerup.capture="idle.release($event.pointerId)" @pointercancel.capture="idle.release($event.pointerId)"
     @pointerdown="press" @pointermove="move" @pointerup="release" @pointercancel="restore" @lostpointercapture="restore"
     @keydown.capture="idle.reveal" @wheel.passive="idle.reveal">
-    <div ref="sheet" class="sheet" data-player-sheet>
+    <div ref="sheet" class="sheet" :class="{ 'ipod-open':ipod }" data-player-sheet>
       <FluidCoverBackground :palette="player.palette" :active="player.isPlaying && motion && !covered && !ipod" :static-mode="!motion" />
       <div class="inside" :inert="ipod" :aria-hidden="ipod">
         <button class="handle" aria-label="收起播放器" @click="tap($event, false)"><i /></button>
         <div class="content">
           <button ref="art" data-player-cover class="art" :aria-label="words ? '显示封面' : '显示歌词'"
             @contextmenu.prevent @click="tap($event, true)">
-            <span ref="rail" class="rail" :class="{ paused: !player.isPlaying && !words, sliding: slides }">
+            <!-- The enter hook measures the cover before Vue installs CSS v-bind variables. -->
+            <span ref="rail" class="rail" :style="{ '--paused-scale': pausedScale }"
+              :class="{ paused: !player.isPlaying && !words, sliding: slides }">
               <span class="face main-face">
                 <Transition name="change">
                   <img :key="displayedCoverUrl" :src="cover" alt="" draggable="false" @error="coverFailed = true" />
@@ -303,8 +322,8 @@ function tap(e: MouseEvent, cover: boolean) {
         </Transition>
       </div>
       <Transition name="ipod" :css="motion">
-        <IpodPlayer v-if="ipod" class="phone-ipod" mobile :volume="volume" :play-label="playLabel"
-          @volume="setVolume" @play="playOrRetry" @restore="switchIpod(false)" />
+        <IpodPlayer v-if="ipod" class="phone-ipod" mobile :cover-size="ipodCoverSize" :volume="volume" :play-label="playLabel"
+          @volume="setVolume" @play="playOrRetry" />
       </Transition>
     </div>
   </section>
@@ -312,11 +331,17 @@ function tap(e: MouseEvent, cover: boolean) {
 
 <style scoped>
 .phone-ipod { z-index:3; }
-.phone-ipod.ipod-enter-active,.phone-ipod.ipod-leave-active { transition:opacity .24s ease, transform .24s ease; }
+.phone-ipod.ipod-enter-active,.phone-ipod.ipod-leave-active { transition:opacity var(--ipod-duration) ease, transform var(--ipod-duration) ease; }
 .ipod-enter-from,.ipod-leave-to { opacity:0; transform:scale(.97); }
 .ipod-leave-active { pointer-events:none; }
 .player { position:absolute; inset:0; z-index:3; color:white; }
-.sheet { position:absolute; inset:0; background:#161327; isolation:isolate; overflow:hidden; transform-origin:50% 0; will-change:transform; transform:translate3d(0,0,0); transition:transform .32s cubic-bezier(.2,.82,.2,1); }
+.sheet { --ipod-duration:.24s; position:absolute; inset:0; background:#161327; isolation:isolate; overflow:hidden; transform-origin:50% 0; will-change:transform; transform:translate3d(0,0,0); transition:transform .32s cubic-bezier(.2,.82,.2,1); }
+/* Keep the artwork measurable, but retire the underlying WebView layers
+   after the crossfade. Make them visible immediately when leaving iPod. */
+.sheet.ipod-open > :not(.phone-ipod),.sheet.ipod-open::before {
+  visibility:hidden;
+  transition:visibility 0s var(--ipod-duration);
+}
 .player:has(.dragging) { touch-action:none; }
 .sheet.dragging { transform-origin:0 0; transition:none; }
 .dragging :deep(.orb) { animation-play-state:paused; }
@@ -343,7 +368,7 @@ button.handle,button.art,button.title,.player:not(.words) .content,.words .meta 
   .content .art { width:min(80vw,40vh); height:min(80vw,40vh); }
 }
 .face { position:absolute; inset:0; overflow:hidden; border-radius:6.5%; background:#ffffff16; box-shadow:0 15px 36px -7px #0d061958,0 0 0 1px #ffffff14; }
-.paused .face { transform:scale(.905); }
+.paused .face { transform:scale(var(--paused-scale)); }
 .face img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; }
 .meta { display:flex; align-items:center; gap:3px; margin-right:-5px; min-width:0; }
 .title { display:block; text-align:left; flex:1; min-width:0; padding-right:6px; }

@@ -1,8 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createPinia } from 'pinia';
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import IpodPlayer from '@/components/IpodPlayer.vue';
+import { useSettingsStore } from '@/stores/settings';
 import { ipodLayout } from '@/phone/ipodLayout';
 import { startWheelGesture } from '@/desktop/ipodWheel';
 
 describe('Android iPod safe area', () => {
+  it('exempts the iPod screen from the phone button press fade, just like the regular artwork', async () => {
+    const html = await renderToString(createSSRApp(IpodPlayer, { mobile: true, volume: .5 }).use(createPinia()));
+    expect(html.match(/<button[^>]*class="screen"[^>]*>/)?.[0]).toContain('data-player-cover');
+    expect(html.match(/data-player-cover/g)).toHaveLength(1);
+  });
+
+  it('puts the display toggle on the left and play mode on the right, leaving back to Android', async () => {
+    const pinia = createPinia();
+    useSettingsStore(pinia).locale = 'zh-CN';
+    const html = await renderToString(createSSRApp(IpodPlayer, { mobile: true, volume: .5 }).use(pinia));
+    const actions = html.split('class="ipod-actions"')[1].split('</div>')[0];
+    expect(actions.match(/<button /g)).toHaveLength(2);
+    expect(actions.match(/aria-label="[^"]+"/g)).toEqual(['aria-label="显示频谱"', 'aria-label="顺序循环"']);
+  });
+
   it.each([
     [320, 320], [320, 335], [280, 300], [320, 480], [360, 568], [360, 748], [393, 799], [412, 920], [320, 904],
     [720, 820], [690, 684], [900, 1280], [1280, 800], [756, 316], [530, 250],
@@ -26,11 +46,18 @@ describe('Android iPod safe area', () => {
     expect(screen.size).toBeLessThanOrEqual(420);
   });
 
-  it('keeps the preview proportions at 20:9 with system bars', () => {
-    const { screen, wheel, actions } = ipodLayout(360, 748);
-    expect(screen.size).toBeCloseTo(295.2);
-    expect(actions.size).toBe(42);
-    expect(wheel.size).toBeCloseTo(237.6);
+  it('follows the paused artwork size on short, landscape and tablet screens', () => {
+    expect(ipodLayout(360, 588, 194.4).screen.size).toBeCloseTo(194.4);
+    expect(ipodLayout(320, 428, 75.6).screen.size).toBeCloseTo(75.6);
+    expect(ipodLayout(800, 308, 164.9).screen.size).toBeCloseTo(164.9);
+    expect(ipodLayout(900, 1280, 429.9).screen.size).toBeCloseTo(429.9);
+  });
+
+  it('matches the compact song cover at 20:9 with system bars', () => {
+    const { screen, wheel, actions } = ipodLayout(360, 748, 280.2);
+    expect(screen.size).toBeCloseTo(280.2);
+    expect(actions.size).toBe(38);
+    expect(wheel.size).toBeCloseTo(216);
   });
 });
 

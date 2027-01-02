@@ -41,6 +41,7 @@ import DesktopTrackDiagnosticsModal from './components/DesktopTrackDiagnosticsMo
 import { resolveDesktopRouteComponent } from './desktopRouteMap';
 import { useDesktopStore } from './desktopState';
 import { useIntelligence } from './ai/service';
+import { translationKey, withTranslations } from './ai/translation';
 import { useDesktopShortcuts } from './useDesktopShortcuts';
 import { useDesktopTooltips } from './useDesktopTooltips';
 import { useXiaoyu } from './xiaoyu/useXiaoyu';
@@ -64,7 +65,15 @@ const dockFrame = ref<HTMLElement | null>(null);
 const ai = useIntelligence();
 const MusicAssistant = defineAsyncComponent(() => import('./ai/MusicAssistant.vue'));
 const connect = useConnectStore();
-const { t } = useI18n();
+const { t, effectiveLocale } = useI18n();
+// Apply saved translations across desktop views without changing the source cache.
+watch([() => player.lyrics, () => player.currentSong, effectiveLocale, () => ai.archive.translations,
+  () => ai.settings.enabled && ai.settings.translation], ([lyrics, song, locale, translations, enabled]) => {
+  const saved = enabled && song ? translations[translationKey(song, locale, lyrics)] : undefined;
+  if (!saved && !lyrics.lines.some(line => line.aiTranslated)) return;
+  const next = withTranslations(lyrics, saved);
+  if (next !== lyrics) player.lyrics = next;
+}, { immediate: true });
 const platforms = usePlatformsStore();
 const readyForConnect = computed(() => canUseKugou() && !platforms.switching && plugins.hasDeviceConnectCapability);
 const sharedPage = (name: unknown) => name === 'desktop-local' || name === 'desktop-settings' || name === 'desktop-mixes' || name === 'desktop-echo-cards' || name === 'new-songs';
@@ -323,17 +332,17 @@ useDesktopShortcuts({
   onLocateCurrent: () => desktop.requestLocateCurrentSong(),
   onToggleDesktopLyrics: () => void desktop.toggleDesktopLyrics(),
   onZoomIn: () => {
-    if (desktop.windowState.miniMode === 'ipod') return desktop.zoomIpod(1);
+    if (desktop.miniPlayerMode) return desktop.zoomMini(1);
     settings.stepDesktopUiScale(5);
     ui.showToast(`${t('desktop.settings.uiScale')}: ${settings.desktopUiScale}%`, 1200);
   },
   onZoomOut: () => {
-    if (desktop.windowState.miniMode === 'ipod') return desktop.zoomIpod(-1);
+    if (desktop.miniPlayerMode) return desktop.zoomMini(-1);
     settings.stepDesktopUiScale(-5);
     ui.showToast(`${t('desktop.settings.uiScale')}: ${settings.desktopUiScale}%`, 1200);
   },
   onZoomReset: () => {
-    if (desktop.windowState.miniMode === 'ipod') return desktop.zoomIpod(0);
+    if (desktop.miniPlayerMode) return desktop.zoomMini(0);
     settings.resetDesktopUiScale();
     ui.showToast(`${t('desktop.settings.uiScale')}: 100%`, 1200);
   },

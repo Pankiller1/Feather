@@ -77,7 +77,7 @@ button svg { position:absolute; inset:0; width:100%; height:100%; }
 button span { position:relative; display:grid; place-content:center; margin:auto; height:7.6cqw; width:7.6cqw; border-radius:100%; opacity:.68; }
 .heard span { background:var(--echo-ink); color:var(--echo-bg); opacity:1; font-weight:bold; }
 .peak span { background:var(--sun); color:#251c22; }
-button:hover:not([aria-pressed=true]) { background:color-mix(in srgb,currentColor 15%,transparent); }
+html:not(.phone-ui) button:hover:not([aria-pressed=true]) { background:color-mix(in srgb,currentColor 15%,transparent); }
 button[aria-pressed=true] { box-shadow:0 0 0 .43cqw currentColor; }
 .wave { position:absolute; bottom:7%; left:7%; width:86%; height:13cqw; display:flex; align-items:center; justify-content:space-between; }
 .wave i { width:1.2cqw; background:currentColor; border-radius:2cqw; opacity:.35; }

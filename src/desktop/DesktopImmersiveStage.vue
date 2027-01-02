@@ -48,13 +48,13 @@ import DesktopKtvStage from './components/DesktopKtvStage.vue';
 import DesktopKaraokeControls from './components/DesktopKaraokeControls.vue';
 import { stageModeLabels } from './stageLayout';
 import KtvNeonSign from './components/KtvNeonSign.vue';
-import StageDirector from './ai/StageDirector.vue';
-import { directionId, sceneAt, stageTint } from './ai/director';
+import LyricTranslation from './ai/LyricTranslation.vue';
 import { useIntelligence } from './ai/service';
 import { useDesktopText } from './desktopText';
 import DesktopSoloLine from './components/DesktopSoloLine.vue';
 import DesktopSoloLighting from './components/DesktopSoloLighting.vue';
 import DesktopTheaterLine from './components/DesktopTheaterLine.vue';
+import { theaterTiming } from '@/utils/theaterStage';
 import { useDesktopStore, type DesktopImmersiveMode } from './desktopState';
 import { useScrubPreview } from './useScrubPreview';
 
@@ -86,14 +86,13 @@ const stageModeMenu = ref<HTMLElement | null>(null);
 const stageModeTrigger = ref<HTMLButtonElement | null>(null);
 const ai = useIntelligence();
 const tr = useDesktopText();
-const directorOpen = ref(false);
-const directionKey = computed(() => ai.settings.enabled && ai.settings.director && player.currentSong
-  ? directionId(player.currentSong, desktop.immersiveMode) : '');
-const plan = computed(() => directionKey.value ? ai.archive.directions[directionKey.value] : undefined);
-watch(directionKey, () => { directorOpen.value = false; });
-watch([stageAudioFxOpen, stageModeMenuOpen, stageLyricAppearanceOpen, directorOpen], ([audio, mode, lyrics, director]) => {
-  if (audio || mode || lyrics) directorOpen.value = false;
-  if (audio || mode || lyrics || director) karaokeOpen.value = false;
+const translationOpen = ref(false);
+const canTranslate = computed(() => ai.settings.enabled && ai.settings.translation && !!player.currentSong);
+const hasAiTranslation = computed(() => player.lyrics.lines.some(line => line.aiTranslated));
+watch([canTranslate, () => player.currentSong], () => { translationOpen.value = false; });
+watch([stageAudioFxOpen, stageModeMenuOpen, stageLyricAppearanceOpen, translationOpen], ([audio, mode, lyrics, translation]) => {
+  if (audio || mode || lyrics) translationOpen.value = false;
+  if (audio || mode || lyrics || translation) karaokeOpen.value = false;
 });
 const vinylLyricsOpen = ref(false);
 const vinylDeck = ref<InstanceType<typeof DesktopVinylDeck>>();
@@ -112,7 +111,7 @@ watch(showKaraoke, visible => {
 
 function toggleKaraoke() {
   karaokeOpen.value = !karaokeOpen.value;
-  directorOpen.value = stageAudioFxOpen.value = stageLyricAppearanceOpen.value = stageModeMenuOpen.value = false;
+  translationOpen.value = stageAudioFxOpen.value = stageLyricAppearanceOpen.value = stageModeMenuOpen.value = false;
   wakeHud();
 }
 
@@ -158,7 +157,7 @@ function clearIdleTimer() {
   }
 }
 
-const hudBusy = computed(() => directorOpen.value || karaokeOpen.value || pointerHeld.value || scrubbing.value || vinylPreview.value !== null || stageLyricAppearanceOpen.value ||
+const hudBusy = computed(() => translationOpen.value || karaokeOpen.value || pointerHeld.value || scrubbing.value || vinylPreview.value !== null || stageLyricAppearanceOpen.value ||
   stageAudioFxOpen.value || stageModeMenuOpen.value || Boolean(ui.lyricPosterSong));
 
 function wakeHud() {
@@ -256,7 +255,7 @@ watch(
       hudVisible.value = true;
       keyboardNavigation = true;
       resetStagePointer();
-      directorOpen.value = false;
+      translationOpen.value = false;
       stageAudioFxOpen.value = false;
       stageLyricAppearanceOpen.value = false;
       stageModeMenuOpen.value = false;
@@ -294,8 +293,8 @@ function onStageEscapeCapture(e: KeyboardEvent) {
     e.preventDefault();
     return;
   }
-  if (directorOpen.value) {
-    directorOpen.value = false;
+  if (translationOpen.value) {
+    translationOpen.value = false;
     e.stopImmediatePropagation();
     e.preventDefault();
     return;
@@ -472,19 +471,13 @@ function cancelStageAnimations() {
 const displayedCurrentMs = computed(() =>
   vinylPreview.value ?? (scrubbing.value ? Math.round(scrubRatio.value * durationMs.value) : Math.round(smoothTimeMs.value)),
 );
-const scene = computed(() => plan.value ? sceneAt(plan.value, displayedCurrentMs.value) : undefined);
-const color = computed(() => scene.value ? stageTint(scene.value) : undefined);
-const lighting = computed(() => scene.value && ({
-  backgroundColor: color.value,
-  opacity: .22 + scene.value.light * .003,
-  left: scene.value.x + '%',
-}));
 
 const soloTimeline = computed(() => prepareSoloLyrics(player.lyrics?.lines || []));
 const soloPositionMs = computed(() =>
   (desktop.immersiveMode === 'solo' ? displayedCurrentMs.value : smoothTimeMs.value) + currentLyricOffsetMs.value,
 );
 const soloLyric = computed(() => getSoloLyricState(soloTimeline.value, soloPositionMs.value));
+const theaterTransition = computed(() => theaterTiming(soloLyric.value?.durationMs ?? Infinity));
 
 const soloWords = computed(() => soloLyric.value ? prepareSoloWords(soloLyric.value) : []);
 const soloLightMs = computed(() => soloLightTime(soloWords.value, soloPositionMs.value, stageMotion.value));
@@ -834,7 +827,7 @@ function onScrubCancel() {
       @focusout="wakeHud"
       @mousedown="
         wakeHud();
-        directorOpen = false;
+        translationOpen = false;
         karaokeOpen = false;
         stageAudioFxOpen = false;
         stageLyricAppearanceOpen = false;
@@ -876,10 +869,6 @@ function onScrubCancel() {
         class="dt-theater-bg-veil pointer-events-none absolute inset-0 z-[5]"
         aria-hidden="true"
       />
-
-      <div v-if="scene" class="dt-direction" aria-hidden="true" :class="{ moving: stageMotion }">
-        <div :style="lighting" />
-      </div>
 
       <!-- Top Floating Liquid Glass HUD (auto-fades after 3s idle) -->
       <header
@@ -1025,16 +1014,15 @@ function onScrubCancel() {
           </div>
 
           <DesktopKaraokeControls v-if="showKaraoke" :open="karaokeOpen" @toggle="toggleKaraoke" />
-          <button v-if="directionKey" type="button" data-director-trigger
+          <button v-if="canTranslate" type="button" data-lyric-translation-trigger
             class="w-9 h-9 rounded-full border border-white/16 hover:bg-white/18 backdrop-blur-xl flex items-center justify-center cursor-pointer"
-            :class="plan || directorOpen ? 'bg-white text-[#171824]' : 'bg-white/10 text-white'"
-            :aria-expanded="directorOpen" :title="tr('AI 舞台导演','AI 舞台導演','AI stage director')"
-            :aria-label="tr('AI 舞台导演','AI 舞台導演','AI stage director')"
-            @mousedown.stop @click.stop="directorOpen = !directorOpen; stageAudioFxOpen = stageModeMenuOpen = stageLyricAppearanceOpen = false; wakeHud()">
+            :class="translationOpen || ai.busy.translation || hasAiTranslation ? 'bg-white text-[#171824]' : 'bg-white/10 text-white'"
+            :aria-expanded="translationOpen" :title="tr('AI 歌词翻译','AI 歌詞翻譯','AI lyric translation')"
+            :aria-label="tr('AI 歌词翻译','AI 歌詞翻譯','AI lyric translation')"
+            @mousedown.stop @click.stop="translationOpen = !translationOpen; stageAudioFxOpen = stageModeMenuOpen = stageLyricAppearanceOpen = false; wakeHud()">
             <Icon :icon="iconSparkles" class="w-4 h-4" />
           </button>
-          <StageDirector v-if="directorOpen" :track="directionKey" :duration="durationMs" :plan="plan"
-            :scene="scene" :mode-label="activeStageModeLabel" @seek="seekStage" />
+          <LyricTranslation v-if="canTranslate && translationOpen" @close="translationOpen = false" />
           <div :class="{ relative: !isKtv && !isSolo }">
             <button
               v-if="player.currentSong"
@@ -1639,16 +1627,21 @@ function onScrubCancel() {
         <div
           v-else-if="desktop.immersiveMode === 'theater'"
           class="dt-theater-stage relative w-full h-full min-h-0 pointer-events-none"
+          :style="theaterTransition.style"
           :class="{ 'has-hud': hudVisible }"
           data-stage-theater-view
         >
-          <Transition name="dt-theater-line" :css="stageMotion">
+          <Transition
+            name="dt-theater-line"
+            :css="stageMotion && !scrubbing"
+            :duration="theaterTransition.duration"
+          >
             <DesktopTheaterLine
               v-if="soloLyric"
               :key="`${currentTrackOffsetKey}:${soloLyric.key}`"
               :line="soloLyric"
               :position-ms="soloPositionMs"
-              :motion="stageMotion"
+              :motion="stageMotion && !scrubbing"
               :song-key="currentTrackOffsetKey"
               :palette="player.palette"
             />
@@ -1670,8 +1663,6 @@ function onScrubCancel() {
 
         <DesktopRainStage
           v-else-if="isRain"
-          :light-color="color"
-          :rain="scene?.rain"
           :position-ms="displayedCurrentMs + currentLyricOffsetMs"
           :motion="stageMotion"
         />
@@ -1801,12 +1792,6 @@ function onScrubCancel() {
 </template>
 
 <style scoped>
-.dt-direction { position:absolute; inset:0; pointer-events:none; z-index:11; overflow:hidden; mask-image:linear-gradient(black, transparent 75%); }
-.dt-direction div {
-  position:absolute; top:0; width:130%; height:100%; transform:translate(-50%, -40%);
-  mask-image:radial-gradient(ellipse closest-side, black 5%, transparent);
-}
-.dt-direction.moving div { transition:background-color 1.8s ease, left 3s ease, opacity 1.8s ease; }
 .dt-compact-hud {
   container: stage-hud / inline-size;
 }
@@ -2492,11 +2477,4 @@ function onScrubCancel() {
   opacity: 1;
 }
 
-.dt-theater-line-leave-active {
-  transition: opacity 170ms ease-out;
-}
-
-.dt-theater-line-leave-to {
-  opacity: 0;
-}
 </style>

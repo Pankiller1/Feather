@@ -62,8 +62,38 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('Desktop mini lyric card', () => {
+  it('offers playback, volume, pin, restore and close with a song fallback', async () => {
+    const html = await render(DesktopMiniPlayer);
+    for (const label of ['上一曲', '播放 / 暂停', '下一曲', '关闭窗口']) {
+      expect(html).toContain('aria-label="' + label + '"');
+    }
+    expect(html).not.toContain('type="range"');
+    expect(html).toContain('data-mini-volume-hud');
+    expect(html).toContain('aria-label="顺序循环"');
+    expect(html.indexOf('顺序循环')).toBeLessThan(html.indexOf('data-mini-volume-hud'));
+    expect(html).toContain('双指滑动、上下拖动');
+    expect(html).toContain('窗口置顶');
+    expect(html).toContain('恢复完整窗口');
+    expect(html).toContain('Demo');
+    expect(html).not.toContain('data-mini-favorite');
+  });
+
+  it('keeps the active line and nearby lyrics visible while paused', async () => {
+    player.lyrics.lines = ['before', 'now', 'after', 'later', 'outside'].map((text, i) => ({
+      text, startMs: i * 1000, endMs: (i + 1) * 1000,
+    }));
+    player.currentTimeMs = 1300;
+    const html = await render(DesktopMiniPlayer);
+    expect(html).toMatch(/data-mini-live-lyric[^]*?>now</);
+    expect(html).toContain('before');
+    expect(html).toContain('later');
+    expect(html).not.toContain('outside');
+  });
+});
+
 describe('Desktop NetEase library controls', () => {
-  it('shows the same heart in all playback surfaces and the context menu', async () => {
+  it('shows the same heart in the dock, inspector, immersive views and context menu', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('requestAnimationFrame', () => 1);
     vi.spyOn(useNeteaseLibraryStore(), 'isLiked').mockImplementation(s => s?.id === song.id);
@@ -72,7 +102,6 @@ describe('Desktop NetEase library controls', () => {
     desktop.openInspector('lyrics');
     desktop.openContextMenu({ x: 4, y: 8, song });
     expect(await render(DesktopPlayerDock)).toMatch(/data-dock-favorite[^>]*aria-pressed="true"/);
-    expect(await render(DesktopMiniPlayer)).toMatch(/data-mini-favorite[^>]*aria-pressed="true"/);
     expect(await render(DesktopRightInspector)).toMatch(/data-inspector-favorite[^>]*aria-pressed="true"/);
     desktop.immersiveOpen = true;
     for (const mode of ['studio', 'vinyl'] as const) {

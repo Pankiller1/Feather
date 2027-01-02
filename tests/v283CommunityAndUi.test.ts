@@ -454,8 +454,8 @@ describe('MELUNE v2.8.3-beta.2 — Issues #14/#19, Discussion #17, glisse Optica
     const cargo = read('src-tauri/Cargo.toml');
 
     expect(FALLBACK_APP_VERSION).toBe(pkg.version);
-    expect(gradle).toContain('versionCode 87');
-    expect(gradle).toContain('versionName "1.3.2"');
+    expect(gradle).toContain('versionCode 88');
+    expect(gradle).toContain('versionName "1.3.3"');
     expect(gradle).toContain('applicationId "com.xhd2005.puretone"');
     expect(tauri.version).toBe(pkg.version);
     expect(tauri.identifier).toBe('com.pankiller.feather');

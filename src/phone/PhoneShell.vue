@@ -232,21 +232,9 @@ function guardMini(e: MouseEvent) {
   blockTap = false;
 }
 watch([current, panel, () => ui.nowPlayingOpen], resetMini);
-// WebView can keep :focus-visible after a tap. Include menus teleported to body.
-function usePointerFocus() {
-  document.documentElement.classList.remove('phone-keyboard');
-}
-function useKeyboardFocus() {
-  document.documentElement.classList.add('phone-keyboard');
-}
-document.addEventListener('pointerdown', usePointerFocus, true);
-document.addEventListener('keydown', useKeyboardFocus, true);
 window.addEventListener('blur', resetMini);
 onBeforeUnmount(() => {
   resetMini();
-  document.removeEventListener('pointerdown', usePointerFocus, true);
-  document.removeEventListener('keydown', useKeyboardFocus, true);
-  usePointerFocus();
   window.removeEventListener('blur', resetMini);
 });
 function enterPlayer(el: Element) {
@@ -425,7 +413,7 @@ defineExpose({ back });
         @pointerup="finishMini" @pointercancel="resetMini" @lostpointercapture="e => { if (pointer === e.pointerId) resetMini(); }"
         @contextmenu.prevent>
         <span class="mini-meter" aria-hidden="true"><i :style="{ transform:'scaleX(' + miniProgress + ')' }" /></span>
-        <button class="mini-song" @click="ui.openNowPlaying()">
+        <button class="mini-song" data-player-cover @click="ui.openNowPlaying()">
           <span ref="miniCover" class="mini-cover">
             <img v-if="current.coverUrl" :src="current.coverUrl" alt="" draggable="false" /><PureToneMark v-else :size="44" />
           </span>
@@ -610,7 +598,7 @@ nav span { font-size:14px; font-weight:620; width:36px; white-space:nowrap; text
   .song-links.frosted { background:var(--glass-bg); border-color:var(--hairline); backdrop-filter:blur(28px) saturate(115%); box-shadow:var(--pill-shadow); }
 }
 .panel-enter-from .song-links,.panel-leave-to .song-links { transform:scale(.74); opacity:0; }
-.song-links button:focus-visible { outline:none; background:rgba(var(--accent-rgb),.14); border-radius:16px; }
+.song-links button:active { background:var(--bg-subtle); border-radius:16px; }
 .song-links button { display:flex; align-items:center; width:100%; height:72px; gap:14px; text-align:left; }
 .song-links button + button { border-top:1px solid var(--hairline); }
 .song-links .tool { height:55px; gap:8px; font-size:15px; font-weight:550; }

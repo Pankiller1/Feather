@@ -7,6 +7,7 @@ import iconVolume from '@iconify/icons-tabler/volume';
 import iconVolumeOff from '@iconify/icons-tabler/volume-off';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
+import { useIpodArtwork } from '@/phone/useIpodArtwork';
 import { ipodLayout } from '@/phone/ipodLayout';
 import { hexToRgb, hslToHex, rgbToHsl } from '@/services/playback/coverPalette';
 import { usePlayerStore } from '@/stores/player';
@@ -17,7 +18,7 @@ import DesktopPlayModeButton from '@/desktop/components/DesktopPlayModeButton.vu
 import { startWheelGesture, type WheelKey } from '@/desktop/ipodWheel';
 
 const player = usePlayerStore();
-const props = defineProps<{ mobile?: boolean; volume: number; playLabel?: string }>();
+const props = defineProps<{ mobile?: boolean; coverSize?: number; volume: number; playLabel?: string }>();
 const emit = defineEmits<{ volume: [value: number]; restore: []; play: [] }>();
 const surface = ref<HTMLElement>();
 const placement = ref<Record<string, string>>();
@@ -26,7 +27,7 @@ let observer: ResizeObserver | undefined;
 function layout(width: number, height: number) {
   if (!width || !height) return;
   cancel();
-  const { screen, wheel, actions } = ipodLayout(width, height);
+  const { screen, wheel, actions } = ipodLayout(width, height, props.coverSize);
   const scale = actions.size / 24;
   placement.value = {
     '--screen': 'translate(' + screen.x + 'px,' + screen.y + 'px) scale(' + screen.size / 174 + ')',
@@ -37,6 +38,9 @@ function layout(width: number, height: number) {
     '--track-size': Math.min(14, 17 * 174 / screen.size) + 'px',
   };
 }
+watch(() => props.coverSize, () => {
+  if (props.mobile && surface.value) layout(surface.value.clientWidth, surface.value.clientHeight);
+});
 onMounted(() => {
   if (!props.mobile || !surface.value) return;
   showTrack(true);
@@ -56,9 +60,9 @@ const progress = computed(() => {
 });
 const volume = computed(() => Math.round(props.volume * 100));
 const failedCover = ref('');
-const caseColor = computed(() => {
+const paletteMetal = computed(() => {
   const url = song.value?.coverUrl;
-  if (settings.isDark || !url || url === failedCover.value || url !== player.paletteCoverUrl) return;
+  if (!url || url === failedCover.value || url !== player.paletteCoverUrl) return;
   const { artworkColors, accentLight, hasCoverColor } = player.palette;
   const sample = artworkColors?.[0] ?? accentLight;
   if (hasCoverColor === false || !/^#[0-9a-f]{6}$/i.test(sample)) return;
@@ -67,6 +71,13 @@ const caseColor = computed(() => {
   const { h, s, l } = rgbToHsl(hexToRgb(sample));
   return hslToHex({ h, s: Math.min(.78, s * 1.15), l: .6 + l * .18 });
 });
+const artwork = props.mobile ? useIpodArtwork(
+  () => song.value?.coverUrl || '',
+  () => player.isResolving,
+  () => player.paletteCoverUrl,
+  () => paletteMetal.value,
+) : undefined;
+const caseColor = computed(() => settings.isDark ? undefined : artwork ? artwork.color.value : paletteMetal.value);
 const showingSpectrum = ref(false);
 const screenHint = computed(() => {
   if (props.mobile) return showingSpectrum.value ? '频谱' : trackVisible.value ? '隐藏歌曲信息' : '显示歌曲信息';
@@ -215,7 +226,7 @@ onUnmounted(() => {
     :aria-label="t('desktop.titlebar.ipod')">
     <div ref="surface" class="surface" :style="placement">
       <button
-        type="button" class="screen" :class="{ 'showing-spectrum': showingSpectrum }"
+        type="button" class="screen" :data-player-cover="mobile ? '' : undefined" :class="{ 'showing-spectrum': showingSpectrum }"
         :aria-label="[song?.title, song?.artist, screenHint].filter(Boolean).join(' · ')" :title="screenHint"
         @mouseenter="screenHovered = true" @mouseleave="screenHovered = false"
         @focus="screenFocused = !mobile && ($event.target as HTMLElement).matches(':focus-visible')" @blur="screenFocused = false"
@@ -223,8 +234,19 @@ onUnmounted(() => {
         @dblclick="!mobile && toggleScreen()"
         @click="tapScreen"
       >
-        <span class="display" :class="{ paused: !showingSpectrum && song && !player.isPlaying }">
-          <Transition name="cover">
+        <span class="display" :class="{ paused: !showingSpectrum && song && !player.isPlaying && !(mobile && (player.isResolving || player.isBuffering)) }">
+          <template v-if="artwork">
+            <template v-for="url in artwork.layers.value" :key="url">
+              <img v-if="url" :src="url" :class="{ pending: url === artwork.pending.value, current: url === artwork.visible.value }"
+                alt="" draggable="false" @load="artwork.loaded($event.target as HTMLImageElement)"
+                @error="artwork.failed($event.target as HTMLImageElement)" />
+              <span v-else class="sleeve" aria-hidden="true" />
+            </template>
+            <Transition name="cover">
+              <DesktopIpodSpectrum v-if="showingSpectrum" />
+            </Transition>
+          </template>
+          <Transition v-else name="cover">
             <DesktopIpodSpectrum v-if="showingSpectrum" />
             <img
               v-else-if="song?.coverUrl && failedCover !== song.coverUrl"
@@ -249,13 +271,13 @@ onUnmounted(() => {
       </button>
 
       <div class="ipod-actions">
-        <button
-          type="button" :title="mobile ? '返回歌曲页' : t('desktop.mini.restore')" :aria-label="mobile ? '返回歌曲页' : t('desktop.mini.restore')"
+        <button v-if="!mobile"
+          type="button" :title="t('desktop.mini.restore')" :aria-label="t('desktop.mini.restore')"
           @click="emit('restore')"
         >
           <Icon :icon="iconArrowBackUp" width="18" height="18" />
         </button>
-        <button v-if="mobile" type="button" :aria-label="showingSpectrum ? '显示封面' : '显示频谱'"
+        <button v-else type="button" :aria-label="showingSpectrum ? '显示封面' : '显示频谱'"
           @click="toggleScreen">
           <Icon v-if="showingSpectrum" :icon="iconPhoto" width="16" height="16" />
           <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -501,7 +523,7 @@ onUnmounted(() => {
   transition: filter .12s, transform .1s, box-shadow .1s, background-color .32s;
 }
 .graphite .ipod-actions button { color: var(--ink); }
-.ipod-actions button:hover { filter: brightness(1.08); }
+.ipod:not(.mobile) .ipod-actions button:hover { filter: brightness(1.08); }
 .ipod-actions button:active {
   transform: translateY(1px);
   box-shadow: 0 0 0 1px var(--rim), inset 0 1px 3px #0004;
@@ -585,6 +607,8 @@ onUnmounted(() => {
 
 .surface { display: contents; }
 .ipod.mobile {
+  /* Broad reflections across the brushed finish, with softer fill at the lower right. */
+  --case: linear-gradient(116deg, #ffffffc2, #ffffff52 27%, transparent 64%, #ffffff66);
   position: absolute;
   inset: 0;
   width: auto;
@@ -594,6 +618,9 @@ onUnmounted(() => {
   box-shadow: none;
   touch-action: none;
   user-select: none;
+}
+.ipod.mobile.graphite {
+  --case: linear-gradient(116deg, #606266, #414347 27%, #232528 64%, #414347);
 }
 .mobile::before { inset: 0; border-radius: 0; }
 .mobile .surface {
@@ -606,7 +633,16 @@ onUnmounted(() => {
   inset: 0 auto auto 0;
   transform-origin: 0 0;
 }
-.mobile .screen { transform: var(--screen) translate(-50%, -50%); }
+/* The 3px bezel follows the same curve as the song page artwork. */
+.mobile .screen {
+  transform: var(--screen) translate(-50%, -50%);
+  border-radius: calc(6.5% + 2.61px);
+}
+.mobile .display { border-radius: 6.5%; }
+.mobile .display > img.current { transition: opacity .28s; }
+.mobile .display > img.pending { opacity: 0; }
+.mobile .display > .sleeve { animation: sleeve-in .28s; }
+@keyframes sleeve-in { from { opacity: 0; } }
 .mobile .screen:disabled { opacity: 1; cursor: default; }
 .mobile .track { font-size: var(--track-size); line-height: 1.35; transition-duration: .25s; }
 .mobile .ipod-actions button { position: relative; }

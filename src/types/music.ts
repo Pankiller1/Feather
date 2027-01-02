@@ -100,11 +100,14 @@ export interface LyricLine {
   endMs: number;
   text: string;
   translation?: string;
+  aiTranslated?: boolean;
   romanization?: string;
   words?: LyricWord[];
 }
 
 export interface ParsedLyrics {
+  /** Same-recording line lyrics may retain singer labels omitted by YRC. */
+  dialogueLrc?: string;
   lines: LyricLine[];
   hasWordTiming: boolean;
   hasTranslation: boolean;

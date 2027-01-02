@@ -3,8 +3,6 @@ mod connect;
 mod http;
 mod local_media;
 mod netease;
-#[cfg(target_os = "macos")]
-mod rain_ink;
 mod replay_lan;
 mod storage;
 mod web_auth;
@@ -33,12 +31,6 @@ use connect::ConnectState;
 use http::HttpState;
 use local_media::{sanitize_file_name, DownloadState};
 use storage::StorageState;
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-async fn rain_handwriting(text: String) -> tauri::ipc::Response {
-    tauri::ipc::Response::new(rain_ink::render(&text).unwrap_or_default())
-}
 
 #[cfg(target_os = "macos")]
 mod macos_power {
@@ -225,6 +217,19 @@ const MINI_GEOMETRY_KV_KEY: &str = "desktop.windowGeometry.mini.v1";
 const IPOD_GEOMETRY_KV_KEY: &str = "desktop.windowGeometry.ipod.v1";
 const LYRICS_GEOMETRY_KV_KEY: &str = "desktop.windowGeometry.lyrics.v1";
 
+const CARD_MIN_WIDTH: f64 = 408.0;
+const CARD_DEFAULT_WIDTH: f64 = 510.0;
+const CARD_MAX_WIDTH: f64 = 816.0;
+
+fn card_size(width: f64) -> (f64, f64) {
+    let width = if width.is_finite() {
+        width.round().clamp(CARD_MIN_WIDTH, CARD_MAX_WIDTH)
+    } else {
+        CARD_DEFAULT_WIDTH
+    };
+    (width, (width * 6.0 / 17.0).round())
+}
+
 const IPOD_MIN_WIDTH: f64 = 160.0;
 const IPOD_DEFAULT_WIDTH: f64 = 200.0;
 const IPOD_MAX_WIDTH: f64 = 320.0;
@@ -255,7 +260,7 @@ impl MiniMode {
 
     fn size(self, saved: Option<&PersistedMiniGeometry>) -> (f64, f64) {
         match self {
-            Self::Compact => (364.0, saved.map_or(122.0, |g| g.height.clamp(112.0, 440.0))),
+            Self::Compact => card_size(saved.and_then(|g| g.width).unwrap_or(CARD_DEFAULT_WIDTH)),
             Self::Ipod => ipod_size(saved.and_then(|g| g.width).unwrap_or(IPOD_DEFAULT_WIDTH)),
         }
     }
@@ -420,7 +425,7 @@ fn save_persisted_mini_geometry(app: &AppHandle, win: &tauri::WebviewWindow, for
     let Ok(size) = win.inner_size() else {
         return;
     };
-    let width = (mode == MiniMode::Ipod).then_some(size.width as f64 / scale);
+    let width = Some(size.width as f64 / scale);
     let height = size.height as f64 / scale;
     ds.mini_geo_last_saved_ms.store(now, Ordering::Release);
     if let Some(storage) = app.try_state::<Arc<StorageState>>() {
@@ -696,11 +701,8 @@ fn set_desktop_lyrics_locked_internal(app: &AppHandle, locked: bool) -> DesktopL
     st
 }
 
-// The iPod draws its own rounded metal case. Keep the native frame and effects
-// for the main window and the existing compact player.
-fn set_ipod_frame(win: &tauri::WebviewWindow, enabled: bool) {
-    // The corner grip controls both dimensions together. Native edge resizing
-    // would let the window drift away from the 1:2 case.
+// Both mini layouts draw their own rounded frame. Both use a custom resize grip.
+fn set_mini_frame(win: &tauri::WebviewWindow, enabled: bool) {
     let _ = win.set_resizable(!enabled);
     #[cfg(target_os = "macos")]
     {
@@ -763,8 +765,8 @@ fn set_mini_mode_internal(
         save_persisted_mini_geometry(app, &win, true);
     }
     let saved = ds.mini_session.lock().ok().and_then(|mut s| s.take());
-    if previous == Some(MiniMode::Ipod) {
-        set_ipod_frame(&win, false);
+    if previous.is_some() && mode.is_none() {
+        set_mini_frame(&win, false);
     }
 
     if let Some(mode) = mode {
@@ -795,13 +797,13 @@ fn set_mini_mode_internal(
         let persisted = load_persisted_mini_geometry(app, mode);
         let (width, height) = mode.size(persisted.as_ref());
         let (min_w, min_h) = match mode {
-            MiniMode::Compact => (308.0, 108.0),
+            MiniMode::Compact => card_size(CARD_MIN_WIDTH),
             MiniMode::Ipod => ipod_size(IPOD_MIN_WIDTH),
         };
         let _ = win.set_fullscreen(false);
         let _ = win.set_min_size(Some(Size::Logical(LogicalSize::new(min_w, min_h))));
-        if mode == MiniMode::Ipod {
-            set_ipod_frame(&win, true);
+        if previous.is_none() {
+            set_mini_frame(&win, true);
         }
         let _ = win.set_size(Size::Logical(LogicalSize::new(width, height)));
         if let Some(geo) = persisted {
@@ -812,9 +814,7 @@ fn set_mini_mode_internal(
                 let _ = win.set_position(LogicalPosition::new(x, y));
             }
         }
-        if mode == MiniMode::Ipod {
-            keep_ipod_on_screen(&win);
-        }
+        keep_mini_on_screen(&win);
         let _ = win.set_always_on_top(always_on_top);
         if let Ok(mut active) = ds.mini_session.lock() {
             *active = Some(session);
@@ -1220,23 +1220,8 @@ async fn echo_sys_set_mini_mode(
     Ok(set_mini_mode_internal(&app, mode, always_on_top))
 }
 
-#[tauri::command]
-async fn echo_sys_set_mini_size(app: AppHandle, height: f64) -> Result<(), String> {
-    if let Some(ds) = app.try_state::<DesktopAppState>() {
-        if ds.mini_mode() != Some(MiniMode::Compact) {
-            return Ok(());
-        }
-    }
-    if let Some(win) = app.get_webview_window("main") {
-        let clamped_h = height.clamp(112.0, 440.0);
-        let _ = win.set_size(Size::Logical(LogicalSize::new(364.0, clamped_h)));
-        save_persisted_mini_geometry(&app, &win, true);
-    }
-    Ok(())
-}
-
 // Only reposition at the end of a drag, so the corner stays under the pointer.
-fn keep_ipod_on_screen(win: &tauri::WebviewWindow) {
+fn keep_mini_on_screen(win: &tauri::WebviewWindow) {
     let (Ok(Some(monitor)), Ok(position), Ok(size)) =
         (win.current_monitor(), win.outer_position(), win.outer_size())
     else {
@@ -1255,12 +1240,20 @@ fn keep_ipod_on_screen(win: &tauri::WebviewWindow) {
 }
 
 #[tauri::command]
-fn echo_sys_resize_ipod(app: AppHandle, width: f64, finished: bool) -> Result<(), String> {
-    if app.state::<DesktopAppState>().mini_mode() != Some(MiniMode::Ipod) {
+fn echo_sys_resize_mini(
+    app: AppHandle,
+    mode: MiniMode,
+    width: f64,
+    finished: bool,
+) -> Result<(), String> {
+    if app.state::<DesktopAppState>().mini_mode() != Some(mode) {
         return Ok(());
     }
     if let Some(win) = app.get_webview_window("main") {
-        let (width, height) = ipod_size(width);
+        let (width, height) = match mode {
+            MiniMode::Compact => card_size(width),
+            MiniMode::Ipod => ipod_size(width),
+        };
         // AppKit keeps the bottom-left corner fixed when setContentSize runs.
         // The bottom-right grip needs the top-left corner to stay in place.
         #[cfg(target_os = "macos")]
@@ -1270,7 +1263,7 @@ fn echo_sys_resize_ipod(app: AppHandle, width: f64, finished: bool) -> Result<()
         #[cfg(target_os = "macos")]
         win.set_position(anchor).map_err(|e| e.to_string())?;
         if finished {
-            keep_ipod_on_screen(&win);
+            keep_mini_on_screen(&win);
             save_persisted_mini_geometry(&app, &win, true);
         }
     }
@@ -1280,7 +1273,7 @@ fn echo_sys_resize_ipod(app: AppHandle, width: f64, finished: bool) -> Result<()
 #[tauri::command]
 async fn echo_sys_set_mini_always_on_top(app: AppHandle, enabled: bool) -> Result<bool, String> {
     if let Some(win) = app.get_webview_window("main") {
-        let _ = win.set_always_on_top(enabled);
+        win.set_always_on_top(enabled).map_err(|e| e.to_string())?;
     }
     Ok(enabled)
 }
@@ -1340,7 +1333,7 @@ fn echo_sys_set_keep_screen_on(enabled: bool) -> bool {
 fn echo_sys_set_theme(app: AppHandle, dark: bool) {
     #[cfg(target_os = "windows")]
     if let Some(win) = app.get_webview_window("main") {
-        if app.state::<DesktopAppState>().mini_mode() == Some(MiniMode::Ipod) {
+        if app.state::<DesktopAppState>().mini_mode().is_some() {
             return;
         }
         let _ = window_vibrancy::apply_mica(&win, Some(dark));
@@ -2128,8 +2121,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            #[cfg(target_os = "macos")]
-            rain_handwriting,
             // Zero-CORS HTTP & Headerless Cover Proxy
             http::echo_http_request,
             http::echo_http_cancel,
@@ -2222,8 +2213,7 @@ pub fn run() {
             echo_sys_window_state,
             echo_sys_window_action,
             echo_sys_set_mini_mode,
-            echo_sys_set_mini_size,
-            echo_sys_resize_ipod,
+            echo_sys_resize_mini,
             echo_sys_set_mini_always_on_top,
             echo_sys_desktop_lyrics_toggle,
             echo_sys_desktop_lyrics_set_locked,
@@ -2273,13 +2263,22 @@ mod tray_tests {
     use super::{MiniMode, PersistedMiniGeometry};
 
     #[test]
-    fn mini_modes_have_separate_positions_and_only_compact_reuses_drawer_height() {
+    fn mini_modes_have_separate_positions_and_ignore_legacy_drawer_height() {
         let saved: PersistedMiniGeometry =
             serde_json::from_str(r#"{"x":30,"y":40,"height":344}"#).unwrap();
         assert_ne!(MiniMode::Compact.geometry_key(), MiniMode::Ipod.geometry_key());
-        assert_eq!(MiniMode::Compact.size(Some(&saved)), (364.0, 344.0));
+        assert_eq!(MiniMode::Compact.size(Some(&saved)), (510.0, 180.0));
         assert_eq!(MiniMode::Ipod.size(Some(&saved)), (200.0, 400.0));
         assert_eq!(serde_json::to_string(&MiniMode::Ipod).unwrap(), "\"ipod\"");
+    }
+
+    #[test]
+    fn card_restores_width_with_fixed_aspect_ratio_and_size_limits() {
+        let saved = PersistedMiniGeometry { x: 10.0, y: 40.0, width: Some(612.0), height: 344.0 };
+        assert_eq!(MiniMode::Compact.size(Some(&saved)), (612.0, 216.0));
+        assert_eq!(super::card_size(20.0), (408.0, 144.0));
+        assert_eq!(super::card_size(900.0), (816.0, 288.0));
+        assert_eq!(super::card_size(f64::NAN), (510.0, 180.0));
     }
 
     #[test]

@@ -228,7 +228,7 @@ const categories = computed<
     label: layoutText('智能服务', '智慧服務', 'AI services'),
     icon: iconSparkles,
     gradient: 'linear-gradient(135deg, #476ef7, #6e32b8)',
-    keywords: 'AI OpenCode API Key 智能服务 大模型 一句话听歌 歌单整理师 曲风 舞台导演 昨日回响 音乐杂志',
+    keywords: 'AI OpenCode API Key 智能服务 大模型 一句话听歌 歌单整理师 曲风 歌词翻译 歌詞翻譯 lyric translation 昨日回响 音乐杂志',
   },
   {
     id: 'storage',

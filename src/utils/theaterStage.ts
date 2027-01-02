@@ -1,6 +1,24 @@
 import { computeRelativeLuminance, hexToRgb, hslToHex, rgbToHsl } from '@/services/playback/coverPalette';
 import type { CoverPalette } from '@/types/music';
 
+// Both layers of the outgoing cue must clear before the incoming cue ends.
+export function theaterTiming(durationMs: number) {
+  const scale = Math.min(1, Math.max(0, durationMs) / 1100);
+  const ms = (base: number) => Math.round(base * scale);
+  const delay = ms(170);
+  const enter = ms(270);
+  const leave = ms(850);
+  return {
+    duration: { enter: delay + enter, leave },
+    style: {
+      '--theater-delay': `${delay}ms`,
+      '--theater-enter': `${enter}ms`,
+      '--theater-text-out': `${ms(520)}ms`,
+      '--theater-paint-out': `${leave}ms`,
+    },
+  };
+}
+
 export interface TheaterPlacement {
   xPct: number;
   yPct: number;

@@ -623,11 +623,8 @@ export const tauriSystemBridge = {
   setMiniMode(mode: DesktopMiniMode | null, alwaysOnTop: boolean): Promise<DesktopWindowState> {
     return tauriInvoke<DesktopWindowState>('echo_sys_set_mini_mode', { mode, alwaysOnTop });
   },
-  setMiniWindowHeight(height: number): Promise<void> {
-    return tauriInvoke<void>('echo_sys_set_mini_size', { height });
-  },
-  resizeIpod(width: number, finished: boolean): Promise<void> {
-    return tauriInvoke<void>('echo_sys_resize_ipod', { width, finished });
+  resizeMini(mode: DesktopMiniMode, width: number, finished: boolean): Promise<void> {
+    return tauriInvoke<void>('echo_sys_resize_mini', { mode, width, finished });
   },
   setMiniAlwaysOnTop(enabled: boolean): Promise<boolean> {
     return tauriInvoke<boolean>('echo_sys_set_mini_always_on_top', { enabled });

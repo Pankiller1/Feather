@@ -9,7 +9,7 @@ import { useStatsStore } from '@/stores/stats';
 import type { EffectiveLocale } from '@/i18n';
 import { chat, cleanSettings, defaults, newSessionId, normalizeBase, providerFor, type AiSettings, type Feature, type MusicTool } from './client';
 import { loadCatalog } from './modelCatalog';
-import type { Direction } from './director';
+import { parseTranslations, translationTask, type TranslationRow, type Translations } from './translation';
 import type { Reading } from './reading';
 
 const CREDENTIAL = 'desktop.ai.service.v1';
@@ -21,11 +21,11 @@ export interface MusicSource {
   total?: number;
 }
 interface Archive {
-  directions: Record<string, Direction>;
+  translations: Record<string, Translations>;
   issues: Record<string, Reading>;
   echo?: Reading;
 }
-function empty(): Archive { return { directions: {}, issues: {} }; }
+function empty(): Archive { return { translations: {}, issues: {} }; }
 
 export const useIntelligence = defineStore('desktopIntelligence', () => {
   const stats = useStatsStore();
@@ -36,7 +36,7 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
   const busy = ref<Partial<Record<Feature, boolean>>>({});
   const assistant = shallowRef<{ feature: MusicTool; prompt: string; source?: MusicSource }>();
   const pending = new Map<MusicTool, string>();
-  const cacheSize = computed(() => Object.keys(archive.value.directions).length +
+  const cacheSize = computed(() => Object.keys(archive.value.translations).length +
     Object.keys(archive.value.issues).length + Number(!!archive.value.echo));
   // Credentials stay out of Pinia state, diagnostics and settings exports.
   let secret = '';
@@ -130,7 +130,9 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
     loading = writes.then(async () => {
       if (!enabled || !current) return;
       const cached = await echoSystem.kvGetJson<Archive>(key, empty());
-      if (current && cached?.directions && cached?.issues) archive.value = cached;
+      if (current && cached?.issues) archive.value = {
+        translations: cached.translations ?? {}, issues: cached.issues, echo: cached.echo,
+      };
     });
   }, { flush: 'sync' });
   void hydrate();
@@ -166,7 +168,7 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
     await commitSettings(config, key);
   }
 
-  async function setSwitch(field: Feature | 'enabled' | 'lyrics', checked: boolean) {
+  async function setSwitch(field: Feature | 'enabled', checked: boolean) {
     // Only activating the service requires a key. Other switches can be changed
     // even after a browser restart, when the session key is no longer available.
     if (field === 'enabled' && checked) return save({ ...settings.value, enabled: true }, '');
@@ -182,10 +184,14 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
 
   async function persist(value: Archive) {
     const key = archiveKey.value;
+    const previous = archive.value;
     archive.value = value;
     const write = writes.then(() => echoSystem.kvSetJson(key, value));
     writes = write.catch(() => {});
-    await write.catch(() => { throw new Error('storage'); });
+    await write.catch(() => {
+      if (archive.value === value) archive.value = previous;
+      throw new Error('storage');
+    });
   }
 
   async function clear() {
@@ -197,7 +203,7 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
   }
 
   async function generate(
-    feature: Feature, locale: EffectiveLocale, task: string, input: unknown,
+    feature: 'echo' | 'magazine', locale: EffectiveLocale, task: string, input: unknown,
     apply: (current: Archive, output: Record<string, unknown>) => Archive,
     topic = '',
   ) {
@@ -213,12 +219,37 @@ export const useIntelligence = defineStore('desktopIntelligence', () => {
     }
   }
 
-  async function removeDirection(id: string) {
-    const directions = { ...archive.value.directions };
-    delete directions[id];
-    await persist({ ...archive.value, directions });
+  async function translateLyrics(id: string, locale: EffectiveLocale, rows: TranslationRow[]) {
+    if (!settings.value.enabled || !settings.value.translation || busy.value.translation || !rows.length) return;
+    const request = revision;
+    const scope = getScopeRevision();
+    const current = () => revision === request && scope === getScopeRevision();
+    busy.value.translation = true;
+    try {
+      await loading;
+      const result: Translations = {};
+      for (let i = 0; i < rows.length; i += 40) {
+        if (!current()) return;
+        const batch = rows.slice(i, i + 40);
+        const output = await chat(settings.value, secret, locale, translationTask, { lines: batch },
+          session(settings.value, 'translation', id));
+        if (!current()) return;
+        Object.assign(result, parseTranslations(output, batch));
+      }
+      const translations = { ...archive.value.translations, [id]: { ...archive.value.translations[id], ...result } };
+      await persist({ ...archive.value, translations });
+      return current();
+    } finally {
+      if (revision === request) busy.value.translation = false;
+    }
   }
 
-  return { settings, hasKey, ready, archive, busy, cacheSize, listModels, save, setSwitch, test, generate, removeDirection, clear,
+  async function removeTranslation(id: string) {
+    const translations = { ...archive.value.translations };
+    delete translations[id];
+    await persist({ ...archive.value, translations });
+  }
+
+  return { settings, hasKey, ready, archive, busy, cacheSize, listModels, save, setSwitch, test, generate, translateLyrics, removeTranslation, clear,
     assistant, openAssistant, closeAssistant, cancelTool, ask };
 });

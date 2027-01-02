@@ -86,7 +86,8 @@ onBeforeUnmount(() => { clear(); observer.disconnect(); });
 .index { width:28px; position:relative; max-height:100%; display:flex; flex-direction:column;
   touch-action:pan-x; user-select:none; pointer-events:auto; -webkit-touch-callout:none; }
 .index button { display:flex; align-items:center; justify-content:center; flex:1; min-height:0; padding:0; color:var(--ink); font-size:11px; line-height:1; font-weight:650; }
-.index .skipped:not(:focus-visible) { opacity:0; }
+.index .skipped { opacity:0; }
+.phone-keyboard .index .skipped:focus { opacity:1; }
 .index .selected { color:var(--accent); transform:scale(1.24); }
 .bubble { position:absolute; right:38px; width:54px; height:54px; border-radius:50%; color:var(--ink); background:var(--bg-subtle);
   display:grid; place-items:center; transform:translateY(-50%); box-shadow:0 5px 18px #10102226,inset 0 1px 1px #fff5;

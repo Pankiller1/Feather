@@ -85,13 +85,6 @@
 }
 .phone-sheet .sheet-body.order-body { min-height:min(42vh,300px); }
 .phone-surface button { -webkit-tap-highlight-color:transparent; }
-html:not(.phone-keyboard) .phone button:focus,
-html:not(.phone-keyboard) .phone-surface button:focus,
-html:not(.phone-keyboard) .phone [role="button"]:focus,
-html:not(.phone-keyboard) .phone-surface [role="button"]:focus,
-html:not(.phone-keyboard) .phone input[type="range"]:focus { outline:none; }
-.phone-keyboard .phone .ipod.mobile button:focus-visible { outline:2px solid var(--ink); outline-offset:-3px; }
-.phone-sheet .sheet-body :focus-visible { outline-offset:-2px; }
 .phone.reduce ~ .phone-shade,.phone.reduce ~ .phone-shade > .lg-sheet-slide { transition:none; }
 @media (prefers-reduced-motion:reduce) {
   .phone-shade,.phone-shade > .lg-sheet-slide { transition:none; }

@@ -29,9 +29,9 @@ watch([graffiti, () => placement.value.seed, pigment], ([canvas, seed, color]) =
 const sprayStyle = computed(() => {
   if (!props.motion) return;
   // Let the text appear first, then shorten both the delay and sweep for quick lines.
-  const delay = Math.min(SOLO_LYRIC_LEAD_MS, props.line.durationMs * 0.1);
+  const delay = Math.min(270, props.line.durationMs * 0.2);
   const elapsed = Math.max(0, props.positionMs + SOLO_LYRIC_LEAD_MS - props.line.startMs - delay);
-  const duration = Math.min(900, props.line.durationMs * 0.7);
+  const duration = Math.min(780, props.line.durationMs * 0.6);
   if (elapsed >= duration) return;
   const angle = placement.value.xPct < 50 ? 104 : 256;
   const edge = 124 * (1 - (1 - elapsed / duration) ** 1.25);
@@ -40,15 +40,26 @@ const sprayStyle = computed(() => {
 });
 
 const font = computed(() => settings.lyricFontFamily === 'system'
-  ? '"Baskerville", "Palatino Linotype", "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", "Source Han Serif SC", serif'
+  ? '"Feather Caveat", "Feather Ma Shan Zheng", "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", "Source Han Serif SC", serif'
   : resolveLyricFontStack(settings.lyricFontFamily));
 
 const widthEm = ref(0);
-watchEffect(() => {
+watchEffect((onCleanup) => {
   const ctx = graffiti.value?.getContext('2d');
   if (!ctx) return;
-  ctx.font = `500 100px ${font.value}`;
-  widthEm.value = ctx.measureText(props.line.text).width / 100;
+  const spec = `500 100px ${font.value}`;
+  const text = props.line.text;
+  const measure = () => {
+    ctx.font = spec;
+    widthEm.value = ctx.measureText(text).width / 100;
+  };
+  measure();
+  // Recalculate wrapping after the bundled fonts replace the initial fallback.
+  if (document.fonts && !document.fonts.check(spec, text)) {
+    let active = true;
+    onCleanup(() => { active = false; });
+    void document.fonts.load(spec, text).then(() => { if (active) measure(); }, () => {});
+  }
 });
 
 const typeStyle = computed(() => {
@@ -62,8 +73,7 @@ const typeStyle = computed(() => {
   const vh = rows === 1 ? 11 : rows === 2 ? 6.6 : 5;
   const rgb = resolveLyricHighlightRgb(settings.lyricHighlightColor, 'dark', props.palette.accentDark);
   return {
-    fontFamily: font.value,
-    fontSize: `clamp(20px, min(${vw * scale}vw, ${vh * scale}vh), 120px)`,
+    '--theater-size': `clamp(20px, min(${vw * scale}vw, ${vh * scale}vh), 120px)`,
     lineHeight: { compact: 1.17, normal: 1.3, relaxed: 1.46 }[settings.lyricLineSpacing],
     letterSpacing: `${tracking}em`,
     color: settings.lyricHighlightColor === 'white' ? '#fff8e9' : `color-mix(in srgb, rgb(${rgb}) 65%, white)`,
@@ -95,11 +105,12 @@ const style = computed(() => ({
         :style="sprayStyle"
         aria-hidden="true"
       />
-      <div class="copy">
-        <div class="dt-theater-text" :style="typeStyle" dir="auto">{{ line.text }}</div>
+      <div class="copy" :style="[typeStyle, { fontFamily: font }]">
+        <div class="dt-theater-text" dir="auto">{{ line.text }}</div>
         <div
           v-if="settings.showTranslation && line.translation"
           class="dt-theater-translation"
+          :class="{ 'is-brush': settings.lyricFontFamily === 'system' && line.translation.length <= 24 }"
           data-stage-theater-translation
           dir="auto"
         >
@@ -111,6 +122,40 @@ const style = computed(() => ({
 </template>
 
 <style scoped>
+@font-face {
+  font-family: "Feather Caveat";
+  src: url('/fonts/theater/Caveat.ttf') format('truetype');
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Feather Ma Shan Zheng";
+  src: url('/fonts/theater/Ma.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
+.dt-theater-line-enter-from .copy { opacity: 0; }
+.dt-theater-line-enter-active .copy {
+  transition: opacity var(--theater-enter) ease-out var(--theater-delay);
+}
+
+.dt-theater-line-leave-active .copy {
+  transition: opacity var(--theater-text-out) ease-out, filter var(--theater-text-out) ease-out;
+}
+.dt-theater-line-leave-to .copy {
+  opacity: 0;
+  filter: blur(2px) drop-shadow(0 1px 2px #010613bd) drop-shadow(0 3px 8px #010613d9);
+}
+.dt-theater-line-leave-active .dt-theater-graffiti {
+  transition: opacity var(--theater-paint-out) cubic-bezier(.3,.45,.65,.9), filter var(--theater-paint-out) ease-in;
+}
+.dt-theater-line-leave-to .dt-theater-graffiti {
+  opacity: 0;
+  filter: blur(5px);
+}
+
 .dt-theater-lyric {
   position: absolute;
   width: max-content;
@@ -143,6 +188,8 @@ const style = computed(() => ({
 
 .copy {
   position: relative;
+  font-size: var(--theater-size);
+  font-synthesis: none;
   overflow-wrap: anywhere;
   text-wrap: balance;
   filter: drop-shadow(0 1px 2px #010613bd) drop-shadow(0 3px 8px #010613d9);
@@ -154,10 +201,16 @@ const style = computed(() => ({
 
 .dt-theater-translation {
   margin-top: 0.58em;
-  font-family: var(--dt-font-sans, sans-serif);
   font-size: clamp(15px, min(1.45vw, 2.5vh), 26px);
   line-height: 1.5;
   letter-spacing: 0.045em;
   color: rgba(255, 248, 232, 0.91);
+}
+
+.dt-theater-translation.is-brush {
+  margin-top: 0.1em;
+  font-size: clamp(18px, 0.72em, 6vh);
+  line-height: 1.25;
+  letter-spacing: 0.015em;
 }
 </style>

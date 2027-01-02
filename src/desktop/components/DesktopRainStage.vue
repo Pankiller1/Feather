@@ -1,45 +1,42 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { usePlayerStore } from '@/stores/player';
-import { useSettingsStore, type RainIntensity } from '@/stores/settings';
+import { useSettingsStore } from '@/stores/settings';
 import { prepareStageCues } from '@/utils/stageCues';
-import { POEM_SCRIPT } from '@/utils/poemQuill';
 import { computeWordLuminanceAlpha } from '@/utils/lyricClock';
 import { createRainField, type RainField } from '../rain/water';
-import { useRainInk } from '../rain/handwriting';
-import { rainLineAt, type RainText } from '../rain/lettering';
+import { RAIN_FONT, rainLineAt, type RainText } from '../rain/lettering';
 import { createGlass } from '../rain/glass';
 import { simpleGlass } from '../rain/simpleGlass';
 import cityUrl from '../rain/city.jpg';
 
-const props = defineProps<{ positionMs: number; motion: boolean; lightColor?: string; rain?: RainIntensity }>();
+const props = defineProps<{ positionMs: number; motion: boolean }>();
 const player = usePlayerStore();
 const settings = useSettingsStore();
 const cues = computed(() => prepareStageCues(
   player.lyrics.lines, player.currentSong?.title, player.currentSong?.artist,
 ));
-const frame = computed(() => rainLineAt(cues.value, props.positionMs, props.motion));
+const frame = computed(() => rainLineAt(cues.value, props.positionMs, props.motion,
+  ready.value && settings.rainLyricStyle === 'scatter'));
 const line = computed(() => frame.value?.line);
-const ink = useRainInk(cues, line);
 const previous = computed(() => frame.value?.previous);
 const text = computed<RainText | null>(() => line.value ? {
   line: line.value,
   previous: previous.value,
-  ink: ink.get(line.value),
-  previousInk: previous.value ? ink.get(previous.value) : undefined,
   fontSize: settings.lyricFontSize,
   translation: settings.showTranslation,
   romanization: settings.showRomanization,
   karaoke: props.motion && settings.lyricRenderMode === 'karaoke',
 } : null);
-const intensity = computed(() => props.rain ?? settings.rainIntensity);
-const tint = computed(() => props.lightColor ?? (player.palette.hasCoverColor === false || !/^#[0-9a-f]{6}$/i.test(player.palette.accentDark)
-  ? '#6098ae' : player.palette.accentDark));
+const intensity = computed(() => settings.rainIntensity);
+const tint = computed(() => player.palette.hasCoverColor === false || !/^#[0-9a-f]{6}$/i.test(player.palette.accentDark)
+  ? '#6098ae' : player.palette.accentDark);
 
 const image = ref<HTMLImageElement>();
 const canvas = ref<HTMLCanvasElement>();
 const ready = ref(false);
 const simple = ref(false);
+let fontsReady = false;
 const canvasLyrics = computed(() => ready.value || (simple.value && settings.rainLyricStyle === 'scatter'));
 let glass: ReturnType<typeof createGlass> | undefined;
 let drawSimple: ReturnType<typeof simpleGlass> | undefined;
@@ -55,11 +52,14 @@ function paint() {
     field.step(Math.min(.06, dt / 1000));
   }
   lastTime = props.positionMs;
+  // Don't cache a mask measured with fallback fonts while the local faces load.
+  const lettering = fontsReady ? text.value : null;
   if (glass) {
-    glass.draw(text.value, lastTime, frame.value, tint.value, settings.rainLyricStyle);
+    glass.draw(lettering, lastTime, lettering ? frame.value : null, tint.value, settings.rainLyricStyle);
     ready.value = true;
   } else if (drawSimple) {
-    drawSimple(field, settings.rainLyricStyle === 'scatter' ? text.value : null, lastTime, frame.value?.opacity ?? 0);
+    const scatter = settings.rainLyricStyle === 'scatter';
+    drawSimple(field, scatter ? lettering : null, lastTime, frame.value?.opacity ?? 0, scatter);
     simple.value = true;
   }
 }
@@ -94,7 +94,7 @@ function start() {
     const gl = canvas.value.getContext('webgl2', { antialias: false, alpha: false, depth: false });
     if (!gl) {
       const ctx = canvas.value.getContext('2d');
-      if (ctx) drawSimple = simpleGlass(ctx);
+      if (ctx) drawSimple = simpleGlass(ctx, image.value);
     } else if (!gl.isContextLost()) glass = createGlass(gl, image.value);
     resize();
   } catch (error) {
@@ -104,6 +104,13 @@ function start() {
 }
 
 onMounted(() => {
+  void Promise.allSettled([
+    document.fonts.load('400 48px "Jason Handwriting 1"', '雨'),
+    document.fonts.load('400 48px "Nothing You Could Do"', 'Rain'),
+  ]).then(() => {
+    fontsReady = true;
+    paint();
+  });
   observer = new ResizeObserver(resize);
   observer.observe(canvas.value!);
   start();
@@ -144,7 +151,7 @@ watch([text, tint, () => props.motion, () => props.positionMs], ([cue, color, mo
         '--size': { standard: 1, large: 1.1, xlarge: 1.2 }[text.fontSize],
       }"
     >
-      <div :style="{ fontFamily: POEM_SCRIPT }">
+      <div>
         <template v-if="!canvasLyrics && text.karaoke && text.line.words.length">
           <span
             v-for="(word, i) in text.line.words"
@@ -161,6 +168,16 @@ watch([text, tint, () => props.motion, () => props.positionMs], ([cue, color, mo
 </template>
 
 <style scoped>
+@font-face {
+  font-family: "Jason Handwriting 1";
+  src: url('/fonts/rain/JasonHandwriting1.ttf') format('truetype');
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nothing You Could Do";
+  src: url('/fonts/rain/NothingYouCouldDo.ttf') format('truetype');
+  font-display: swap;
+}
 .rain {
   position: absolute;
   inset: -64px 0 0;
@@ -173,6 +190,8 @@ img { object-fit: cover; opacity: .68; filter: blur(5px); }
 canvas { opacity: 0; }
 canvas.ready { opacity: 1; }
 .fallback {
+  font-family: v-bind(RAIN_FONT);
+  font-weight: 400;
   position: absolute;
   top: 47.5%;
   left: 10%;

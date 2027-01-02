@@ -108,6 +108,7 @@ export function resolveLyricHighlightRgb(
 export function resolveCanvasLyricMetrics(options: {
   fontSize: LyricFontSize;
   fontFamily?: LyricFontFamily;
+  fontAtSize?: (size: number) => string;
   lineSpacing?: LyricLineSpacing;
   compact?: boolean;
   centered?: boolean;
@@ -152,14 +153,14 @@ export function resolveCanvasLyricMetrics(options: {
   return {
     mainFontSize,
     mainLineHeight,
-    mainFont: quill ? `300 ${mainFontSize}px ${POEM_SCRIPT}` : `${options.poem ? 650 : 700} ${mainFontSize}px ${fontStack}`,
+    mainFont: options.fontAtSize?.(mainFontSize) ?? (quill ? `300 ${mainFontSize}px ${POEM_SCRIPT}` : `${options.poem ? 650 : 700} ${mainFontSize}px ${fontStack}`),
     romaFontSize,
     romaLineHeight,
-    romaFont: quill ? `400 ${romaFontSize}px ${POEM_SERIF}` : `500 ${romaFontSize}px ${fontStack}`,
+    romaFont: options.fontAtSize?.(romaFontSize) ?? (quill ? `400 ${romaFontSize}px ${POEM_SERIF}` : `500 ${romaFontSize}px ${fontStack}`),
     romaGap: 4,
     transFontSize,
     transLineHeight,
-    transFont: quill ? `400 ${transFontSize}px ${POEM_SERIF}` : `500 ${transFontSize}px ${fontStack}`,
+    transFont: options.fontAtSize?.(transFontSize) ?? (quill ? `400 ${transFontSize}px ${POEM_SERIF}` : `500 ${transFontSize}px ${fontStack}`),
     transGap: 6,
     lineGap: quill ? Math.max(lineGap, Math.ceil(mainFontSize * .8)) : lineGap,
     padX: quill ? Math.max(padX, Math.ceil(mainFontSize * 1.2)) : padX,
@@ -301,6 +302,7 @@ export function layoutLyricLines(
     viewportHeight: number;
     fontSize: LyricFontSize;
     fontFamily?: LyricFontFamily;
+    fontAtSize?: (size: number) => string;
     lineSpacing?: LyricLineSpacing;
     align?: LyricAlignMode;
     showTranslation: boolean;

@@ -64,7 +64,7 @@ onBeforeUnmount(() => {
 .anchored { position:absolute; width:min(238px,calc(100% - 24px)); padding:6px; }
 .popup :deep(button) { display:flex; align-items:center; justify-content:center; gap:12px; min-height:46px; font-size:16px; font-weight:520; border-radius:15px; }
 .anchored :deep(button) { width:100%; justify-content:flex-start; padding:6px 15px; }
-.popup :deep(button:active),.popup :deep(button:focus-visible) { background:var(--bg-subtle); }
+.popup :deep(button:active) { background:var(--bg-subtle); }
 .popup :deep(svg) { font-size:20px; }
 .popup :deep(hr) { border:0; border-top:1px solid var(--hairline); margin:4px 12px; }
 .popup :deep(p) { font-size:16px; font-weight:600; text-align:center; margin:8px 0 17px; overflow-wrap:anywhere; }

@@ -17,8 +17,8 @@ describe('v2.8.4-beta.1 — Low-Android 32-Bit Compat, Car 2.5K/BYD/Inline Lyric
 
     const buildGradle = readApp('android/app/build.gradle');
     expect(buildGradle).toContain("'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'");
-    expect(buildGradle).toContain('versionCode 87');
-    expect(buildGradle).toContain('versionName "1.3.2"');
+    expect(buildGradle).toContain('versionCode 88');
+    expect(buildGradle).toContain('versionName "1.3.3"');
 
     const pkg = JSON.parse(readApp('package.json'));
     expect(FALLBACK_APP_VERSION).toBe(pkg.version);

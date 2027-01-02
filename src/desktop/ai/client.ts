@@ -14,11 +14,11 @@ export function providerFor(base: string) {
 
 export const defaults = {
   base: OPENCODE_GO_URL, model: OPENCODE_GO_MODEL, enabled: false,
-  listen: true, organizer: true, director: true, echo: true, magazine: true, lyrics: false,
+  listen: true, organizer: true, translation: true, echo: true, magazine: true,
 };
 export type AiSettings = typeof defaults;
 export type MusicTool = 'listen' | 'organizer';
-export type Feature = 'director' | 'echo' | 'magazine' | MusicTool;
+export type Feature = 'translation' | 'echo' | 'magazine' | MusicTool;
 
 export function normalizeBase(input: string) {
   let url: URL;
@@ -31,7 +31,7 @@ export function normalizeBase(input: string) {
 
 export function cleanSettings(raw: Partial<AiSettings>): AiSettings {
   const result = { ...defaults };
-  for (const key of ['enabled', 'listen', 'organizer', 'director', 'echo', 'magazine', 'lyrics'] as const) {
+  for (const key of ['enabled', 'listen', 'organizer', 'translation', 'echo', 'magazine'] as const) {
     if (typeof raw[key] === 'boolean') result[key] = raw[key];
   }
   result.base = normalizeBase(raw.base ?? result.base);

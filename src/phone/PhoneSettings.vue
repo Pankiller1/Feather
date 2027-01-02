@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { Icon } from '@iconify/vue';
 import back from '@iconify/icons-tabler/chevron-left';
+import check from '@iconify/icons-tabler/check';
 import PhoneChoice from './PhoneChoice.vue';
 import { resolveCanvasLyricMetrics } from '@/utils/lyricCanvasEngine';
 import { useSettingsStore, type AppIcon, type TransitionModeId } from '@/stores/settings';
@@ -287,7 +288,7 @@ async function clearCache() {
             <button v-for="item in materials" :key="item.id" :class="item.id"
               :aria-pressed="frosted === (item.id === 'frosted')" @click="settings.liquidGlassPreset = item.id">
               <span class="sample" aria-hidden="true"><i /></span>
-              {{ item.label }}
+              <span class="option-name">{{ item.label }}<Icon v-if="frosted === (item.id === 'frosted')" :icon="check" /></span>
             </button>
           </section>
           <h2>「我的」页面</h2>
@@ -300,7 +301,7 @@ async function clearCache() {
             <button v-for="icon in icons" :key="icon.id" :aria-pressed="settings.appIcon === icon.id"
               :disabled="switchingIcon" @click="setIcon(icon.id)">
               <img :src="icon.image" alt="" width="58" height="58" />
-              {{ icon.label }}
+              <span class="option-name">{{ icon.label }}<Icon v-if="settings.appIcon === icon.id" :icon="check" /></span>
             </button>
           </section>
         </template>
@@ -437,7 +438,9 @@ p { font-size:13px; color:var(--text-secondary); padding:9px 8px 0; line-height:
 
 .content .icons,.content .materials { display:flex; padding:9px; gap:8px; }
 .icons button,.materials button { flex:1; min-width:0; display:grid; justify-items:center; gap:9px; padding:13px 8px; border-radius:16px; font-size:14px; transition:background-color .2s; }
-.icons button[aria-pressed=true],.materials button[aria-pressed=true] { background:rgba(var(--accent-rgb),.09); box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--ink); font-weight:620; }
+.option-name { position:relative; }
+.option-name svg { position:absolute; left:calc(100% + 4px); top:50%; transform:translateY(-50%); color:var(--ink); }
+.icons button[aria-pressed=true],.materials button[aria-pressed=true] { font-weight:620; }
 .icons img { border-radius:14px; box-shadow:0 3px 9px #15142717,inset 0 0 0 1px var(--hairline); }
 .sample { width:100%; max-width:170px; height:62px; display:grid; place-items:center; border-radius:11px; overflow:hidden;
   background:radial-gradient(ellipse at 17% 100%,#ffb49d,transparent 64%),linear-gradient(138deg,#c99acb 16%,#8374d6 50%,#8bcaff 92%); }

@@ -13,7 +13,7 @@ import {
 } from '@/platform/tauriBridges';
 
 import type { BoxRect } from '@/utils/heroMorph';
-import { clampIpodWidth, IPOD_WIDTH } from './ipodSize';
+import { clampMiniWidth, MINI_SIZE } from './miniSize';
 import { isStageMode, type DesktopImmersiveMode } from './stageLayout';
 
 const VOLUME_KEY = 'desktop.volume.v1';
@@ -90,7 +90,9 @@ export const useDesktopStore = defineStore('desktop', () => {
   const inspectorOpen = ref(!isMac.value && typeof window !== 'undefined' && window.innerWidth >= 1220);
 
   const miniPlayerMode = computed(() => Boolean(windowState.value.miniMode));
-  const ipodWidth = ref<number>(IPOD_WIDTH.initial);
+  const miniWidths = ref<Record<DesktopMiniMode, number>>({
+    ipod: MINI_SIZE.ipod.initial, compact: MINI_SIZE.compact.initial,
+  });
   const desktopLyricsState = ref<DesktopLyricsWindowState>({
     visible: false,
     locked: false,
@@ -363,19 +365,22 @@ export const useDesktopStore = defineStore('desktop', () => {
     await setMiniMode(miniPlayerMode.value ? null : 'compact');
   }
 
-  function resizeIpod(width: number, finished = true) {
-    if (windowState.value.miniMode !== 'ipod') return;
-    const next = clampIpodWidth(width);
+  function resizeMini(mode: DesktopMiniMode, width: number, finished = true) {
+    if (windowState.value.miniMode !== mode) return;
+    const next = clampMiniWidth(mode, width);
     if (!isDesktopRuntime()) {
-      ipodWidth.value = next;
+      miniWidths.value[mode] = next;
       return;
     }
     // The webview resize event supplies the actual size, including DPI rounding.
-    void tauriSystemBridge.resizeIpod(next, finished).catch(() => {});
+    void tauriSystemBridge.resizeMini(mode, next, finished).catch(() => {});
   }
 
-  function zoomIpod(step: -1 | 0 | 1) {
-    resizeIpod(step === 0 ? IPOD_WIDTH.initial : ipodWidth.value + step * IPOD_WIDTH.step);
+  function zoomMini(step: -1 | 0 | 1) {
+    const mode = windowState.value.miniMode;
+    if (!mode) return;
+    const size = MINI_SIZE[mode];
+    resizeMini(mode, step === 0 ? size.initial : miniWidths.value[mode] + step * size.step);
   }
 
   async function setDesktopLyricsVisible(visible: boolean) {
@@ -426,9 +431,9 @@ export const useDesktopStore = defineStore('desktop', () => {
     muted,
     windowState,
     miniPlayerMode,
-    ipodWidth,
-    resizeIpod,
-    zoomIpod,
+    miniWidths,
+    resizeMini,
+    zoomMini,
     desktopLyricsState,
     outputDevices,
     loadingDevices,

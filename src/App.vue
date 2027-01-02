@@ -6,6 +6,7 @@ import iconX from '@iconify/icons-tabler/x';
 import iconDevices from '@iconify/icons-tabler/devices';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
 import { echoSystem } from '@/native/echoSystem';
+import { usePhoneInputMode } from '@/phone/inputMode';
 import {
   isAndroidRuntime,
   isDesktopUiMode,
@@ -47,6 +48,7 @@ import ComplianceDisclaimerModal, {
 
 const phoneMode = isAndroidRuntime() || (import.meta.env.DEV && typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('platform') === 'android');
+if (phoneMode) usePhoneInputMode();
 const PhoneShell = defineAsyncComponent(() => import('@/phone/PhoneShell.vue'));
 const phone = ref<{ back: () => boolean }>();
 const FoliaPortraitWallStage = defineAsyncComponent(() => import('@/components/FoliaPortraitWallStage.vue'));

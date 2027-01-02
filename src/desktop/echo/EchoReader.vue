@@ -213,7 +213,7 @@ nav.above { top:0; bottom:auto; }
 nav button { width:17px; height:22px; background:none; }
 nav button i { width:6px; height:6px; border-radius:8px; background:#ffffff66; }
 nav button[aria-current] i { width:14px; background:white; }
-.round:enabled:hover,.return:hover,nav button:hover i { background:#ffffff55; }
+html:not(.phone-ui) .round:enabled:hover,html:not(.phone-ui) .return:hover,html:not(.phone-ui) nav button:hover i { background:#ffffff55; }
 @media (max-width:660px) { .return { left:8px; font-size:0; padding:8px; gap:0; } .return svg { font-size:20px; } .exit { right:8px; } }
 .handset { position:absolute; padding:var(--safe-top) 0 var(--safe-bottom); }
 .handset .shade { background:#181920; backdrop-filter:none; }

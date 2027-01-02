@@ -8,7 +8,10 @@ import { useUiStore } from '@/stores/ui';
 import { useDesktopText } from '../desktopText';
 import DesktopDialogueEditor from './DesktopDialogueEditor.vue';
 import { loadDialogueRoles, saveDialogueRoles } from '@/services/dialogueRoles';
-import { applyDialogueRoles, dialoguePalette, dialogueWords, prepareDialogue, type DialogueRoles } from '@/utils/dialogueStage';
+import { lookupDialogue } from '@/services/dialogueLookup';
+import { getScopeRevision } from '@/services/providers/context';
+import { enrichDialogue, type DialoguePlan } from '@/utils/dialogueAlignment';
+import { applyDialogueRoles, dialoguePalette, dialogueWords, prepareDialogue, type DialogueLine, type DialogueRoles } from '@/utils/dialogueStage';
 import { computeWordLuminanceAlpha, findActiveLyricIndex } from '@/utils/lyricClock';
 import { resolveLyricFontStack } from '@/utils/lyricCanvasEngine';
 
@@ -20,7 +23,9 @@ const ui = useUiStore();
 const tr = useDesktopText();
 const automatic = computed(() => prepareDialogue(player.lyrics.lines, player.currentSong));
 const roles = shallowRef<DialogueRoles>({});
-const lines = computed(() => applyDialogueRoles(automatic.value, roles.value));
+const plan = shallowRef<DialoguePlan>({});
+const enriched = shallowRef<DialogueLine[]>([]);
+const lines = computed(() => applyDialogueRoles(enriched.value, roles.value));
 const index = computed(() => findActiveLyricIndex(lines.value, props.positionMs, 0));
 const ready = ref(false);
 const canEdit = computed(() => ready.value && !player.lyricsLoading && !!lines.value.length);
@@ -34,6 +39,19 @@ onMounted(async () => {
   ready.value = true;
 });
 watch(automatic, () => { editing.value = undefined; });
+// Keep editor row indices fixed if the background match finishes mid-edit.
+watch([automatic, plan, editing, roles], () => {
+  if (!editing.value) enriched.value = enrichDialogue(automatic.value, plan.value, roles.value);
+}, { immediate: true, flush: 'sync' });
+watch([automatic, ready, getScopeRevision, () => player.lyricsLoading], async ([base], _, cleanup) => {
+  plan.value = {};
+  const song = player.currentSong;
+  if (!ready.value || !song || player.lyricsLoading) return;
+  let active = true;
+  cleanup(() => { active = false; });
+  const result = await lookupDialogue(song, player.lyrics, base, props.trackKey, () => active).catch(() => ({}));
+  if (active) plan.value = result;
+}, { immediate: true });
 
 function openEditor(at = Math.max(0, index.value), event?: MouseEvent) {
   if (!canEdit.value || !lines.value[at] || (event && lines.value[at] === typing.value)) return;

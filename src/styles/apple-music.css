@@ -205,6 +205,20 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Legacy WebView builds rewrite :focus-visible to :focus. Only show a ring
+   for keyboard navigation. Keep text inputs and their caret independent. */
+html.phone-ui button:enabled:focus,
+html.phone-ui a:focus,
+html.phone-ui [role="button"]:focus,
+html.phone-ui input[type="checkbox"]:focus,
+html.phone-ui input[type="range"]:focus {
+  outline: var(--phone-focus-ring, none);
+  outline-offset: -3px;
+}
+html.phone-ui.phone-keyboard {
+  --phone-focus-ring: 2px solid currentColor;
+}
+
 html,
 body,
 #app {

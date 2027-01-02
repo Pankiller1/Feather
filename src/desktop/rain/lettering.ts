@@ -1,15 +1,14 @@
-import { drawRainRun, type RainInk } from './handwriting';
 import { findActiveLyricIndex } from '@/utils/lyricClock';
 import { computeRowKaraokeSweepWidth, layoutLyricLines } from '@/utils/lyricCanvasEngine';
 import type { StageCue } from '@/utils/stageCues';
 import type { LyricFontSize } from '@/stores/settings';
 import type { LyricWord } from '@/types/music';
-import { POEM_MINCHO, POEM_SCRIPT, POEM_SERIF } from '@/utils/poemQuill';
+import { POEM_MINCHO } from '@/utils/poemQuill';
 
 const MIST_MS = 1500;
 const APPROACH_MS = 1100;
 
-export function rainLineAt(cues: readonly StageCue[], ms: number, motion: boolean) {
+export function rainLineAt(cues: readonly StageCue[], ms: number, motion: boolean, scatter = false) {
   const index = findActiveLyricIndex(cues, ms, 0);
   const line = cues[index];
   if (!line) return null;
@@ -24,7 +23,10 @@ export function rainLineAt(cues: readonly StageCue[], ms: number, motion: boolea
   const scale = 1 - .4 * (approachMs / APPROACH_MS) * (1 - progress) ** 2;
   // On back-to-back lines leave almost all of the last note visible.
   const fade = Math.max(Math.min(125, duration * .14), end - line.endMs);
-  const opacity = Math.min(1, .5 + (ms - line.startMs) / Math.min(260, duration * .4), (end - ms) / fade);
+  // In scatter mode the same cleared patch becomes the previous-line mask.
+  // Its moisture must not jump back to full visibility at a cue boundary.
+  const remaining = scatter ? 1 - Math.max(0, ms - line.endMs) / MIST_MS : (end - ms) / fade;
+  const opacity = Math.min(1, .5 + (ms - line.startMs) / Math.min(260, duration * .4), remaining);
   const previous = cues[index - 1];
   return { line, opacity, scale, previous: previous && line.startMs - previous.endMs < MIST_MS ? previous : undefined };
 }
@@ -36,8 +38,6 @@ export interface RainText {
   translation: boolean;
   romanization: boolean;
   karaoke: boolean;
-  ink?: RainInk;
-  previousInk?: RainInk;
 }
 
 // Tokenize the displayed line before applying timing. A KRC syllable may cover
@@ -104,13 +104,20 @@ export function rainWritingLine(line: StageCue, enabled: boolean): StageCue {
 
 const LATIN_GLYPH = /^[\x20-\x7e\u00c0-\u024f\u0300-\u036f\u1e00-\u1eff’‘“”–—…]+$/u;
 
-// Match the centered style's poem typesetting: Xingkai/Kaiti at light weight
-// for CJK and italic serif for Latin runs.
+// Jason also supplies Latin glyphs. Put the English face first for mixed lines.
+export const RAIN_FONT = '"Nothing You Could Do", "Jason Handwriting 1", "Kaiti SC", KaiTi, sans-serif';
+
 export function rainGlyphFont(text: string, size: number): string {
-  const native = /[\u3040-\u30ff]/u.test(text) ? POEM_MINCHO : POEM_SCRIPT;
-  return LATIN_GLYPH.test(text)
-    ? `italic 400 ${size}px ${POEM_SERIF}`
-    : `300 ${size}px ${native}`;
+  const family = /[\u3040-\u30ff]/u.test(text) ? `"Nothing You Could Do", ${POEM_MINCHO}` : RAIN_FONT;
+  return `400 ${size}px ${family}`;
+}
+
+function write(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, maxWidth?: number) {
+  ctx.strokeStyle = ctx.fillStyle;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * .02;
+  ctx.strokeText(text, x, y, maxWidth);
+  ctx.fillText(text, x, y, maxWidth);
 }
 
 export interface RainGlyph {
@@ -179,8 +186,11 @@ export function rainGlyphLayout(
   const breadth = vertical ? availableW : availableH;
   const widest = boxes.reduce((max, b) => Math.max(max, b.along), 0);
   const tallest = boxes.reduce((max, b) => Math.max(max, b.across), 0);
-  const base = Math.min(width * .082, height * .123) * SIZE_SCALE[fontSize];
   const gap = .1; // Extra breathing room beyond the rotated bounds, in em.
+  const standard = Math.min(width * .082, height * .123) * SIZE_SCALE[fontSize];
+  // Let short phrases occupy more of the pane without forcing another row.
+  const singleRow = length / (boxes.reduce((sum, box) => sum + box.along, 0) + gap * (boxes.length - 1));
+  const base = Math.max(standard, Math.min(standard * 1.3, singleRow * .98));
 
   function wrap(limit: number) {
     const rows: { boxes: typeof boxes; used: number }[] = [];
@@ -241,17 +251,36 @@ export function rainGlyphLayout(
   return glyphs;
 }
 
+// Keep punctuation with the adjacent word when balancing untimed lines.
+// Preserve whitespace as separate tokens so wrapping can trim it at row ends.
+export function rainWrapTokens(line: StageCue) {
+  if (line.words.length) return line.words;
+  const tokens: LyricWord[] = [];
+  let cursor = 0;
+  for (const unit of writingUnits(line.text)) {
+    const gap = line.text.slice(cursor, unit.from).match(/\s+/u)?.[0];
+    if (gap && tokens.length) tokens.push({ text: gap, startMs: line.startMs, durationMs: 0 });
+    tokens.push({ text: unit.text, startMs: line.startMs, durationMs: 0 });
+    cursor = unit.to;
+  }
+  return tokens;
+}
+
 /**
  * Classic centered layout: the line scales up on entry while each character is
  * swept in by the playback clock. Used by the "Centered reveal" rain style.
  */
 export function paintLineLettering(canvas: HTMLCanvasElement, width: number, height: number, text: RainText) {
   const ctx = canvas.getContext('2d', { alpha: false })!;
-  const scale = Math.min(width / 960, height / 570);
+  // Give short phrases room to match the fingertip-sized scattered letters.
+  ctx.font = rainGlyphFont(text.line.text, 42);
+  const fit = width * .76 / Math.max(1, ctx.measureText(text.line.text).width);
+  const scale = Math.max(Math.min(width / 960, height / 570), Math.min(fit, height / 320, width / 540));
   const pageWidth = width * .86 / scale;
-  const { lines: [line], metrics } = layoutLyricLines([text.line], {
+  const { lines: [line], metrics } = layoutLyricLines([{ ...text.line, words: rainWrapTokens(text.line) }], {
     viewportWidth: pageWidth, viewportHeight: 570,
-    fontSize: text.fontSize, centered: true, poem: true, quill: true,
+    fontSize: text.fontSize, centered: true, poem: true,
+    fontAtSize: size => rainGlyphFont(text.line.text, size),
     showTranslation: text.translation, showRomanization: text.romanization,
   }, (str, font) => {
     ctx.font = font;
@@ -268,22 +297,20 @@ export function paintLineLettering(canvas: HTMLCanvasElement, width: number, hei
   if (ghost) {
     // The top strip carries only a faint trace of the previous sentence.
     ctx.fillStyle = '#00f';
-    ctx.font = metrics.mainFont;
+    ctx.font = rainGlyphFont(ghost.text, metrics.mainFontSize);
     ctx.save();
     ctx.translate(pageWidth / 2, margin * .38);
     const ghostWidth = ctx.measureText(ghost.text).width;
     const shrink = Math.min(.66, pageWidth * .78 / ghostWidth);
     ctx.scale(shrink, shrink);
-    drawRainRun(ctx, ghost.text, -ghostWidth / 2, 0, metrics.mainFontSize, text.previousInk, true);
+    write(ctx, ghost.text, -ghostWidth / 2, 0, metrics.mainFontSize);
     ctx.restore();
     ctx.textAlign = 'left';
   }
   ctx.fillStyle = '#f00';
+  ctx.font = metrics.mainFont;
   for (const row of line.mainRows) {
-    for (const run of row.runs ?? []) {
-      ctx.font = run.font;
-      drawRainRun(ctx, run.text, run.x, margin + row.y + row.lineHeight / 2, metrics.mainFontSize, text.ink);
-    }
+    write(ctx, row.text, row.x, margin + row.y + row.lineHeight / 2, metrics.mainFontSize);
   }
   let y = margin + line.mainRows.length * metrics.mainLineHeight;
   for (const [rows, gap, size, color] of [
@@ -292,11 +319,11 @@ export function paintLineLettering(canvas: HTMLCanvasElement, width: number, hei
   ] as const) {
     if (!rows.length) continue;
     y += gap;
-    ctx.font = '300 ' + size * .9 + 'px -apple-system, "Segoe UI", sans-serif';
+    ctx.font = rainGlyphFont(rows[0].text, size);
     ctx.textAlign = 'center';
     ctx.fillStyle = color;
     for (const row of rows) {
-      ctx.fillText(row.text, pageWidth / 2, y + row.lineHeight / 2, pageWidth - metrics.padX);
+      write(ctx, row.text, pageWidth / 2, y + row.lineHeight / 2, size, pageWidth - metrics.padX);
       y += row.lineHeight;
     }
   }
@@ -309,7 +336,7 @@ export function paintLineLettering(canvas: HTMLCanvasElement, width: number, hei
     },
     // The third coordinate gives half a row's height in mask coordinates.
     pen(ms: number) {
-      if (!line.hasWords || !text.karaoke) return [2, 2, 0];
+      if (!text.line.words.length || !text.karaoke) return [2, 2, 0];
       const row = line.mainRows.find(r => {
         const word = r.tokens[r.tokens.length - 1];
         return ms < word.startMs + word.durationMs;
@@ -346,7 +373,7 @@ export function paintScatterLettering(ctx: CanvasRenderingContext2D, width: numb
     ctx.rotate(g.angle);
     ctx.fillStyle = old ? '#00f' : '#f00';
     const advance = measure(g.text, rainGlyphFont(g.text, g.size));
-    drawRainRun(ctx, g.text, -advance / 2, 0, g.size, old ? text.previousInk : text.ink, old);
+    write(ctx, g.text, -advance / 2, 0, g.size);
     ctx.restore();
   }
   function reset() {
@@ -359,14 +386,14 @@ export function paintScatterLettering(ctx: CanvasRenderingContext2D, width: numb
       text.romanization && text.line.romanization?.trim(),
       text.translation && text.line.translation?.trim(),
     ].filter((s): s is string => !!s);
-    const size = Math.min(width * .021, height * .032) * SIZE_SCALE[text.fontSize];
+    const size = Math.min(width * .036, height * (captions.length > 1 ? .044 : .064)) * SIZE_SCALE[text.fontSize];
     ctx.save();
-    ctx.font = `400 ${size}px -apple-system, "Segoe UI", "PingFang SC", sans-serif`;
     ctx.fillStyle = '#0f0';
     ctx.textAlign = 'center';
     captions.forEach((caption, i) => {
-      const y = height * .79 + (i - (captions.length - 1) / 2) * size * 1.45;
-      ctx.fillText(caption, width / 2, y, width * .84);
+      ctx.font = rainGlyphFont(caption, size);
+      const y = height * .8 + (i - (captions.length - 1) / 2) * size * 1.32;
+      write(ctx, caption, width / 2, y, size, width * .84);
     });
     ctx.restore();
     revealed = 0;
@@ -378,9 +405,11 @@ export function paintScatterLettering(ctx: CanvasRenderingContext2D, width: numb
     if (revealed < 0 || count < revealed) reset();
     while (revealed < count) paint(glyphs[revealed++], false);
     const active = text.karaoke && glyphs[count - 1];
+    const remaining = previous ? Math.max(0, 1 - (ms - previous.endMs) / MIST_MS) : 0;
+    const handoff = Math.min(1, Math.max(0, (ms - text.line.startMs) / 270));
     return {
       changed,
-      trace: previous ? Math.max(0, 1 - (ms - previous.endMs) / MIST_MS) : 0,
+      trace: remaining * (1 - .78 * handoff * handoff * (3 - 2 * handoff)),
       bounds: active ? [active.x / width, active.y / height, active.width / width, active.height / height] : [0, 0, 0, 0],
       age: active ? (ms - active.startMs) / Math.min(180, active.durationMs * .7) : 1,
     };

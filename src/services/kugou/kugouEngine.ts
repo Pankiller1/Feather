@@ -3695,7 +3695,7 @@ export const kugouApi = {
     return callKugouRoute('/search/lyric', {
       keywords: keyword,
       hash,
-      timelength: durationMs || undefined,
+      duration: durationMs || undefined,
     });
   },
 

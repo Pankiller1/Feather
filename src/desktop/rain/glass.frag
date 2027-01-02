@@ -32,6 +32,53 @@ float mist(vec2 p) {
              mix(grain(i + vec2(0, 1)), grain(i + 1.), f.x), f.y);
 }
 
+// Light catches the moisture pushed to either side of the wiped stroke.
+vec3 wipedGlass(vec3 scene, vec3 cityLight, vec2 m, float coverage, float strength, float damp) {
+  vec2 delta = vec2(.55, 1.45) / vec2(textureSize(letters, 0));
+  vec2 ridge = textureLod(letters, m + delta, .8).rg - textureLod(letters, m - delta, .8).rg;
+  vec2 halo = textureLod(letters, m, 2.4).rg;
+  float bevel = ridge.r + ridge.g;
+  float beads = max(0., max(halo.r, halo.g) - coverage) * (.18 + .9 * smoothstep(.76, .89, damp));
+  scene = mix(scene, cityLight * .55 + vec3(.23, .28, .32), coverage * strength * (.27 + .27 * damp));
+  return scene + vec3(.73, .89, 1.) * (bevel * .28 + beads) * strength;
+}
+
+// The mask removes condensation. Both the open channel and the meniscus
+// sample the same street as the fogged pane, including light passing behind it.
+vec3 scatterGlass(vec3 pane, vec3 street, vec2 pixel, vec2 slope, float drop, float cloud) {
+  vec2 stepUv = 1. / vec2(textureSize(letters, 0));
+  float damp = mist(pixel * .39);
+  vec2 m = uv + stepUv * density * (slope * drop * .36 + vec2(damp - .5, mist(pixel * .22) - .5) * .85);
+  vec3 mask = textureLod(letters, m, 0.).rgb;
+  vec3 soft = textureLod(letters, m, 1.55).rgb;
+  float old = mix(mask.b, soft.b, 1. - trace) * trace * .95;
+  pane = mix(pane, street, old);
+  if (max(soft.r, soft.g) + max(mask.r, mask.g) < .002) return pane;
+
+  bool newest = all(lessThan(abs(m - bounds.xy), bounds.zw * .5));
+  float reveal = newest ? smoothstep(-.18, .94, age + (damp - .5) * .3) : 1.;
+  float strength = opacity * (1. + (cloud + damp - 1.) * (1. - opacity));
+  float wiped = max(mask.r * reveal, mask.g);
+  float film = max(soft.r * reveal, soft.g);
+  float fringe = max(0., film - wiped);
+  float fresh = newest ? 1. - smoothstep(.8, 4., age) : 0.;
+
+  // A discontinuous film of water gathers around the fingertip. A tiny
+  // offset between the lit and shaded sides keeps the edge from glowing.
+  vec2 d = stepUv * vec2(.48, 1.25) * density;
+  vec2 gradient = textureLod(letters, m + d, .45).rg - textureLod(letters, m - d, .45).rg;
+  float lip = dot(gradient, vec2(reveal, 1.));
+  float beads = smoothstep(.55, .88, damp) * fringe;
+  vec3 rimLight = vec3(.68, .87, 1.) + street * .4;
+  // The lower edge holds a little more water and catches the sky in
+  // broken highlights. Keep the dry centre clear of any outline.
+  float lower = max(0., -lip);
+  float glints = smoothstep(.47, .82, damp) * lower;
+  vec3 result = mix(pane, street, wiped * (.92 + .06 * damp));
+  result += rimLight * (max(lip, 0.) * .13 - lower * .08 + glints * .46 + beads * (.85 + fresh * .46));
+  return mix(pane, result, strength);
+}
+
 void main() {
   vec2 texel = 1. / vec2(textureSize(water, 0));
   vec2 p = vec2(uv.x, 1. - uv.y);
@@ -64,13 +111,27 @@ void main() {
     float beam = 1. - smoothstep(radius * .25, radius * (1.25 + fog), length(road));
     float reflected = exp(-length(road * vec2(1., .16)) / radius);
     beam += .47 * reflected * smoothstep(0., radius * 1.8, road.y);
-    scene += vec3(.92, .80, .64) * beam * smoothstep(0., .12, t) * (1. - smoothstep(.52, 1., t)) * .52;
+    vec3 headlights = vec3(.92, .80, .64) * beam * smoothstep(0., .12, t) * (1. - smoothstep(.52, 1., t)) * .52;
+    scene += headlights;
+    if (style < .5) clear += headlights;
   }
   bool lineStyle = style > .5;
-  vec3 steam = lineStyle ? mix(vec3(.33, .45, .54), tint, .53) : mix(vec3(.56, .67, .75), tint, .32);
+  vec3 steam = lineStyle ? mix(vec3(.33, .45, .54), tint, .53) : mix(vec3(.65, .79, .87), tint, .13);
   scene = scene * (.91 + tint * .17) + tint * .034;
-  scene = mix(scene, steam, fog * (lineStyle ? (.21 + .18 * cloud) : (.36 + .22 * cloud)));
-  scene += (noise - .5) * (.01 + .049 * fog);
+  if (lineStyle) {
+    scene = mix(scene, steam, fog * (.21 + .18 * cloud));
+    scene += (noise - .5) * (.01 + .049 * fog);
+  } else {
+    // Backlit mist is densest across the reading area. Moving drops leave
+    // narrower, less opaque trails; the fine grain stays fixed to the pane.
+    float band = 1. - smoothstep(.08, .53, abs(center.y) + .23 * abs(center.x));
+    float film = (.16 + band * .50 + (cloud - .5) * .44) * (1. - wet.g * .53);
+    vec3 glow = textureLod(city, sampleUv, 5.4).rgb;
+    scene = mix(scene, steam, film) + glow * (.18 + .16 * fog);
+    float dew = mist(glass * .68);
+    scene += ((noise - .5) * .14 + (dew - .5) * .12) * fog;
+    scene += smoothstep(.78, .97, dew) * fog * (glow + .22);
+  }
 
   if (drop > 0.) {
     // Beads behave like tiny convex lenses. The brightest reflected lights
@@ -82,11 +143,17 @@ void main() {
     vec3 bead = mix(clear, reflection, .71) * (1.16 - rim * .65);
     bead += steam * (.06 + .21 * max(slope.y, 0.));
     bead += vec3(.90, .96, 1.) * pow(min(glint, 1.), 7.) * .46;
-    scene = mix(scene, bead, drop * (.56 + .41 * smoothstep(.12, .45, wet.r)));
+    if (lineStyle) {
+      scene = mix(scene, bead, drop * (.56 + .41 * smoothstep(.12, .45, wet.r)));
+    } else {
+      // Diffuse sky reflection on small beads; let the mist show through.
+      bead += (steam * .48 + blur) * smoothstep(.08, .72, slope.y);
+      scene = mix(scene, bead, drop * (.26 + .39 * smoothstep(.12, .65, wet.r)));
+    }
   }
 
-  scene *= 1. - .95 * edge;
-  scene *= .66 + .34 * smoothstep(.06, .34, length(center * vec2(.75, 1.5)));
+  scene *= 1. - (lineStyle ? .95 : .72) * edge;
+  if (lineStyle) scene *= .66 + .34 * smoothstep(.06, .34, length(center * vec2(.75, 1.5)));
   if (opacity > 0.) {
     if (lineStyle) {
       // Centered handwriting: the mask holds one line and scales up on entry
@@ -110,26 +177,12 @@ void main() {
         scene *= 1. - min(.54, (haze.r * 1.5 + haze.g * 2.1) * opacity);
         scene += haze.r * light * .19 * opacity;
         scene = mix(scene, light, max(wetInk, ink.g) * reveal * (1. - .06 * drop));
+        scene = wipedGlass(scene, clear, m, max(ink.r, ink.g), reveal, mist(uv / texel * .14));
       }
     } else {
-      // Reveal the whole word at once. Only its padded area changes brightness.
-      vec2 m = uv + slope * texel * density * .42 * drop;
-      bool newest = all(lessThan(abs(m - bounds.xy), bounds.zw * .5));
-      float fresh = newest ? 1. - smoothstep(.65, 3.5, age) : 0.;
-      float reveal = newest ? mix(.25, 1., smoothstep(0., 1., age)) : 1.;
-      vec2 ink = textureLod(letters, m, 0.).rg;
-      vec3 edgeInk = textureLod(letters, m, 1.6).rgb;
-      vec2 haze = textureLod(letters, m, 3.3).rg;
-      // Clear a narrow dark rim through the mist. The strokes catch light
-      // from the city but keep their contrast even over passing headlights.
-      float rim = min(1., dot(haze + .48 * edgeInk.rg, vec2(1.65, 2.1)));
-      scene = mix(scene, clear * .30, rim * .79 * opacity);
-      vec3 light = mix(vec3(.94, .97, 1.), clear, .14) + tint * .07;
-      scene = mix(scene, light, edgeInk.b * trace * .15);
-      scene += light * haze.r * (.10 + .28 * fresh) * opacity;
-      vec3 gleam = mix(light, vec3(1.08, 1.04, .94), fresh * .84);
-      scene = mix(scene, gleam, ink.r * opacity * reveal * (1. - .04 * drop));
-      scene = mix(scene, vec3(.96, .98, 1.), ink.g * opacity * .96);
+      // Compress bright lamps so a stroke crossing a light stays legible.
+      vec3 street = clear * 1.18 / (1. + clear * 1.25);
+      scene = scatterGlass(scene, street, glass, slope, drop, cloud);
     }
   }
   color = vec4(scene, 1.);

@@ -6,6 +6,8 @@ import { nativeHttpRequest } from '@/native/echoHttp';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
 import { canUseKugou, getScopeRevision } from '@/services/providers/context';
 import { isDirectAudioUri } from './urlResolver';
+import { attachSecondaryTrack, mergeInterleaved } from './lyricAlignment';
+import { needsTranslation, rankLyrics, supplementLyrics, type LyricCandidate } from './kugouLyricSelection';
 
 // Standard KuGou KRC XOR decryption key (16 bytes)
 const KRC_XOR_KEY = [64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105];
@@ -165,45 +167,27 @@ function parseTimestampedLrcEntries(text: string, fallbackOffsetMs = 0): Timesta
   return out;
 }
 
-function attachSecondaryTrackFuzzy(
-  lines: LyricLine[],
-  secondary: TimestampedTextEntry[],
-  field: 'translation' | 'romanization',
-  toleranceMs = 250,
-): void {
-  if (!lines.length || !secondary.length) return;
-  const usedSecondary = new Set<number>();
-  for (const line of lines) {
-    if (line[field]) continue;
-    let bestIdx = -1;
-    let bestDiff = toleranceMs + 1;
-    for (let i = 0; i < secondary.length; i += 1) {
-      if (usedSecondary.has(i)) continue;
-      const diff = Math.abs(secondary[i].startMs - line.startMs);
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        bestIdx = i;
-      }
-      if (secondary[i].startMs > line.startMs + toleranceMs) break;
-    }
-    if (bestIdx >= 0) {
-      const txt = secondary[bestIdx].text;
-      if (txt && txt !== line.text) {
-        line[field] = txt;
-        usedSecondary.add(bestIdx);
-      }
+type TrackInput = string | readonly string[];
+
+function attachTracks(lines: LyricLine[], translations?: TrackInput, romanizations?: TrackInput, offset = 0) {
+  function fill(field: 'translation' | 'romanization', input?: TrackInput) {
+    if (!input) return;
+    for (const raw of new Set(typeof input === 'string' ? [input] : input)) {
+      if (raw) attachSecondaryTrack(lines, parseNeteaseSecondary(raw, offset), field);
     }
   }
+  fill('translation', translations);
+  fill('romanization', romanizations);
 }
 
 /**
  * Parse NetEase Cloud Music word-level YRC lyrics (`[lineStart,lineDur](wordStart,wordDur,0)text...`)
- * with optional translation (`ytlrc` / `tlyric`) and romanization (`yromalrc` / `romalrc`) merged within ±250ms.
+ * with companion tracks in priority order.
  */
 export function parseNeteaseYrcText(
   yrcText: string,
-  translationLrc?: string,
-  romanizationLrc?: string,
+  translationLrc?: TrackInput,
+  romanizationLrc?: TrackInput,
 ): ParsedLyrics {
   const cleaned = String(yrcText || '').replace(/^\uFEFF/, '');
   const rawLines = cleaned.split(/\r?\n/);
@@ -244,12 +228,7 @@ export function parseNeteaseYrcText(
   }
 
   lines.sort((a, b) => a.startMs - b.startMs);
-  if (translationLrc) {
-    attachSecondaryTrackFuzzy(lines, parseNeteaseSecondary(translationLrc), 'translation', 250);
-  }
-  if (romanizationLrc) {
-    attachSecondaryTrackFuzzy(lines, parseNeteaseSecondary(romanizationLrc), 'romanization', 250);
-  }
+  attachTracks(lines, translationLrc, romanizationLrc);
 
   return {
     lines,
@@ -270,13 +249,13 @@ function parseNeteaseSecondary(raw: string, fallbackOffsetMs = 0): TimestampedTe
 
 /**
  * Parse standard LRC (supporting `[offset:±ms]`, interleaved bilingual translation,
- * and ±250ms fuzzy alignment for separate translation/romanization tracks).
+ * and timestamp alignment for separate translation/romanization tracks).
  */
 export function parseLrcText(
   lrcText: string,
-  translationLrc?: string,
+  translationLrc?: TrackInput,
   source: ParsedLyrics['source'] = 'kugou-lrc',
-  romanizationLrc?: string,
+  romanizationLrc?: TrackInput,
 ): ParsedLyrics {
   const mainOffset = parseLrcOffsetMs(lrcText).offsetMs;
   const mainEntries = parseTimestampedLrcEntries(lrcText);
@@ -288,7 +267,7 @@ export function parseLrcText(
   }
 
   const sortedTimes = Array.from(grouped.keys()).sort((a, b) => a - b);
-  const lines: LyricLine[] = sortedTimes.map((startMs, idx) => {
+  const rows: LyricLine[] = sortedTimes.map((startMs, idx) => {
     const texts = grouped.get(startMs)!;
     const nextStart = sortedTimes[idx + 1] ?? startMs + 4000;
     return {
@@ -299,13 +278,8 @@ export function parseLrcText(
     };
   });
 
-  const parseSecondary = source === 'netease' ? parseNeteaseSecondary : parseTimestampedLrcEntries;
-  if (translationLrc) {
-    attachSecondaryTrackFuzzy(lines, parseSecondary(translationLrc, mainOffset), 'translation', 250);
-  }
-  if (romanizationLrc) {
-    attachSecondaryTrackFuzzy(lines, parseSecondary(romanizationLrc, mainOffset), 'romanization', 250);
-  }
+  const lines = mergeInterleaved(rows);
+  attachTracks(lines, translationLrc, romanizationLrc, mainOffset);
 
   return {
     lines,
@@ -339,21 +313,9 @@ export async function fetchNeteaseLyricsById(ncmId: string): Promise<ParsedLyric
         readTimeoutMs: 6500,
       });
       const parsedLrc = JSON.parse(lrcRes.body);
-      const yrc = String(parsedLrc?.yrc?.lyric || '').trim();
-      const ytlrc = String(parsedLrc?.ytlrc?.lyric || parsedLrc?.tlyric?.lyric || '').trim();
-      const yromalrc = String(parsedLrc?.yromalrc?.lyric || parsedLrc?.romalrc?.lyric || '').trim();
-      if (yrc && /\[\d+,\d+\]/.test(yrc)) {
-        const parsedYrc = parseNeteaseYrcText(yrc, ytlrc, yromalrc);
-        if (parsedYrc.lines.length > 0) return parsedYrc;
-      }
-
-      const orig = String(parsedLrc?.lrc?.lyric || '').trim();
-      const trans = String(parsedLrc?.tlyric?.lyric || '').trim();
-      const roma = String(parsedLrc?.romalrc?.lyric || '').trim();
-      if (orig) {
-        const parsed = parseLrcText(orig, trans, 'netease', roma);
-        if (parsed.lines.length > 0) return parsed;
-      }
+      const { parseNeteaseLyrics } = await import('@/services/netease/lyrics');
+      const parsed = parseNeteaseLyrics(parsedLrc);
+      if (parsed.lines.length) return parsed;
     } catch {
       // try next endpoint
     }
@@ -404,32 +366,59 @@ async function fetchNeteaseFallbackLyrics(song: Song): Promise<ParsedLyrics | nu
   }
 }
 
+export async function downloadKugouLyrics(row: LyricCandidate): Promise<ParsedLyrics | null> {
+  try {
+    const response = await kugouApi.downloadLyric(String(row.id), String(row.accesskey), 'krc');
+    if (!response.body?.content) return null;
+    const decoded = decodeKrcBase64(String(response.body.content));
+    const parsed = decoded.includes('<') && /\[\d+,\d+\]/.test(decoded)
+      ? parseKrcText(decoded) : parseLrcText(decoded, undefined, 'kugou-lrc');
+    return parsed.lines.length ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchKugouLyrics(song: Song): Promise<ParsedLyrics | null> {
   const revision = getScopeRevision();
-  try {
-    const keyword = `${song.artist} - ${song.title}`.trim();
-    const searchRes = await kugouApi.searchLyric(keyword, song.hash, song.duration * 1000);
+  const keyword = `${song.artist} - ${song.title}`.trim();
+  const duration = Math.round(song.duration * 1000);
+  const attempted = new Set<string>();
+  let base: ParsedLyrics | null = null;
+  // At most one search per mode and three distinct downloads in total.
+  for (const manual of [false, true]) {
     if (revision !== getScopeRevision()) return null;
-    const candidates = searchRes?.body?.candidates ?? [];
-    if (Array.isArray(candidates) && candidates.length > 0) {
-      const best = candidates[0];
-      const dlRes = await kugouApi.downloadLyric(String(best.id), String(best.accesskey), 'krc');
-      const content = String(dlRes?.body?.content || '');
-      if (content) {
-        const decoded = decodeKrcBase64(content);
-        const parsed =
-          decoded.includes('<') && /\[\d+,\d+\]/.test(decoded)
-            ? parseKrcText(decoded)
-            : parseLrcText(decoded, undefined, 'kugou-lrc');
-        if (parsed.lines.length > 0) {
-          return parsed;
-        }
+    if (manual && (!song.artist || !song.title || !duration || song.localFilePath || attempted.size >= 3)) break;
+    let candidates: LyricCandidate[];
+    try {
+      if (manual) {
+        // Automatic hash lookup can return a single untranslated edition.
+        const params = new URLSearchParams({ keyword, ver: '1', man: 'yes', client: 'pc', duration: String(duration) });
+        const result = await nativeHttpRequest({
+          method: 'GET', url: `https://lyrics.kugou.com/search?${params}`, callTimeoutMs: 4000,
+        });
+        candidates = rankLyrics(JSON.parse(result.body)?.candidates, song, true);
+      } else {
+        const result = await kugouApi.searchLyric(keyword, song.hash, duration);
+        candidates = rankLyrics(result.body?.candidates, song, false);
       }
+    } catch {
+      continue;
     }
-  } catch {
-    // non-fatal
+    for (const row of candidates) {
+      if (revision !== getScopeRevision()) return null;
+      if (attempted.size >= 3) break;
+      if (attempted.has(String(row.id)) || (base && ![4, 2].includes(Number(row.content_format)))) continue;
+      attempted.add(String(row.id));
+      const parsed = await downloadKugouLyrics(row);
+      if (revision !== getScopeRevision()) return null;
+      if (!parsed) continue;
+      if (!base) base = parsed;
+      else if (parsed.hasTranslation) base = supplementLyrics(base, parsed);
+      if (!needsTranslation(base)) return base;
+    }
   }
-  return null;
+  return base;
 }
 
 async function fetchLrclibFallbackLyrics(song: Song): Promise<ParsedLyrics | null> {

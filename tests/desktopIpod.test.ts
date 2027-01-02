@@ -5,7 +5,7 @@ import { renderToString } from 'vue/server-renderer';
 import DesktopIpodPlayer from '@/desktop/DesktopIpodPlayer.vue';
 import DesktopIpodSpectrum from '@/desktop/components/DesktopIpodSpectrum.vue';
 import { startWheelGesture, type WheelKey } from '@/desktop/ipodWheel';
-import { ipodDragWidth } from '@/desktop/ipodSize';
+import { miniDragWidth } from '@/desktop/miniSize';
 import { useDesktopStore } from '@/desktop/desktopState';
 import { buildPaletteFromSamples, hexToRgb, rgbToHsl } from '@/services/playback/coverPalette';
 import { usePlayerStore } from '@/stores/player';
@@ -136,51 +136,62 @@ describe('desktop mini window synchronization', () => {
   });
 
   it('resizes from the corner in either axis and keeps the iPod zoom separate', async () => {
-    expect(ipodDragWidth(200, 42, 84)).toBe(242);
-    expect(ipodDragWidth(200, 0, -40)).toBe(180);
-    expect(ipodDragWidth(200, 25, 0)).toBe(225);
-    expect(ipodDragWidth(200, -110, -100)).toBe(160);
-    expect(ipodDragWidth(200, 180, 400)).toBe(320);
+    expect(miniDragWidth('ipod', 200, 42, 84)).toBe(242);
+    expect(miniDragWidth('ipod', 200, 0, -40)).toBe(180);
+    expect(miniDragWidth('ipod', 200, 25, 0)).toBe(225);
+    expect(miniDragWidth('ipod', 200, -110, -100)).toBe(160);
+    expect(miniDragWidth('ipod', 200, 180, 400)).toBe(320);
     const desktop = useDesktopStore();
     await desktop.setMiniMode('ipod');
-    desktop.resizeIpod(240);
-    desktop.zoomIpod(1);
-    expect(desktop.ipodWidth).toBe(250);
+    desktop.resizeMini('ipod', 240);
+    desktop.zoomMini(1);
+    expect(desktop.miniWidths.ipod).toBe(250);
     await desktop.setMiniMode(null);
     await desktop.setMiniMode('ipod');
-    expect(desktop.ipodWidth).toBe(250);
-    desktop.zoomIpod(0);
-    expect(desktop.ipodWidth).toBe(200);
+    expect(desktop.miniWidths.ipod).toBe(250);
+    desktop.zoomMini(0);
+    expect(desktop.miniWidths.ipod).toBe(200);
   });
 
-  it('only resizes the native iPod and distinguishes live resize from the saved size', () => {
+  it('only resizes the active mini window and distinguishes live resize from the saved size', () => {
     __setMeluneRuntimeForTest('tauri');
     const desktop = useDesktopStore();
-    const resize = vi.spyOn(tauriSystemBridge, 'resizeIpod').mockResolvedValue(undefined);
-    desktop.resizeIpod(222);
+    const resize = vi.spyOn(tauriSystemBridge, 'resizeMini').mockResolvedValue(undefined);
+    desktop.resizeMini('ipod', 222);
     desktop.windowState.miniMode = 'ipod';
-    desktop.resizeIpod(225, false);
-    desktop.resizeIpod(329);
+    desktop.resizeMini('ipod', 225, false);
+    desktop.resizeMini('ipod', 329);
     desktop.windowState.miniMode = 'compact';
-    desktop.resizeIpod(250);
-    expect(resize.mock.calls).toEqual([[225, false], [320, true]]);
+    desktop.resizeMini('ipod', 250);
+    desktop.resizeMini('compact', 950);
+    expect(resize.mock.calls).toEqual([['ipod', 225, false], ['ipod', 320, true], ['compact', 816, true]]);
   });
 
-  it('offers a labeled minimize button and preserves the iPod session when minimized', async () => {
+  it('scales the lyric card independently and resets to its original size', async () => {
+    expect(miniDragWidth('compact', 510, 0, 36)).toBe(612);
+    expect(miniDragWidth('compact', 510, -150, 0)).toBe(408);
+    expect(miniDragWidth('compact', 510, 500, 0)).toBe(816);
+    const desktop = useDesktopStore();
+    await desktop.setMiniMode('compact');
+    desktop.zoomMini(1);
+    expect(desktop.miniWidths.compact).toBe(544);
+    await desktop.setMiniMode('ipod');
+    desktop.zoomMini(-1);
+    await desktop.setMiniMode('compact');
+    expect(desktop.miniWidths.compact).toBe(544);
+    desktop.zoomMini(0);
+    expect(desktop.miniWidths).toEqual({ ipod: 190, compact: 510 });
+  });
+
+  it('offers a Feather close button instead of minimizing', async () => {
     const pinia = createPinia();
     useSettingsStore(pinia).locale = 'zh-CN';
     const desktop = useDesktopStore(pinia);
     await desktop.setMiniMode('ipod');
-    desktop.resizeIpod(240);
+    desktop.resizeMini('ipod', 240);
     const html = await renderToString(createSSRApp(DesktopIpodPlayer).use(pinia));
-    expect(html).toMatch(/<button[^>]*title="最小化"[^>]*aria-label="最小化"/);
-
-    __setMeluneRuntimeForTest('tauri');
-    const action = vi.spyOn(tauriSystemBridge, 'windowAction').mockResolvedValue({ ...desktop.windowState });
-    await desktop.runWindowAction('minimize');
-    expect(action).toHaveBeenCalledExactlyOnceWith('minimize');
-    expect(desktop.windowState.miniMode).toBe('ipod');
-    expect(desktop.ipodWidth).toBe(240);
+    expect(html).toMatch(/<button[^>]*title="关闭窗口"[^>]*aria-label="关闭窗口"/);
+    expect(html).not.toContain('aria-label="最小化"');
   });
 
   it('starts on artwork and keeps 12 pixel columns in every playback state', async () => {

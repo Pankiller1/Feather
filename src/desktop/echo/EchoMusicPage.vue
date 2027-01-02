@@ -139,7 +139,7 @@ h2,.credit p,.collection p { display:-webkit-box; overflow:hidden; overflow-wrap
 .sleeves button { position:relative; aspect-ratio:1; background:#17142010; }
 .sleeves span { position:absolute; left:0; top:0; padding:.3cqw 1.6cqw; font:4.6cqw var(--display); background:#131522ed; color:#ffe3a2; }
 .sleeves :deep(.album) { border-radius:0; }
-.sleeves button:enabled:hover { transform:translateY(-1cqw); }
+html:not(.phone-ui) .sleeves button:enabled:hover { transform:translateY(-1cqw); }
 .rank h2 { margin:5cqw 0 7cqw; }
 .track { display:flex; width:100%; text-align:left; align-items:center; gap:3cqw; height:23cqw; }
 .track em { font:italic 5.5cqw var(--display); }
@@ -150,7 +150,7 @@ h2,.credit p,.collection p { display:-webkit-box; overflow:hidden; overflow-wrap
 .track small { font-size:4cqw; opacity:.8; }
 .track strong { font:5.4cqw var(--display); }
 .track i { display:block; background:var(--echo-accent); height:.7cqw; margin-top:1.2cqw; }
-.track:enabled:hover { opacity:.72; }
+html:not(.phone-ui) .track:enabled:hover { opacity:.72; }
 .returns,.first,.collection.album { background:var(--echo-accent); color:#fff7df; }
 .returns .measure { margin-top:8cqw; }
 .returns>p:not(.kicker) { margin:3cqw 0 7cqw; font:600 6cqw/1.45 var(--serif); }
@@ -158,7 +158,7 @@ h2,.credit p,.collection p { display:-webkit-box; overflow:hidden; overflow-wrap
 .collection { display:flex; flex-direction:column; justify-content:space-between; }
 .fan { display:flex; align-items:center; justify-content:center; height:73cqw; }
 .fan button { flex:none; position:relative; width:54cqw; margin:0 -18cqw; transform:rotate(var(--tilt)); transform-origin:50% 85%; }
-.fan button:enabled:hover { z-index:1; transform:translateY(-4cqw); }
+html:not(.phone-ui) .fan button:enabled:hover { z-index:1; transform:translateY(-4cqw); }
 .fan :deep(.album) { border:1cqw solid #fffaee; border-radius:.3cqw; box-shadow:0 3cqw 8cqw #0c17223b; }
 .collection-text { min-height:41cqw; }
 .collection-text .measure { margin-top:2cqw; }
@@ -197,7 +197,7 @@ h2,.credit p,.collection p { display:-webkit-box; overflow:hidden; overflow-wrap
 .repeat .record { top:61cqw; width:61cqw; left:19.5cqw; transform:none; }
 .repeat .vinyl { width:124%; height:124%; left:-12%; top:-12%; }
 .repeat .record :deep(.album) { border-radius:50%; width:60%; margin:20%; border:0; }
-.record:enabled:hover .playmark { transform:scale(1.1); }
+html:not(.phone-ui) .record:enabled:hover .playmark { transform:scale(1.1); }
 @media(prefers-reduced-motion:no-preference){
   .vinyl { animation:eject .89s .28s cubic-bezier(.17,.7,.2,1) both; }
   .fan button,.sleeves button,.track { animation:echo-arrive .42s calc(.22s + .065s * var(--i)) both; }

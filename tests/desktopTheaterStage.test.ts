@@ -9,7 +9,7 @@ import { getSoloLyricState, prepareSoloLyrics } from '@/utils/soloLyrics';
 import { paintTheaterGraffiti } from '@/utils/theaterInk';
 import { useSettingsStore } from '@/stores/settings';
 import DesktopTheaterLine from '@/desktop/components/DesktopTheaterLine.vue';
-import { getTheaterPigment, getTheaterPlacement } from '@/utils/theaterStage';
+import { getTheaterPigment, getTheaterPlacement, theaterTiming } from '@/utils/theaterStage';
 import { computeRelativeLuminance } from '@/services/playback/coverPalette';
 import { sanitizeDesktopImmersiveMode } from '@/desktop/desktopState';
 import { stageModeLabels } from '@/desktop/stageLayout';
@@ -136,7 +136,7 @@ describe('Desktop macOS Ink & Rouge / 黑色幽默 Stage Mode', () => {
       expect(html.match(/<canvas\b/g)).toHaveLength(1);
       expect(html).toContain('data-stage-theater-graffiti');
       expect(html.indexOf('<canvas')).toBeLessThan(html.indexOf('dt-theater-text'));
-      expect(html).toContain('Kaiti SC');
+      expect(html).toMatch(/Feather Caveat.*Feather Ma Shan Zheng.*Kaiti SC/);
       expect(html).toMatch(/class="dt-theater-text"[^>]*>月落一池青<\/div>/);
       expect(html).toMatch(/data-stage-theater-translation[^>]*>Moonlight<\/div>/);
       expect(html).not.toContain('data-stage-theater-glyphs');
@@ -151,16 +151,30 @@ describe('Desktop macOS Ink & Rouge / 黑色幽默 Stage Mode', () => {
     const midway = await renderLine(1500);
     expect(midway).toContain('mask-image:');
     expect(midway).not.toContain('transparent 0%');
-    expect(await renderLine(1900)).not.toContain('mask-image:');
+    // 270 ms delay + 780 ms sweep, with an 80 ms lyric lead.
+    expect(await renderLine(1969)).toContain('mask-image:');
+    expect(await renderLine(1970)).not.toContain('mask-image:');
     expect(await renderLine(1000)).toBe(start);
     const still = await renderLine(1000, { motion: false, customFont: true });
     expect(still).toContain('is-still');
     expect(still).not.toContain('mask-image:');
     expect(still).toContain('data-stage-theater-graffiti');
     expect(still).toContain('PingFang SC');
+    expect(still).not.toContain('Feather Caveat');
     expect(still).toContain('月落一池青');
     expect(still).toContain('Moonlight');
     expect(await renderLine(1000, { translated: false })).not.toContain('Moonlight');
+  });
+
+  it('lets the paint linger after the text and scales both for rapid cues', () => {
+    const normal = theaterTiming(Infinity);
+    expect(normal.duration).toEqual({ enter: 440, leave: 850 });
+    expect(normal.style['--theater-text-out']).toBe('520ms');
+    expect(normal.style['--theater-paint-out']).toBe('850ms');
+    const short = theaterTiming(400);
+    expect(short.duration.enter).toBeLessThan(short.duration.leave);
+    expect(short.duration.leave).toBeLessThan(400);
+    expect(parseInt(short.style['--theater-text-out'])).toBeLessThan(short.duration.leave);
   });
 
   it('finishes spraying before a short lyric changes', async () => {
@@ -189,6 +203,8 @@ describe('Desktop macOS Ink & Rouge / 黑色幽默 Stage Mode', () => {
     });
     expect(middle.filter(a => a < 70).length / middle.length).toBeGreaterThan(.2);
     expect(middle.filter(a => a > 180).length / middle.length).toBeGreaterThan(.3);
+    // Wet patches reach full coverage beside worn areas on the same stroke.
+    expect(middle.filter(a => a === 255).length / middle.length).toBeGreaterThan(.05);
     expect(alpha.some(a => a > 0 && a < 80)).toBe(true);
     expect(alpha.slice(0, width).some(Boolean)).toBe(false);
     expect(alpha.slice(-width).some(Boolean)).toBe(false);

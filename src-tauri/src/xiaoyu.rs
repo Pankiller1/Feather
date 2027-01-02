@@ -180,9 +180,11 @@ pub async fn echo_sys_xiaoyu_configure(
         .map_err(|e| e.to_string())?;
     if config.announce {
         // A failed overlay must never prevent the companion from opening.
-        if let Ok(overlay) = feather_window(&app, config.always_on_top) {
+        if let Ok(overlay) = feather_window(&app, &win, config.always_on_top) {
             if config.hidden || (old.width - w).abs() > 1. {
                 let _ = overlay.hide();
+            } else if overlay.is_visible().unwrap_or(false) {
+                let _ = show_at_pet_level(&win, &overlay);
             }
         }
     }
@@ -200,7 +202,7 @@ const FEATHER: &str = "xiaoyu-feather";
 const WIDTH: f64 = 304.;
 const HEIGHT: f64 = 332.;
 
-fn feather_window(app: &AppHandle, top: bool) -> tauri::Result<WebviewWindow> {
+fn feather_window(app: &AppHandle, pet: &WebviewWindow, top: bool) -> tauri::Result<WebviewWindow> {
     if let Some(win) = app.get_webview_window(FEATHER) {
         win.set_always_on_top(top)?;
         return Ok(win);
@@ -210,6 +212,7 @@ fn feather_window(app: &AppHandle, top: bool) -> tauri::Result<WebviewWindow> {
         FEATHER,
         WebviewUrl::App("index.html?window=xiaoyu-feather".into()),
     )
+    .parent(pet)?
     .title("Feather · 飞羽报幕")
     .inner_size(WIDTH, HEIGHT)
     .decorations(false)
@@ -226,6 +229,81 @@ fn feather_window(app: &AppHandle, top: bool) -> tauri::Result<WebviewWindow> {
     .build()?;
     win.set_ignore_cursor_events(true)?;
     Ok(win)
+}
+
+// Tauri's show() calls makeKeyAndOrderFront on macOS, which can put the
+// announcement above unrelated windows even at the normal window level.
+#[cfg(target_os = "macos")]
+fn show_at_pet_level(pet: &WebviewWindow, overlay: &WebviewWindow) -> tauri::Result<()> {
+    use objc2_app_kit::{NSWindow, NSWindowOrderingMode};
+    let bird = pet.clone();
+    let feather = overlay.clone();
+    pet.run_on_main_thread(move || {
+        let (Ok(bird), Ok(feather)) = (bird.ns_window(), feather.ns_window()) else {
+            return;
+        };
+        // SAFETY: Tauri returns app-owned NSWindows. Both handles are obtained
+        // and used synchronously on AppKit's main thread.
+        let (bird, feather) = unsafe { (&*bird.cast::<NSWindow>(), &*feather.cast::<NSWindow>()) };
+        if bird.isVisible() && bird.windowNumber() > 0 {
+            feather.setLevel(bird.level());
+            feather.orderWindow_relativeTo(NSWindowOrderingMode::Above, bird.windowNumber());
+        }
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn show_at_pet_level(pet: &WebviewWindow, overlay: &WebviewWindow) -> tauri::Result<()> {
+    #[cfg(not(target_os = "windows"))]
+    let _ = pet;
+    if !overlay.is_visible()? {
+        overlay.show()?;
+    }
+    #[cfg(target_os = "windows")]
+    if !pet.is_always_on_top()? {
+        // ShowWindow can raise an owned window independently of its owner.
+        // Insert it just above the pet without moving the owner or taking focus.
+        use std::ffi::c_void;
+        type Hwnd = *mut c_void;
+        #[link(name = "user32")]
+        extern "system" {
+            fn GetWindow(hwnd: Hwnd, cmd: u32) -> Hwnd;
+            fn GetWindowLongW(hwnd: Hwnd, index: i32) -> i32;
+            fn SetWindowPos(
+                hwnd: Hwnd,
+                after: Hwnd,
+                x: i32,
+                y: i32,
+                w: i32,
+                h: i32,
+                flags: u32,
+            ) -> i32;
+        }
+        const GW_HWNDPREV: u32 = 3;
+        const GWL_EXSTYLE: i32 = -20;
+        const WS_EX_TOPMOST: i32 = 8;
+        const SWP_NOSIZE: u32 = 1;
+        const SWP_NOMOVE: u32 = 2;
+        const SWP_NOACTIVATE: u32 = 0x10;
+        const SWP_NOOWNERZORDER: u32 = 0x200;
+        let bird = pet.hwnd()?.0;
+        let feather = overlay.hwnd()?.0;
+        // SAFETY: Both HWNDs belong to live Tauri windows. GetWindow returns
+        // an opaque handle or null, never a pointer we dereference.
+        unsafe {
+            let above = GetWindow(bird, GW_HWNDPREV);
+            if !above.is_null()
+                && above != feather
+                && GetWindowLongW(above, GWL_EXSTYLE) & WS_EX_TOPMOST == 0
+            {
+                let flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+                if SetWindowPos(feather, above, 0, 0, 0, 0, flags) == 0 {
+                    return Err(std::io::Error::last_os_error().into());
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 // Keep the wing origin in overlay coordinates even when the screen edge
@@ -272,7 +350,7 @@ pub fn echo_sys_xiaoyu_feather(
     overlay
         .set_position(LogicalPosition::new(left, top))
         .map_err(|e| e.to_string())?;
-    overlay.show().map_err(|e| e.to_string())?;
+    show_at_pet_level(&window, &overlay).map_err(|e| e.to_string())?;
     Ok((x, y, below))
 }
 

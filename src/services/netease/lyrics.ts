@@ -20,16 +20,34 @@ export function parseNeteaseLyrics(payload: Record<string, unknown>): ParsedLyri
   const wordTranslation = track(payload.ytlrc);
   const wordRomanization = track(payload.yromalrc);
   const yrc = track(payload.yrc);
+  const original = track(payload.lrc);
   const timed = yrc
-    ? parseNeteaseYrcText(yrc, wordTranslation || translation, wordRomanization || romanization)
+    ? parseNeteaseYrcText(yrc, [wordTranslation, translation], [wordRomanization, romanization])
     : undefined;
-  if (timed?.hasWordTiming) return timed;
+  if (timed?.hasWordTiming) {
+    if (original) timed.dialogueLrc = original;
+    // The ordinary LRC can also contain bilingual pairs, or have a different
+    // clock. Use identical original text as an anchor, skipping repeated lines.
+    if (original && timed.lines.some(line => !line.translation || (!line.romanization && romanization))) {
+      const plain = parseLrcText(original, translation, 'netease', romanization);
+      const unique = new Map<string, typeof plain.lines[number] | null>();
+      for (const row of plain.lines) unique.set(row.text, unique.has(row.text) ? null : row);
+      for (const line of timed.lines) {
+        const row = unique.get(line.text);
+        if (!row || Math.abs(row.startMs - line.startMs) > 2000) continue;
+        line.translation ??= row.translation;
+        line.romanization ??= row.romanization;
+      }
+      timed.hasTranslation = timed.lines.some(line => !!line.translation);
+      timed.hasRomanization = timed.lines.some(line => !!line.romanization);
+    }
+    return timed;
+  }
 
   // Some responses have a YRC header or credit rows only. Prefer a usable
   // original LRC and its own companion timestamps in that case.
-  const original = track(payload.lrc);
   if (original) {
-    const parsed = parseLrcText(original, translation || wordTranslation, 'netease', romanization || wordRomanization);
+    const parsed = parseLrcText(original, [translation, wordTranslation], 'netease', [romanization, wordRomanization]);
     if (parsed.lines.length) return parsed;
   }
   return timed?.lines.length ? timed : emptyLyrics();

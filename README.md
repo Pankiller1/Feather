@@ -86,7 +86,7 @@ Feather 是一款跨平台开源音乐播放器。桌面端（macOS / Windows）
 - **智能歌单与离线快照**：内置「遗忘的喜欢」「深夜循环」「那年今日」等可编辑规则；侧栏支持排序、置顶与隐藏，歌单保留本地离线快照。
 - **下载、云盘与互联**：支持 FLAC / 320 kbps 批量下载（内嵌封面与双语 `.LRC`）、酷狗云盘批量上传、局域网接力遥控与无损串流、WebDAV 跨网同步，以及[社区扩展插件](https://github.com/HaydenXue/melune-plugins)（见[插件协议](docs/PLUGIN_SPEC.md)）。
 - **回响卡片与 Replay**：月报日历、年度特刊、重听/保存歌单/导出海报、JSON 本地备份（不含凭据）及局域网双电脑合并档案。
-- **AI 智能服务（默认关闭）**：在「偏好设置 → 智能服务」配置 [OpenCode Go](https://opencode.ai/docs/console/go/) 或兼容 Chat Completions 的服务后，可使用**一句话听歌**、**歌单整理与文字导入**、**舞台导演**（按时间轴编排灯光舞台）与**昨日回响 / 音乐杂志**。
+- **AI 智能服务（默认关闭）**：在「偏好设置 → 智能服务」配置 [OpenCode Go](https://opencode.ai/docs/console/go/) 或兼容 Chat Completions 的服务后，可使用**一句话听歌**、**歌单整理与文字导入**、**AI 歌词翻译**与**昨日回响 / 音乐杂志**。在桌面沉浸舞台点击星光按钮，确认后按界面语言补译歌词。可在同一位置移除本曲 AI 译文。
 
 ### 常用快捷键
 
@@ -129,7 +129,7 @@ Feather 是一款跨平台开源音乐播放器。桌面端（macOS / Windows）
 <summary>技术细节与隐私说明</summary>
 
 - **网易云跟唱匹配**：当网易云曲目仅提供逐行歌词时，「音你而在」会按歌名与歌手在酷狗检索逐字歌词并核对录音版本。开启 K 歌后音源与歌词切换至酷狗（无需登录酷狗），退出时无缝回到网易云原曲当前进度。
-- **AI 数据范围**：AI 服务默认关闭，仅在用户主动触发测试或生成时发送请求。按功能接收需求描述、候选曲目信息、粘贴文本或最多 24 首听歌摘要；舞台导演默认仅发送曲目信息与歌词时间戳，发送歌词正文需单独授权。API Key 与生成结果均在本机加密存储。
+- **AI 数据范围**：AI 服务默认关闭，仅在用户主动触发测试或生成时发送请求。按功能接收需求描述、候选曲目信息、粘贴文本或最多 24 首听歌摘要。歌词翻译仅发送待翻译的行号与正文，每批最多 40 行，服务商可能收费。API Key 与生成结果均在本机加密存储。
 - **内置接口与独立性**：桌面端内置 [ncm-api-rs](https://github.com/linyisu/ncm-api-rs) 作为网易云接口层，酷狗与网易云登录态各自在本机加密保存、互不共享。Feather 是独立第三方开源客户端，与酷狗音乐和网易云音乐均无隶属关系。
 - **本地优先**：播放统计、歌单缓存、设置与 AI 记录按平台与账号分开保存在本机；Replay 局域网同步在设备间直连完成。
 
@@ -171,6 +171,6 @@ Feather 基于 Hayden Xue 与贡献者开发的 [弥音 · MELUNE](https://githu
 
 感谢 [Sonify](https://github.com/XiaoZhi0729/Sonify) 为 Android 播放界面、手势交互与字母索引提供的设计参考；回响卡片翻页与回落动效参考了 [SPW-Echo](https://github.com/GaBoron/SPW-Echo)（MIT 许可见[第三方声明](THIRD_PARTY_NOTICES.md#spw-echo)）。
 
-使用下载功能请遵守各平台服务条款，仅保存自己有权保存的内容，并请遵守[原项目的「严禁倒卖」声明](https://github.com/HaydenXue/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.md)。
+使用歌曲下载功能请遵守各平台服务条款，仅保存自己有权保存的内容，并请遵守[原项目的「严禁倒卖」声明](https://github.com/HaydenXue/puretone/blob/99330f9511210e582b6f26bc545c87c90fd3bd49/README.md)。
 
 如果 Feather 让你的听歌体验更愉悦，欢迎点一颗 Star，或通过 [Issues](https://github.com/Pankiller1/Feather/issues) 反馈问题与想法。

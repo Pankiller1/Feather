@@ -86,7 +86,7 @@ Feather is a cross-platform open-source music player. The desktop apps (macOS & 
 - **Smart Playlists & Snapshots**: Editable rules such as Old Favorites (90 days unplayed), After Hours, and A Year Ago. Reorder/pin/hide sidebar items and browse playlists offline via local snapshots.
 - **Downloads, Cloud & Relay**: Batch FLAC / 320 kbps downloads (with embedded artwork and bilingual `.LRC`), KuGou Music Cloud uploads, LAN relay remote control and lossless streaming, WebDAV sync, and [community plugins](https://github.com/HaydenXue/melune-plugins) ([Plugin Spec](docs/PLUGIN_SPEC.md)).
 - **Echo Cards & Replay**: Browse monthly/annual cards with arrow keys, replay or export posters, back up statistics/preferences as JSON (without credentials), and merge Replay archives between two computers over LAN.
-- **AI Services (Opt-in)**: Configure [OpenCode Go](https://opencode.ai/docs/console/go/) or any Chat Completions–compatible provider in **Preferences → AI services** for **Ask for a mix**, **Playlist organization & text import**, **Stage Director**, and **Yesterday's Echoes / Music Magazine**.
+- **AI Services (Opt-in)**: Configure [OpenCode Go](https://opencode.ai/docs/console/go/) or any Chat Completions–compatible provider in **Preferences → AI services** for **Ask for a mix**, **Playlist organization & text import**, **AI lyric translation**, and **Yesterday's Echoes / Music Magazine**. Use the sparkle button on the desktop immersive stage to translate missing lines into the interface language or remove saved AI translations.
 
 ### Shortcuts
 
@@ -129,7 +129,7 @@ On desktop, open **Settings → About Feather** to copy version info or click **
 <summary>Technical details &amp; privacy</summary>
 
 - **Cross-service karaoke matching**: When a NetEase track only has line timings, Musicman searches KuGou by title and artist for word timings and verifies the recording. Entering karaoke switches audio and lyrics to KuGou without requiring a KuGou login; exiting resumes the NetEase track at the current position.
-- **AI data scope**: Disabled by default and only triggered on user action. Providers receive prompts, candidate track metadata, pasted text, or listening summaries (up to 24 tracks). Stage Director sends only metadata and lyric timestamps by default; sending lyric text requires explicit consent. API keys and outputs are encrypted locally.
+- **AI data scope**: Disabled by default and only triggered on user action. Providers receive prompts, candidate track metadata, pasted text, or listening summaries (up to 24 tracks). After confirmation, lyric translation sends only missing lines and their indices in batches of up to 40. Provider charges may apply. API keys and outputs are encrypted locally.
 - **Bundled API & independence**: Desktop bundles [ncm-api-rs](https://github.com/linyisu/ncm-api-rs) for NetEase access. KuGou and NetEase sessions are encrypted and stored separately on-device. Feather is an independent third-party client with no affiliation to either service.
 - **Local first**: Listening statistics, playlist caches, settings, and AI history stay on your machine per platform and account. LAN Replay sync transfers directly between devices.
 

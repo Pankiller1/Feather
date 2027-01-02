@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { echoSystem } from '@/native/echoSystem';
 import * as http from '@/native/echoHttp';
 import { aiError, chat, cleanSettings, defaults, normalizeBase, OPENCODE_GO_MODEL, OPENCODE_GO_URL, providerFor } from '@/desktop/ai/client';
-import { directorInput, directionId, parseDirection, sceneAt } from '@/desktop/ai/director';
+import { translationKey, translationRows, parseTranslations, withTranslations } from '@/desktop/ai/translation';
 import { parseReading, readingInput } from '@/desktop/ai/reading';
 import { useIntelligence } from '@/desktop/ai/service';
 import IntelligenceSettings from '@/desktop/ai/IntelligenceSettings.vue';
@@ -25,8 +25,6 @@ const now = new Date(2026, 11, 29, 23);
 const entry = addListenedTrack(undefined, song, 1, now);
 const refs = { 'private-hash': entry };
 const report = { title: '封面', keywords: ['流行'], lead: '开头', body: '正文', closing: '结尾', picks: [0] };
-const cue = { start: 0, label: 'intro', hue: 200, light: 30, x: 10, rain: 'light' };
-const plan = { name: '雨夜', scenes: [cue, { ...cue, start: 40, x: 80, rain: 'heavy' }] };
 const config = { ...defaults, enabled: true, base: 'https://other.test/v1' };
 const go = { ...config, base: OPENCODE_GO_URL, model: OPENCODE_GO_MODEL };
 function response(content: string, status = 200): http.NativeHttpResponse {
@@ -108,23 +106,27 @@ describe('AI transport', () => {
   });
 });
 
-describe('Stage direction', () => {
-  it('only includes lyric text with consent, never sends a raw player object or modifies the mode', () => {
-    const input = directorInput(song, 'rain', 100, lyrics, false, 'blue');
-    expect(input.phrases).toEqual([{ at: 2, length: 5 }]);
-    expect(JSON.stringify(input)).not.toContain('private-');
-    expect(directorInput(song, 'ktv', 100, lyrics, true, '').phrases[0].text).toBe('private-lyrics');
-    expect(directionId(song, 'rain')).not.toBe(directionId(song, 'ktv'));
-    const result = parseDirection({ ...plan, mode: 'ktv', css: 'untrusted' }, 100);
-    expect(result).toEqual(plan);
-    expect(sceneAt(result, 40000)?.rain).toBe('heavy');
-    expect(sceneAt(result, 39999)?.rain).toBe('light');
+describe('Lyric translation', () => {
+  it('only requests missing lyrics and preserves platform translations, timestamps and source objects', () => {
+    const line = lyrics.lines[0];
+    const source = { ...lyrics, lines: [line, { ...line, text: 'hello', translation: '你好' },
+      { ...line, text: '原文' }, { ...line, text: 'Lyrics by: Author' }] };
+    expect(translationRows(source, 'zh-CN')).toEqual([{ id: 0, text: line.text }]);
+    const applied = withTranslations(source, { 0: '译文', 1: '错误' });
+    expect(applied.lines[0]).toMatchObject({ ...line, aiTranslated: true, translation: '译文' });
+    expect(applied.lines[1]).toBe(source.lines[1]);
+    expect(line.translation).toBeUndefined();
+    expect(withTranslations(applied).lines[0].translation).toBeUndefined();
+    expect(translationKey(song, 'en', source)).not.toEqual(translationKey(song, 'zh-CN', source));
+    expect(translationKey(song, 'en', source)).not.toEqual(translationKey(song, 'en', lyrics));
   });
-  it('rejects incomplete and invalid cues and caps intensity', () => {
-    expect(() => parseDirection(plan, 20)).toThrow();
-    expect(() => parseDirection({ ...plan, scenes: [{ ...cue, light: 'bad' }, cue] }, 100)).toThrow();
-    const result = parseDirection({ ...plan, scenes: [...plan.scenes, { ...cue, start: 65, light: 900 }] }, 100);
-    expect(result.scenes[2].light).toBe(100);
+  it('rejects incomplete, duplicated and unrelated line ids', () => {
+    const rows = translationRows(lyrics, 'zh-CN');
+    const valid = { id: 0, translation: '译文' };
+    expect(parseTranslations({ lines: [valid] }, rows)).toEqual({ 0: '译文' });
+    for (const lines of [[], [valid, valid], [{ ...valid, id: 2 }], [{ ...valid, translation: '' }]]) {
+      expect(() => parseTranslations({ lines }, rows)).toThrow('format');
+    }
   });
 });
 
@@ -188,7 +190,7 @@ describe('Device-only AI settings and history', () => {
     view.form.base = 'unfinished';
     view.form.model = '';
     view.entered = 'unsaved-key';
-    for (const field of ['enabled', 'listen', 'organizer', 'director', 'echo', 'magazine', 'lyrics'] as const) {
+    for (const field of ['enabled', 'listen', 'organizer', 'translation', 'echo', 'magazine'] as const) {
       view.form[field] = !config[field];
       await view.saveSwitch(field);
       expect(ai.settings[field]).toBe(!config[field]);
@@ -198,7 +200,7 @@ describe('Device-only AI settings and history', () => {
     app.unmount();
     const reopened = await preferences();
     expect(reopened.view.form).toEqual({
-      ...config, enabled: false, listen: false, organizer: false, director: false, echo: false, magazine: false, lyrics: true,
+      ...config, enabled: false, listen: false, organizer: false, translation: false, echo: false, magazine: false,
     });
     reopened.view.form.enabled = true;
     await reopened.view.saveSwitch('enabled');
@@ -221,13 +223,13 @@ describe('Device-only AI settings and history', () => {
     app.unmount();
   });
   it('can revoke permissions after a browser restart without re-entering a key', async () => {
-    disk.set('desktop.ai.service.v1', { ...go, lyrics: true });
+    disk.set('desktop.ai.service.v1', go);
     const ai = useIntelligence();
     await vi.waitFor(() => expect(ai.ready).toBe(true));
-    await ai.setSwitch('lyrics', false);
+    await ai.setSwitch('translation', false);
     await ai.setSwitch('enabled', false);
     await expect(ai.setSwitch('enabled', true)).rejects.toThrow('key');
-    expect(disk.get('desktop.ai.service.v1')).toEqual({ ...go, enabled: false });
+    expect(disk.get('desktop.ai.service.v1')).toEqual({ ...go, enabled: false, translation: false });
   });
   it('defaults off and does not reuse a saved credential after an endpoint change', async () => {
     const ai = useIntelligence();
@@ -243,6 +245,25 @@ describe('Device-only AI settings and history', () => {
     await ai.test({ ...config, base: 'https://new.test/v1' }, '');
     expect(request.mock.calls[0][0].headers?.Authorization).toBeUndefined();
   });
+  it('batches approved lines, excludes track metadata and removes a saved translation', async () => {
+    const ai = useIntelligence();
+    await vi.waitFor(() => expect(ai.ready).toBe(true));
+    const rows = Array.from({ length: 41 }, (_, id) => ({ id, text: `row ${id}` }));
+    const request = vi.spyOn(http, 'nativeHttpRequest').mockImplementation(async options => {
+      const input = JSON.parse(JSON.parse(options.body!).messages[1].content);
+      expect(input).toEqual({ lines: rows.slice(input.lines[0].id, input.lines[0].id + 40) });
+      return response(JSON.stringify({ lines: input.lines.map(({ id }: { id: number }) => ({ id, translation: `译文${id}` })) }));
+    });
+    await ai.translateLyrics('private-track', 'zh-CN', rows);
+    expect(request).not.toHaveBeenCalled();
+    await ai.save(config, 'test-only');
+    await ai.translateLyrics('private-track', 'zh-CN', rows);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(ai.archive.translations['private-track'][40]).toBe('译文40');
+    expect(ai.cacheSize).toBe(1);
+    await ai.removeTranslation('private-track');
+    expect(ai.cacheSize).toBe(0);
+  });
   it('reuses Go sessions for retries and isolates tests, tracks, features and accounts', async () => {
     const ai = useIntelligence();
     await vi.waitFor(() => expect(ai.ready).toBe(true));
@@ -251,7 +272,8 @@ describe('Device-only AI settings and history', () => {
     await ai.test(go, '');
     await ai.test(go, '');
     for (const track of ['private-track', 'private-track', 'other-track']) {
-      await ai.generate('director', 'en', '', {}, a => a, track);
+      request.mockResolvedValueOnce(response('{"lines":[{"id":0,"translation":"译文"}]}'));
+      await ai.translateLyrics(track, 'zh-CN', translationRows(lyrics, 'zh-CN'));
     }
     await ai.generate('echo', 'en', '', {}, a => a, 'this-month');
     await ai.generate('magazine', 'en', '', {}, a => a, 'this-month');
@@ -266,7 +288,7 @@ describe('Device-only AI settings and history', () => {
   });
   it('restores prior creations, discards a late answer on account change and clears only one account', async () => {
     disk.set('desktop.ai.service.v1', config);
-    const archived = { directions: { 'rain:x': plan }, issues: {} };
+    const archived = { translations: { track: { 0: '译文' } }, issues: {} };
     disk.set('desktop.ai.archive.v1', archived);
     const ai = useIntelligence();
     const stats = useStatsStore();
@@ -274,13 +296,13 @@ describe('Device-only AI settings and history', () => {
     await ai.save(config, 'test-only');
     let finish!: (value: http.NativeHttpResponse) => void;
     vi.spyOn(http, 'nativeHttpRequest').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-    const apply = vi.fn(a => a);
-    const pending = ai.generate('director', 'en', '', {}, apply);
+    const pending = ai.translateLyrics('track', 'zh-CN', translationRows(lyrics, 'zh-CN'));
+    await vi.waitFor(() => expect(finish).toBeDefined());
     stats.archiveScope = '.guest';
-    finish(response(JSON.stringify(plan)));
+    finish(response('{"ok":true}'));
     await pending;
     expect(ai.cacheSize).toBe(0);
-    expect(apply).not.toHaveBeenCalled();
+    expect(ai.archive.translations).toEqual({});
     await ai.clear();
     expect(disk.get('desktop.ai.archive.v1')).toEqual(archived);
   });

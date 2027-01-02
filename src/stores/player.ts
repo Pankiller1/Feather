@@ -46,6 +46,7 @@ import { decidePlaybackRecovery, MAX_STREAM_RECOVERY_ATTEMPTS } from '@/services
 import { createDesktopKaraoke } from '@/services/playback/desktopKaraoke';
 import { createVinylTransport } from '@/services/playback/vinyl';
 import { fetchLyricsForSong, type FetchLyricsOptions } from '@/services/playback/krcParser';
+import { preparePlaybackLyrics } from '@/services/playback/lyricPhrases';
 import {
   DEFAULT_APPLE_PALETTE,
   extractPaletteFromCoverUrl,
@@ -2424,7 +2425,7 @@ export const usePlayerStore = defineStore('player', () => {
       (song.platform === 'netease' ? currentSong.value?.id === song.id : reqSeq === trackSeq);
     try {
       const parsed = await fetchLyricsForSong(song, options);
-      if (current()) lyrics.value = parsed;
+      if (current()) lyrics.value = preparePlaybackLyrics(parsed);
     } finally {
       if (current()) lyricsLoading.value = false;
     }
