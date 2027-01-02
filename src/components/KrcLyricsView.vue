@@ -4,6 +4,7 @@ import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore, type LyricRenderMode } from '@/stores/settings';
 import { useI18n } from '@/i18n';
 import { preparePoemLines, type PoemLine } from '@/utils/poemLyrics';
+import { phraseSelection, phraseRange } from '@/utils/phraseLoop';
 import { echoSystem } from '@/native/echoSystem';
 import { advanceMonotonicLyricTime, findActiveLyricIndex } from '@/utils/lyricClock';
 import {
@@ -26,6 +27,7 @@ const props = withDefaults(
     motion?: boolean;
     controlsHidden?: boolean;
     browseControls?: boolean;
+    allowPhraseLoop?: boolean;
     theme?: 'dark' | 'light';
   }>(),
   {
@@ -285,7 +287,9 @@ function drawNow() {
     viewportHeight: viewportH,
     scrollY,
     activeIndex,
-    hoverIndex,
+    hoverIndex: props.hideHover ? -1 : hoverIndex,
+    phrase: props.allowPhraseLoop ? selection.value ?? player.phraseLoop : null,
+    selecting: !!selection.value,
     scrollVelocity: springActive ? springVelocity : 0,
     animatePoem: props.motion,
     theme: props.theme,
@@ -487,6 +491,14 @@ function returnToCurrent() {
   scrollToActive(!props.browseControls || props.motion);
   ensureRafRunning();
 }
+// A read-only lyric preview (K song mixer) must follow playback even if
+// opened while browsing a different part of the song.
+watch(() => props.browseControls, enabled => {
+  if (!enabled && userScrolling) {
+    isTouching = false;
+    returnToCurrent();
+  }
+});
 function scheduleAutoResume() {
   clearResume();
   let delay = 3000;
@@ -500,7 +512,37 @@ function scheduleAutoResume() {
   scrollResumeTimer = setTimeout(returnToCurrent, delay);
 }
 
+let holdTimer: ReturnType<typeof setTimeout> | undefined;
+let anchor = -1;
+const selection = ref<ReturnType<typeof phraseSelection> | null>(null);
+const selectedRange = computed(() => selection.value && phraseRange(cues.value, selection.value.first,
+  selection.value.last, lyricOffsetMs.value, player.durationMs));
+
+function lineAt(y: number) {
+  if (!canvasRef.value || !docLayout) return -1;
+  const hit = hitTestLyricLine(docLayout, canvasLocalY(canvasRef.value, y) + scrollY, 14);
+  return hit && !hit.interlude && cues.value[hit.index]?.text.trim() ? hit.index : -1;
+}
+
+function cancelSelection() {
+  clearTimeout(holdTimer);
+  if (!selection.value) return;
+  selection.value = null;
+  isTouching = false;
+  returnToCurrent();
+  drawNow();
+}
+
+watch([() => props.active, () => props.allowPhraseLoop, cues], cancelSelection);
+watch(() => player.phraseLoop, () => { if (props.allowPhraseLoop) drawNow(); });
+
 function onTouchStart(e: TouchEvent) {
+  clearTimeout(holdTimer);
+  if (props.allowPhraseLoop && e.touches.length > 1) {
+    cancelSelection();
+    didScrollGesture = true;
+    return;
+  }
   const t0 = e.touches[0];
   if (!t0) return;
   isTouching = true;
@@ -511,6 +553,18 @@ function onTouchStart(e: TouchEvent) {
   lastTouchY = t0.clientY;
   lastTouchTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
   didScrollGesture = false;
+  if (!props.allowPhraseLoop || !props.active || player.isResolving) return;
+  anchor = lineAt(touchStartY);
+  if (anchor < 0) return;
+  holdTimer = setTimeout(() => {
+    if (!isTouching || didScrollGesture) return;
+    resetBrowsing();
+    userScrolling = true;
+    onCanvasMouseLeave();
+    selection.value = phraseSelection(anchor, anchor);
+    echoSystem.haptic('selection');
+    drawNow();
+  }, 400);
 }
 
 function onTouchMove(e: TouchEvent) {
@@ -518,6 +572,18 @@ function onTouchMove(e: TouchEvent) {
   if (!t0 || !docLayout) return;
   const dyTotal = t0.clientY - touchStartY;
   const dxTotal = t0.clientX - touchStartX;
+  if (selection.value) {
+    const target = lineAt(t0.clientY);
+    if (target < 0) return;
+    const next = phraseSelection(anchor, target);
+    if (next.first !== selection.value.first || next.last !== selection.value.last) {
+      selection.value = next;
+      echoSystem.haptic('selection');
+      drawNow();
+    }
+    return;
+  }
+  if (Math.hypot(dxTotal, dyTotal) > 6) clearTimeout(holdTimer);
   if (!didScrollGesture && Math.abs(dyTotal) > 6 && Math.abs(dyTotal) >= Math.abs(dxTotal) * 0.75) {
     didScrollGesture = true;
     userScrolling = true;
@@ -546,7 +612,15 @@ function onTouchMove(e: TouchEvent) {
 function onTouchEnd(e: TouchEvent) {
   if (props.browseControls && e.touches.length) return;
   lastTouchEndAt = Date.now();
+  clearTimeout(holdTimer);
   isTouching = false;
+  if (selection.value) {
+    const { first, last } = selection.value;
+    tapGuardUntilPerf = 0;
+    cancelSelection();
+    void player.startPhraseLoop(first, last);
+    return;
+  }
   const maxY = getMaxScrollY();
   if (scrollY < 0 || scrollY > maxY) {
     inertiaVelocity = 0;
@@ -581,6 +655,7 @@ function onTouchEnd(e: TouchEvent) {
 }
 
 function onTouchCancel() {
+  cancelSelection();
   isTouching = false;
   if (browsing.value) scheduleAutoResume();
   didScrollGesture = false;
@@ -601,7 +676,7 @@ function canvasLocalY(canvas: HTMLCanvasElement, clientY: number) {
 }
 
 function onCanvasMouseMove(e: MouseEvent) {
-  if (Date.now() - lastTouchEndAt < 600) return;
+  if (props.hideHover || Date.now() - lastTouchEndAt < 600) return;
   const canvas = canvasRef.value;
   if (!canvas || !docLayout) return;
   const localY = canvasLocalY(canvas, e.clientY);
@@ -668,6 +743,8 @@ function handlePointTap(clientY: number) {
   tapGuardUntilPerf = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 1200;
   displayTimeMs = line.startMs;
   const targetAudioMs = Math.max(0, line.startMs - lyricOffsetMs.value);
+  const loop = player.phraseLoop;
+  if (props.allowPhraseLoop && loop && (hit.index < loop.first || hit.index > loop.last)) player.stopPhraseLoop();
   void player.seek(targetAudioMs, { autoResume: true });
   activeIndex = hit.index;
   hoverIndex = hit.index;
@@ -818,6 +895,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  clearTimeout(holdTimer);
   cancelMotion();
   stopRaf();
   clearResume();
@@ -855,6 +933,7 @@ onUnmounted(() => {
       v-show="!player.lyricsLoading && cues.length > 0"
       ref="canvasRef"
       class="krc-canvas"
+      @contextmenu="allowPhraseLoop && $event.preventDefault()"
       @touchstart.passive="onTouchStart"
       @touchmove.passive="onTouchMove"
       @touchend.passive="onTouchEnd"
@@ -865,13 +944,14 @@ onUnmounted(() => {
       @click="onCanvasClick"
     />
 
+    <div v-if="selectedRange" class="phrase-count">已选 {{ selectedRange.last - selectedRange.first + 1 }} 句 · {{ ((selectedRange.endMs - selectedRange.startMs) / 1000).toFixed(1) }} 秒</div>
     <button v-if="browsing" class="resume-line" :class="{ soon }" aria-label="回到当前" @click.stop="returnToCurrent">
       <span v-if="soon">即将自动返回 · </span>回到当前
     </button>
 
     <!-- Desktop Hover Timestamp Seek Indicator Pill (Click anywhere on hovered line to seek) -->
     <div
-      v-if="hoverPreview.visible"
+      v-if="!hideHover && hoverPreview.visible"
       class="krc-hover-seek-pill pointer-events-none"
       :class="props.theme === 'light' ? 'is-light' : 'is-dark'"
       :style="{ top: `${hoverPreview.topPx}px` }"
@@ -884,6 +964,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.phrase-count { position:absolute; bottom:4px; left:50%; transform:translateX(-50%); padding:7px 14px; border-radius:22px; color:white; background:#17171dcc; font-size:13px; pointer-events:none; white-space:nowrap; }
 .krc-viewport {
   position: relative;
   width: 100%;

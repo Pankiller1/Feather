@@ -9,6 +9,7 @@ export interface XiaoyuSettings {
   size: PetSize;
   alwaysOnTop: boolean;
   clickThrough: boolean;
+  announce: boolean;
   quiet: boolean;
   autoHide: boolean;
 }
@@ -19,6 +20,7 @@ export function petSettings(input?: Partial<XiaoyuSettings> | null): XiaoyuSetti
     size: sizes.find(s => s === input?.size) ?? 192,
     alwaysOnTop: input?.alwaysOnTop !== false,
     clickThrough: input?.clickThrough === true,
+    announce: input?.announce !== false,
     quiet: input?.quiet === true,
     autoHide: input?.autoHide !== false,
   };
@@ -50,6 +52,16 @@ export interface CompanionStatus extends PlayerCues {
 
 export const commandEvent = 'xiaoyu://command';
 export const statusEvent = 'xiaoyu://status';
+export const announcementEvent = 'xiaoyu://announcement';
+export const featherReadyEvent = 'xiaoyu://feather-ready';
+export const flightTimingEvent = 'xiaoyu://flight-timing';
+export interface FlightTiming { id: number; end: number }
+export const flightEvent = 'xiaoyu://flight';
+export interface Announcement { title: string; artist: string }
+export interface Flight extends Announcement, FlightTiming {
+  size: PetSize;
+  start: number; trackStart: number; x: number; y: number; below: boolean;
+}
 export const reactionEvent = 'xiaoyu://reaction';
 export type PetCommand = 'ready' | 'hide' | 'settings' | 'toggle' | 'previous' | 'next' |
   'quiet' | 'alwaysOnTop' | 'clickThrough' | { volumeDelta: number } | { size: PetSize };

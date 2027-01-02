@@ -1,12 +1,18 @@
-import { useI18n } from '@/i18n';
-import { useDesktopText } from '../desktopText';
+import { computed, inject, type InjectionKey } from 'vue';
+import { translateKey, useI18n, type EffectiveLocale } from '@/i18n';
+
 import { replayMonthLabel } from '@/stores/monthlyReplay';
 import type { EchoPage } from './report';
 
+export const echoLocale: InjectionKey<EffectiveLocale> = Symbol('echoLocale');
 export const pad = (n: number) => String(n).padStart(2, '0');
 export function useEchoText() {
-  const { t, effectiveLocale } = useI18n();
-  const tr = useDesktopText();
+  const locale = inject(echoLocale, undefined);
+  const app = useI18n();
+  const effectiveLocale = computed(() => locale ?? app.effectiveLocale.value);
+  const t: typeof app.t = (key, params) => translateKey(effectiveLocale.value, key, params);
+  const tr = (cn:string, tw:string, en:string) =>
+    effectiveLocale.value === 'en' ? en : effectiveLocale.value === 'zh-TW' ? tw : cn;
   function name(id: string) {
     return id.length === 4 ? id + tr(' 年度特刊',' 年度特刊',' Annual') : replayMonthLabel(id, effectiveLocale.value);
   }

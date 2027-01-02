@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { isAndroidRuntime } from '@/platform/runtime';
+import { echoPlayer } from '@/native/echoPlayer';
 import { useI18n } from '@/i18n';
 import { usePlayerStore } from '@/stores/player';
 import DesktopIpodMarquee from './DesktopIpodMarquee.vue';
@@ -9,13 +11,35 @@ const { t } = useI18n();
 const song = computed(() => player.currentSong);
 const active = computed(() => !!song.value && player.isPlaying && !player.isBuffering);
 
+const androidBands = ref<number[]>();
+if (isAndroidRuntime()) {
+  watch(active, (playing, _, cleanup) => {
+    if (!playing) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function sample() {
+      if (!document.hidden) {
+        const bands = await echoPlayer.readIpodSpectrum().catch(() => null);
+        if (stopped || !bands) return;
+        if (bands.length === 16) androidBands.value = bands;
+      }
+      timer = setTimeout(sample, document.hidden ? 500 : 80);
+    }
+    cleanup(() => {
+      stopped = true;
+      clearTimeout(timer);
+    });
+    void sample();
+  }, { immediate: true });
+}
+
 const columns = 12;
 const rows = 7;
 const bars = computed(() => {
   if (!active.value) return Array<number>(columns).fill(1);
 
   // Keep the peak in each range so all 16 mixer bands reach the 12 columns.
-  const spectrum = player.audioSpectrum;
+  const spectrum = androidBands.value ?? player.audioSpectrum;
   const step = spectrum.length / columns;
   return Array.from({ length: columns }, (_, i) => {
     const start = Math.round(i * step);

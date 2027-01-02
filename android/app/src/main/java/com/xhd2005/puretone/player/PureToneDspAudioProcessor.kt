@@ -460,6 +460,8 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         }
     }
 
+    internal val ipodSpectrum = IpodSpectrum()
+
     override fun queueInput(inputBuffer: ByteBuffer) {
         val remaining = inputBuffer.remaining()
         if (remaining == 0) return
@@ -476,6 +478,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         if (bytesPerFrame > 0) {
             processedFrames.addAndGet((remaining / bytesPerFrame).toLong())
         }
+        ipodSpectrum.capture(inputBuffer, bytesPerSample, channels, format.encoding == C.ENCODING_PCM_FLOAT, sampleRate)
         syncPendingConfig(sampleRate)
 
         val out = replaceOutputBuffer(remaining)

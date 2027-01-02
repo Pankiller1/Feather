@@ -8,7 +8,7 @@ import { useSettingsStore } from '@/stores/settings';
 import { useDesktopStore } from '@/desktop/desktopState';
 import { useScrubPreview } from '@/desktop/useScrubPreview';
 import { useXiaoyu } from '@/desktop/xiaoyu/useXiaoyu';
-import { statusEvent, type CompanionStatus } from '@/desktop/xiaoyu/companion';
+import { announcementEvent, reactionEvent, statusEvent, type CompanionStatus } from '@/desktop/xiaoyu/companion';
 
 vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(async () => () => {}), emitTo: vi.fn(async () => {}),
@@ -90,6 +90,27 @@ it('bridges only part changes, timer milestones and active drag positions to the
     expect(latest()).toMatchObject({ volume: 0, bedtime: 'closing', part: 'outro', tint: 0x336699 });
     expect(calls.every(([target, event]) => target === 'xiaoyu' && event === statusEvent)).toBe(true);
     expect(JSON.stringify(calls)).not.toContain('private-');
+
+    player.queue.push({ ...player.queue[0], id: 'b', title: 'B', artist: 'Artist' });
+    player.currentIndex = 1;
+    await nextTick();
+    const announcements = () => calls.filter(([, event]) => event === announcementEvent);
+    expect(announcements()).toEqual([['xiaoyu', announcementEvent, { title: 'B', artist: 'Artist' }]]);
+    player.isPlaying = false;
+    await nextTick();
+    player.isPlaying = true;
+    player.currentTimeMs = 0;
+    await nextTick();
+    settings.xiaoyu.announce = false;
+    player.currentIndex = 0;
+    await nextTick();
+    expect(calls).toContainEqual(['xiaoyu', reactionEvent, 'switch']);
+    settings.xiaoyu.announce = true;
+    settings.xiaoyu.quiet = true;
+    await nextTick();
+    player.currentIndex = 1;
+    await nextTick();
+    expect(announcements()).toHaveLength(1);
   } finally {
     app.unmount();
   }

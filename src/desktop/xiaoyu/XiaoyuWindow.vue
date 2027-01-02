@@ -5,6 +5,8 @@ import { Menu } from '@tauri-apps/api/menu';
 import { isDesktopRuntime, tauriInvoke } from '@/platform/runtime';
 import { tauriPlayerBridge } from '@/platform/tauriBridges';
 import { commandEvent, neutralCues, reactionEvent, statusEvent, sizes, petSettings, type CompanionStatus, type PetCommand } from './companion';
+import { announcementEvent, featherReadyEvent, flightEvent, flightTimingEvent, type FlightTiming, type Announcement, type Flight } from './companion';
+import { flightEnd, pluck } from './flight';
 import type { SongReaction } from './motion';
 import { petTaps, volumeWheel } from './gestures';
 import { LiveMotion } from './liveMotion';
@@ -12,7 +14,11 @@ import XiaoyuCharacter from './XiaoyuCharacter.vue';
 
 const now = () => performance.now() / 1000;
 const motion = new LiveMotion(now());
-const liveFrame = (seed: number) => motion.frame(now(), seed);
+const liveFrame = (seed: number) => {
+  const frame = motion.frame(now(), seed);
+  if (flight && !reduced.matches) frame.pose = pluck(frame.pose, (Date.now() - flight.start) / 1000, flight.below);
+  return frame;
+};
 const native = isDesktopRuntime();
 const status = shallowRef<CompanionStatus>({
   ...neutralCues, settings: petSettings(), playing: false, hidden: false, locale: 'zh-CN',
@@ -26,6 +32,53 @@ let menu: Menu | undefined;
 const unlisten: Array<() => void> = [];
 let disposed = false;
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+let flight: Flight | undefined;
+let flightTimer: ReturnType<typeof setTimeout> | undefined;
+let request = 0;
+let opening = false;
+
+function dismiss() {
+  if (!flight && !opening) return;
+  request++;
+  opening = false;
+  flight = undefined;
+  clearTimeout(flightTimer);
+  void emitTo('xiaoyu-feather', flightEvent, null).catch(() => {});
+  void tauriInvoke('echo_sys_xiaoyu_feather', { show: false }).catch(() => {});
+}
+
+function scheduleDismissal({ id, end }: FlightTiming) {
+  // A previous track may finish measuring after the next skip.
+  if (!flight || flight.id !== id || request !== id || !Number.isFinite(end)) return;
+  flight.end = end;
+  clearTimeout(flightTimer);
+  flightTimer = setTimeout(dismiss, Math.max(0, end - Date.now()));
+}
+
+async function announce(song: Announcement) {
+  const { hidden, settings } = status.value;
+  if (hidden || dragging.value || settings.quiet || !settings.announce) return;
+  const id = ++request;
+  clearTimeout(flightTimer);
+  opening = true;
+  try {
+    const [x, y, below] = await tauriInvoke<[number, number, boolean]>('echo_sys_xiaoyu_feather', { show: true });
+    if (id !== request) return;
+    const time = Date.now();
+    const start = flight && time < flight.end ? flight.start : time;
+    flight = { ...song, id, size: settings.size, x, y, below, start, trackStart: time, end: flightEnd(time, []) };
+    scheduleDismissal(flight);
+    await emitTo('xiaoyu-feather', flightEvent, flight);
+  } catch {
+    if (id === request) {
+      dismiss();
+      motion.react('switch', now());
+    }
+  } finally {
+    if (id === request) opening = false;
+  }
+}
 
 function send(command: PetCommand) {
   if (native) void emitTo('main', commandEvent, command).catch(() => {});
@@ -50,10 +103,17 @@ onMounted(async () => {
   };
   await Promise.all([
     subscribe(listen<CompanionStatus>(statusEvent, ({ payload }) => {
+      if (payload.hidden || payload.settings.quiet || !payload.settings.announce ||
+          payload.settings.size !== status.value.settings.size) dismiss();
       status.value = payload;
       if (volume.value !== undefined) volume.value = payload.volume;
       sync();
     }, { target: 'xiaoyu' })),
+    subscribe(listen<FlightTiming>(flightTimingEvent, ({ payload }) => scheduleDismissal(payload), { target: 'xiaoyu' })),
+    subscribe(listen(featherReadyEvent, () => {
+      if (flight && flight.end > Date.now()) void emitTo('xiaoyu-feather', flightEvent, flight).catch(() => {});
+    }, { target: 'xiaoyu' })),
+    subscribe(listen<Announcement>(announcementEvent, ({ payload }) => void announce(payload), { target: 'xiaoyu' })),
     subscribe(listen<SongReaction>(reactionEvent, ({ payload }) => {
       if (!status.value.hidden) motion.react(payload, now());
     }, { target: 'xiaoyu' })),
@@ -90,6 +150,7 @@ function lift() {
   clearTimeout(holdTimer);
   taps.cancel();
   dragging.value = true;
+  dismiss();
   motion.carry(0);
 }
 function down(e: PointerEvent) {
@@ -170,6 +231,7 @@ async function context() {
 }
 onBeforeUnmount(() => {
   disposed = true;
+  dismiss();
   cancel();
   clearTimeout(volumeTimer);
   reduced.removeEventListener('change', sync);

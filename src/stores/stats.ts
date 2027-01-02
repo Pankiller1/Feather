@@ -882,6 +882,8 @@ export const useStatsStore = defineStore('stats', () => {
     totalDurationLabel,
     daily,
     monthly,
+    ownMonthly,
+    ownSongs,
     hourly,
     songs,
     listenedTracks,

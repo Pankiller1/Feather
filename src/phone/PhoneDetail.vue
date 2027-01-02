@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { Icon } from '@iconify/vue';
 import PhoneChoice from './PhoneChoice.vue';
 import PhoneLetterIndex from './PhoneLetterIndex.vue';
 import { orderedTracks, phoneSortMode, playlistBaseOrder, selectSort, sortOptions, type SortChoice } from './playlistSort';
-import { ROW_HEIGHT } from './queue';
+import search from '@iconify/icons-tabler/search';
+import locate from '@iconify/icons-tabler/focus-2';
+import { sameRecording } from './songActions';
+import { ROW_HEIGHT, queueMatches } from './queue';
 import left from '@iconify/icons-tabler/chevron-left';
 import PhonePullRefresh from './PhonePullRefresh.vue';
 import play from '@iconify/icons-tabler/player-play-filled';
@@ -51,7 +54,7 @@ const indexed = computed(() => orderedTracks(base.value,sort.value));
 const tracks = computed(() => list.value ? indexed.value.songs : discovery.daily.rows);
 const cover = computed(() => list.value?.coverUrl || (list.value ? items.value : tracks.value)[0]?.coverUrl || '');
 const palette = useDetailPalette(() => cover.value, list.value?.isFavorite);
-defineExpose({ palette });
+defineExpose({ palette, back });
 const fetching = ref(false);
 const loadError = ref(false);
 const loading = computed(() => list.value ? fetching.value : discovery.daily.pending);
@@ -135,6 +138,65 @@ function jump(index:number) {
   page.value.scrollTop = songListTop() + index * ROW_HEIGHT - header.value.offsetHeight;
   scroll();
 }
+const searching = ref(false);
+const term = ref('');
+const field = ref<HTMLInputElement>();
+const matches = computed(() => queueMatches(tracks.value.map((_, i) => i), tracks.value, term.value));
+const shown = computed(() => term.value.trim() ? matches.value.map(i => tracks.value[i]) : tracks.value);
+const playing = computed(() => tracks.value.findIndex(song => sameRecording(song, player.currentSong)));
+let savedScroll = 0;
+const marked = ref(-1);
+let highlight: ReturnType<typeof setTimeout> | undefined;
+function resetMark() {
+  clearTimeout(highlight);
+  marked.value = -1;
+}
+watch([sort, playing], resetMark);
+function locateSong() {
+  const el = page.value;
+  if (!el || !header.value || playing.value < 0) return;
+  // The dock collapses to a single row as soon as the list scrolls.
+  const safeBottom = parseFloat(getComputedStyle(el).getPropertyValue('--safe-bottom')) || 0;
+  const visibleBottom = el.clientHeight - safeBottom - 68;
+  const center = (header.value.offsetHeight + visibleBottom) / 2;
+  el.scrollTop = songListTop() + (playing.value + .5) * ROW_HEIGHT - center;
+  scroll();
+  resetMark();
+  marked.value = playing.value;
+  highlight = setTimeout(resetMark, 1500);
+}
+onBeforeUnmount(resetMark);
+async function find() {
+  resetMark();
+  savedScroll = page.value?.scrollTop ?? 0;
+  searching.value = true;
+  await nextTick();
+  field.value?.focus({ preventScroll:true });
+}
+function back() {
+  if (!searching.value) return false;
+  searching.value = false;
+  term.value = '';
+  return true;
+}
+watch([term, searching], () => {
+  if (page.value) page.value.scrollTop = searching.value ? 0 : savedScroll;
+  scroll();
+}, { flush:'post' });
+function select(_:Song, index:number) {
+  field.value?.blur();
+  void player.playQueue(tracks.value, term.value.trim() ? matches.value[index] : index);
+}
+function playResults() {
+  field.value?.blur();
+  void player.playQueue(shown.value, 0, 'sequence');
+}
+function removed(song:Song) {
+  const remaining = items.value.filter(item => item !== song && (!song.fileId || item.fileId !== song.fileId));
+  if (remaining.length === items.value.length) return;
+  items.value = remaining;
+  total.value = Math.max(remaining.length, total.value - 1);
+}
 let observer:ResizeObserver | undefined;
 onMounted(() => {
   observer = new ResizeObserver(scroll);
@@ -147,9 +209,9 @@ onBeforeUnmount(() => observer?.disconnect());
 
 <template>
   <section class="detail" :style="palette?.style">
-    <PhonePullRefresh ref="scroller" :refresh="() => load(true)" :disabled="loading"
-      :class="{ indexed:indexed.groups.length }" @scroll="scroll">
-      <div class="intro">
+    <PhonePullRefresh ref="scroller" :refresh="() => load(true)" :disabled="loading || searching"
+      :class="{ indexed:!searching && indexed.groups.length }" @scroll="scroll">
+      <div v-show="!searching" class="intro">
         <div ref="art" class="cover" data-list-cover :class="{ favorite:list?.isFavorite }">
           <Icon v-if="list?.isFavorite" :icon="heart" />
           <PlaylistCover v-else-if="list" :playlist-key="getPlaylistCacheKey(list)" :cover-url="cover" />
@@ -162,28 +224,43 @@ onBeforeUnmount(() => observer?.disconnect());
           <span>{{ list.description }}</span>
         </button>
       </div>
-      <div class="actions">
+      <div v-show="!searching" class="actions">
         <button class="primary" :disabled="!tracks.length" @click="player.playQueue(tracks, 0, 'sequence')"><Icon :icon="play" />播放全部</button>
         <button :disabled="!tracks.length" @click="player.playQueue(tracks, undefined, 'shuffle')"><Icon :icon="shuffle" />随机</button>
         <button v-if="list?.isOwner === false && list.globalCollectionId && !list.isFavorite" :disabled="saving || collected" @click="collect">
           <Icon :icon="collected ? check : add" />{{ collected ? '已收藏' : '收藏' }}
         </button>
       </div>
+      <div v-if="searching" class="results">
+        <span>{{ term.trim() ? '找到 ' : '共 ' }}{{ shown.length }} 首歌曲</span>
+        <button v-if="term.trim() && shown.length" @click="playResults"><Icon :icon="play" />播放结果</button>
+      </div>
       <div ref="songList">
-        <PhoneSongs :songs="tracks" :viewport="list ? viewport : undefined" @select="(_, index) => player.playQueue(tracks, index)" />
+        <PhoneSongs :songs="shown" :viewport="list ? viewport : undefined" :playlist="list" :marked="marked"
+          @removed="removed" @select="select" />
       </div>
       <button v-if="failed" class="phone-note" @click="load(true)">加载失败，点击重试</button>
+      <p v-else-if="searching && !shown.length && !loading && tracks.length" class="phone-note">没有找到匹配的歌曲</p>
       <p v-else-if="loading || !tracks.length" class="phone-note">{{ loading ? '正在加载…' : '歌单里还没有歌曲' }}</p>
     </PhonePullRefresh>
-    <PhoneLetterIndex v-if="list && indexed.groups.length" :groups="indexed.groups" @jump="jump" />
-    <header ref="header" :class="{ collapsed, daily:!list }">
-      <button aria-label="返回" @click="$emit('close')"><Icon :icon="left" /></button>
-      <div>
-        <img v-if="cover && !list?.isFavorite" :src="cover" alt="" />
-        <b>{{ title }}</b>
-      </div>
-      <PhoneChoice v-if="list" title="歌单排序" :options="sortOptions" :model-value="sort.field"
-        :direction="sort.direction" @update:model-value="changeSort" />
+    <PhoneLetterIndex v-if="!searching && list && indexed.groups.length" :groups="indexed.groups" @jump="jump" />
+    <header ref="header" :class="{ collapsed:collapsed || searching, daily:!list }">
+      <template v-if="searching">
+        <label><Icon :icon="search"/><input ref="field" v-model="term" type="search" placeholder="搜索歌曲、歌手、专辑"
+          enterkeyhint="search" @keydown.enter="field?.blur()" @keydown.esc="back" /></label>
+        <button class="cancel" @click="back">取消</button>
+      </template>
+      <template v-else>
+        <button aria-label="返回" @click="$emit('close')"><Icon :icon="left" /></button>
+        <div>
+          <img v-if="cover && !list?.isFavorite" :src="cover" alt="" />
+          <b>{{ title }}</b>
+        </div>
+        <button v-if="list && playing >= 0" aria-label="定位当前歌曲" @click="locateSong"><Icon :icon="locate" /></button>
+        <button v-if="list" aria-label="歌单内搜索" @click="find"><Icon :icon="search" /></button>
+        <PhoneChoice v-if="list" title="歌单排序" :options="sortOptions" :model-value="sort.field"
+          :direction="sort.direction" @update:model-value="changeSort" />
+      </template>
     </header>
   </section>
 </template>
@@ -217,5 +294,10 @@ header.daily div { padding-right:44px; }
 header img { width:32px; height:32px; object-fit:cover; border-radius:8px; }
 header b { font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .collapsed { background:var(--bg-canvas); box-shadow:0 1px var(--hairline); }
+header label { display:flex; align-items:center; flex:1; min-width:0; background:var(--bg-subtle); border-radius:15px; padding:0 12px; gap:8px; color:var(--text-secondary); font-size:19px; }
+header input { min-width:0; flex:1; height:44px; font-size:16px; background:none; color:var(--text-primary); outline:none; }
+header .cancel { margin-left:6px; color:var(--ink); font-size:15px; }
+.results,.results button { display:flex; align-items:center; gap:5px; min-height:44px; color:var(--text-secondary); font-size:14px; }
+.results button { margin-left:auto; color:var(--ink); font-weight:550; }
 .collapsed div { transform:none; opacity:1; }
 </style>

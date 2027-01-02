@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Icon } from '@iconify/vue';
-import waves from '@iconify/icons-tabler/broadcast';
+import waves from '@iconify/icons-tabler/radio';
 import pause from '@iconify/icons-tabler/player-pause-filled';
 import play from '@iconify/icons-tabler/player-play-filled';
 import refresh from '@iconify/icons-tabler/refresh';
@@ -119,7 +119,9 @@ small { font-size:13px; opacity:.84; margin-top:4px; }
 .bars { bottom:18px; gap:3px; opacity:.75; }
 .bars i { width:2px; border-radius:3px; background:white; animation:pulse .8s ease-in-out infinite alternate paused; }
 .playing .bars i,.playing .disc img { animation-play-state:running; }
-.toggle { bottom:11px; right:13px; justify-content:center; width:38px; height:38px; font-size:19px; border-radius:50%; color:#211b3d; background:#fff; }
+.toggle { bottom:11px; right:13px; justify-content:center; width:38px; height:38px; font-size:19px; border-radius:50%; color:#211b3d; background:linear-gradient(145deg,#fffffff5,#ffffffbc); border:1px solid #ffffffa3; box-shadow:0 3px 8px #14132a1a,inset 0 1px 2px #fff; }
+:global(.phone.frost .radio .toggle) { background:#ffffffed; box-shadow:none; }
+:global(.phone:not(.frost) .radio .card) { box-shadow:inset 0 1px 1px #ffffff88,inset 0 -1px 2px #ffffff45,0 8px 21px #1812381a; }
 @keyframes rotate { to { transform:rotate(360deg); } }
 @keyframes pulse { to { transform:scaleY(.32); } }
 @keyframes slide { from { opacity:0; transform:translateX(calc(18px * var(--dir,1))); } }

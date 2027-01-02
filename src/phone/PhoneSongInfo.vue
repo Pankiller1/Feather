@@ -12,12 +12,12 @@ import SongPicture from './SongPicture.vue';
 import type { SongArtwork } from './songArtwork';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import { usePlayerStore } from '@/stores/player';
-import type { AlbumDetail, AlbumSummary, Song } from '@/types/music';
+import type { AlbumDetail, AlbumSummary, ArtistSummary, Song } from '@/types/music';
 import { useDetailPalette } from './detailPalette';
 import PhoneSongs from './PhoneSongs.vue';
 
 const props = defineProps<{ kind: 'artist' | 'album'; artwork: SongArtwork }>();
-const emit = defineEmits<{ close: []; playing: []; album: [item: AlbumSummary] }>();
+const emit = defineEmits<{ close: []; playing: []; follow:[artist:ArtistSummary]; album: [item: AlbumSummary] }>();
 const player = usePlayerStore();
 // Keep the selected artist/album stable if the queue advances in the background.
 const { song, artists, album: jacket } = props.artwork;
@@ -62,9 +62,12 @@ async function save() {
     if (isArtist) {
       const person = selected.value?.entry;
       if (!person?.detail) return;
+      const uid = accounts.activeAccount?.userid;
       const next = !person.detail.isFollow;
       if (!await kugouApi.setArtistFollow(person.id, next)) throw new Error();
+      if (uid !== accounts.activeAccount?.userid) return;
       person.detail = { ...person.detail, isFollow:next };
+      emit('follow', person.detail);
     } else if (album.value) {
       await lists.toggleAlbum(album.value);
     }

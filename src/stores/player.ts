@@ -1,3 +1,4 @@
+import { phraseRange } from '@/utils/phraseLoop';
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, toRaw, watch } from 'vue';
 import { isAndroidRuntime, isDesktopRuntime, isDesktopUiMode } from '@/platform/runtime';
@@ -1070,14 +1071,14 @@ export const usePlayerStore = defineStore('player', () => {
       const startMs = Math.round(safeDur * 0.30);
       const endMs = Math.min(safeDur - 5000, Math.round(safeDur * 0.48));
       if (endMs > startMs + 10_000) {
-        return { startMs, endMs };
+        return { startMs, endMs, durationOnly: true };
       }
     }
     return null;
   }
 
   function applyLyricOrGoldenClimaxFallback(song: Song | null, seq: number): boolean {
-    if (!song || seq !== climaxSeq || climaxRange.value) return false;
+    if (!song || seq !== climaxSeq || (climaxRange.value && !climaxRange.value.durationOnly)) return false;
     const durMs = durationMs.value || (song.duration ? song.duration * 1000 : 0);
     const est = estimateChorusRangeFromLyrics(lyrics.value.lines, durMs);
     if (est) {
@@ -1137,7 +1138,7 @@ export const usePlayerStore = defineStore('player', () => {
   watch(
     () => lyrics.value.lines.length,
     () => {
-      if (currentSong.value && !climaxRange.value) {
+      if (currentSong.value && (!climaxRange.value || climaxRange.value.durationOnly)) {
         applyLyricOrGoldenClimaxFallback(currentSong.value, climaxSeq);
       }
     },
@@ -1499,6 +1500,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   function setSleepTimer(mode: SleepTimerMode) {
+    if (mode !== 'off' && mode !== 'track' && (!Number.isInteger(Number(mode)) || +mode < 1 || +mode > 720)) return;
     clearSleepTimer(mode === 'off', mode === 'off');
     sleepTimerMode.value = mode;
     echoSystem.haptic('selection');
@@ -2030,6 +2032,11 @@ export const usePlayerStore = defineStore('player', () => {
       });
     }
 
+    if (isAndroidRuntime() && echoPlayer.onPhraseLoopEnded) {
+      await echoPlayer.onPhraseLoopEnded(({ id }) => {
+        if (phraseLoop.value?.id === id) stopPhraseLoop(false);
+      });
+    }
     if (typeof echoPlayer.onSleepTimerEnded === 'function') {
       await echoPlayer.onSleepTimerEnded(() => {
         isPlaying.value = false;
@@ -2467,6 +2474,7 @@ export const usePlayerStore = defineStore('player', () => {
     const resumePosMs = Math.max(0, Math.round(resumeOptions?.startPositionMs || 0));
 
     void exitKaraoke();
+    stopPhraseLoop();
     const seq = ++trackSeq;
     const initialQualityRequest = qualityRequest;
     if (isRecovery) listeningClock.interrupt();
@@ -3110,12 +3118,69 @@ export const usePlayerStore = defineStore('player', () => {
     await loadAndPlayCurrent(true, undefined, { manualCrossfade: true });
   }
 
+  let phraseId = 0;
+  const phraseLoop = shallowRef<(NonNullable<ReturnType<typeof phraseRange>> & {
+    seq: number; id: number; speed: number;
+  }) | null>(null);
+  const songOffsetKey = computed(() => currentSong.value?.hash?.toLowerCase() || currentSong.value?.id || '');
+  const songOffset = computed(() => settingsStore.getLyricOffset(songOffsetKey.value));
+
+  function stopPhraseLoop(notify = true) {
+    const loop = phraseLoop.value;
+    if (!loop) return;
+    phraseLoop.value = null;
+    playbackSpeed.value = loop.speed;
+    if (isAndroidRuntime()) {
+      if (notify) void echoPlayer.setPhraseLoop(loop.seq, loop.id).catch(() => {});
+    } else void echoPlayer.setSpeed(loop.speed);
+  }
+
+  async function startPhraseLoop(first: number, last: number, restart = true) {
+    const range = phraseRange(lyrics.value.lines, first, last, songOffset.value, durationMs.value);
+    if (!range) {
+      if (!restart) stopPhraseLoop();
+      useUiStore().showToast('这段歌词没有可用的时间范围');
+      return;
+    }
+    const previous = phraseLoop.value;
+    if (!restart && !previous) return;
+    const loop = { ...range, seq: trackSeq, id: restart || !previous ? ++phraseId : previous.id,
+      speed: previous?.speed ?? playbackSpeed.value };
+    phraseLoop.value = loop;
+    pendingSeekTargetMs = -1;
+    try {
+      if (isAndroidRuntime()) {
+        await echoPlayer.setPhraseLoop(loop.seq, loop.id, loop.startMs, loop.endMs, restart);
+        if (phraseLoop.value === loop && restart && !isPlaying.value) await togglePlay(true);
+      } else if (restart || currentTimeMs.value < loop.startMs || currentTimeMs.value >= loop.endMs) {
+        await seek(loop.startMs, { autoResume: restart });
+      }
+    } catch {
+      if (phraseLoop.value !== loop) return;
+      if (previous) phraseLoop.value = previous;
+      stopPhraseLoop();
+      useUiStore().showToast('当前音源暂时无法循环这几句');
+    }
+  }
+
+  watch(songOffset, () => {
+    const loop = phraseLoop.value;
+    if (loop && loop.seq === trackSeq) void startPhraseLoop(loop.first, loop.last, false);
+  });
+  watch(() => currentSong.value?.id, () => stopPhraseLoop(), { flush: 'sync' });
+  if (!isAndroidRuntime()) watch(currentTimeMs, position => {
+    const loop = phraseLoop.value;
+    if (loop && isPlaying.value && position >= loop.endMs) void seek(loop.startMs);
+  });
+
   async function seek(positionMs: number, options?: { autoResume?: boolean }) {
     if (sessionSuspended) return;
     const seq = trackSeq;
     listeningClock.interrupt();
     const knownDurMs = durationMs.value || (currentSong.value?.duration ? currentSong.value.duration * 1000 : 0);
     const clamped = Math.max(0, knownDurMs > 0 ? Math.min(knownDurMs, positionMs) : positionMs);
+    const loop = phraseLoop.value;
+    if (loop && (clamped < loop.startMs || clamped >= loop.endMs)) stopPhraseLoop();
     pendingSeekTargetMs = clamped;
     pendingSeekGuardUntil = Date.now() + 1800;
     currentTimeMs.value = clamped;
@@ -3235,17 +3300,29 @@ export const usePlayerStore = defineStore('player', () => {
     void persistQueue();
   }
 
-  function addToQueueNext(song: Song) {
-    if (!acceptsTrack(song)) return;
-    echoSystem.haptic('light');
+  function addToQueueNext(song: Song, onQueued?: () => void) {
+    const ui = useUiStore();
+    if (!acceptsTrack(song)) {
+      if (onQueued) ui.showToast('添加失败，请重试');
+      return;
+    }
+    echoSystem.haptic(onQueued ? 'selection' : 'light');
     if (!queue.value.length) {
+      if (onQueued) ui.showToast('队列为空，直接播放', 1500);
       void playSong(song);
       return;
     }
     const existing = queue.value.findIndex((s) => s.id === song.id && s.hash === song.hash);
-    if (existing === currentIndex.value) return;
+    if (existing === currentIndex.value) {
+      if (onQueued) ui.showToast('正在播放这首歌', 1500);
+      return;
+    }
+    const alreadyNext = existing >= 0 && queue.value[existing] === upcomingNextSong.value;
     insertNext(song, existing);
-    useUiStore().showToast('已添加到下一首播放');
+    if (onQueued) {
+      onQueued();
+      ui.showToast(alreadyNext ? '已在下一首' : existing >= 0 ? '已移至下一首' : '已设为下一首播放', 1500);
+    } else ui.showToast('已添加到下一首播放');
   }
 
   function appendToQueue(song: Song) {
@@ -4005,6 +4082,7 @@ export const usePlayerStore = defineStore('player', () => {
     previous,
     seek,
     jumpToClimax,
+    phraseLoop, startPhraseLoop, stopPhraseLoop, songOffset, songOffsetKey,
     setPlaybackSpeed,
     cyclePlayMode,
     addToQueueNext,

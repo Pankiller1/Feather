@@ -12,16 +12,16 @@ import { formatLocalDate } from '@/utils/date';
 import { listeningKey } from '@/utils/listeningHistory';
 import {
   filterHomeRelated, pickHomeFavoriteSeeds, pickHomeOldFavorite, pickHomeRediscovery, pickHomeSeeds, type HomeMemory,
-} from './homeRecommendations';
-import { useDesktopText } from './desktopText';
+} from '@/utils/homeRecommendations';
+import { useI18n } from '@/i18n';
 
-export function useHomeRecommendations() {
+export function useHomeRecommendations(includeMemory = true) {
   const accounts = useAccountsStore();
   const player = usePlayerStore();
   const stats = useStatsStore();
   const network = useNetworkStore();
   const ui = useUiStore();
-  const tr = useDesktopText();
+  const { effectiveLocale } = useI18n();
   const dislikes = useDailyDislike();
   const active = ref(true);
   const ready = ref(false);
@@ -101,7 +101,8 @@ export function useHomeRecommendations() {
           return;
         }
       }
-      if (rotate) ui.showToast(tr('暂时没有更多推荐', '暫時沒有更多推薦', 'No more recommendations for now'));
+      if (rotate) ui.showToast(effectiveLocale.value === 'en' ? 'No more recommendations for now'
+        : effectiveLocale.value === 'zh-TW' ? '暫時沒有更多推薦' : '暂时没有更多推荐');
     } finally {
       if (seq === request) pendingId.value = 0;
     }
@@ -113,7 +114,7 @@ export function useHomeRecommendations() {
     pendingId.value = 0;
     memory.value = null;
   }, { flush: 'sync' });
-  watch([user, today, favorites], chooseMemory, { immediate: true });
+  if (includeMemory) watch([user, today, favorites], chooseMemory, { immediate: true });
   const seedIds = computed(() => seeds.value.map(s => s.song.mixSongId).join(','));
   watch([active, seedIds, user, today, () => network.lastRecoveredAt, () => recommendations.value.length === 0], () => {
     if (!active.value || (seed.value && recommendations.value.length)) return;

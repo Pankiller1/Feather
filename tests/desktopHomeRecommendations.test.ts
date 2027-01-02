@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   filterHomeRelated, pickHomeFavoriteSeeds, pickHomeOldFavorite, pickHomeRediscovery, pickHomeSeeds,
-} from '@/desktop/homeRecommendations';
+} from '@/utils/homeRecommendations';
 import type { Song } from '@/types/music';
 import { addListenedTrack, listeningKey, type ListenedTrack } from '@/utils/listeningHistory';
 

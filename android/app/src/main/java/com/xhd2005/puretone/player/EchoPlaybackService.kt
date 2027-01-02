@@ -177,6 +177,7 @@ interface PlayerBridgeListener {
         integratedLufs: Double,
         levelingEnabled: Boolean,
     )
+    fun onPhraseLoopEnded(id: Int) {}
     fun onSleepTimerEnded(mode: String) {}
     fun onAudioSpec(
         codec: String,
@@ -675,6 +676,10 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     private var currentTrackSeq: Int = 0
+        set(value) {
+            if (value != field) clearPhraseLoop(rebuildQueue = false)
+            field = value
+        }
     private var currentMetadata: TrackMetadataPayload? = null
     private var currentArtworkBytes: ByteArray? = null
     private var currentArtworkBitmap: Bitmap? = null
@@ -1245,7 +1250,7 @@ class EchoPlaybackService : MediaLibraryService() {
                 }
 
                 // Dual-Deck Just-In-Time Prepare (only active when foreground + screen-on!)
-                if (isDualDeckOverlapMode() &&
+                if (phraseLoop == null && isDualDeckOverlapMode() &&
                     fadeRunnable == null &&
                     fadingOutDeckIndex < 0 &&
                     exoPlayer.repeatMode != Player.REPEAT_MODE_ONE &&
@@ -1270,7 +1275,7 @@ class EchoPlaybackService : MediaLibraryService() {
                 }
 
                 // Dual-Deck Ping-Pong auto transition check (foreground + screen-on only)
-                if (isDualDeckOverlapMode() &&
+                if (phraseLoop == null && isDualDeckOverlapMode() &&
                     fadeRunnable == null &&
                     fadingOutDeckIndex < 0 &&
                     exoPlayer.repeatMode != Player.REPEAT_MODE_ONE &&
@@ -1854,6 +1859,13 @@ class EchoPlaybackService : MediaLibraryService() {
 
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 if (deckIdx != activeDeckIndex) return
+                phraseLoop?.let { loop ->
+                    if (reason == Player.DISCONTINUITY_REASON_SEEK && newPosition.positionMs !in loop.start until loop.end) {
+                        clearPhraseLoop()
+                    } else {
+                        schedulePhraseBoundary()
+                    }
+                }
                 if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION || reason == Player.DISCONTINUITY_REASON_SEEK) {
                     if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                         val seq = currentTrackSeq
@@ -1871,6 +1883,7 @@ class EchoPlaybackService : MediaLibraryService() {
                 if (deckIdx != activeDeckIndex || isExplicitLoading || mediaItem == null) return
                 if (karaokeSession?.mediaId == mediaItem.mediaId) return
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                    if (phraseLoop != null) schedulePhraseBoundary()
                     // The same recording restarts. Keep its timeline and bridge sequence intact.
                     lastPlayingPositionMs = 0L
                     syncDesktopLyricFromTimeline(0L, forceNotify = true)
@@ -1961,6 +1974,7 @@ class EchoPlaybackService : MediaLibraryService() {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (deckIdx != activeDeckIndex) return
+                schedulePhraseBoundary()
                 sampleListening(player.currentPosition, currentMetadata?.durationMs ?: 0L)
                 if (!isPlaying) listeningJournal.interrupt()
                 val buffering = player.playbackState == Player.STATE_BUFFERING
@@ -2003,6 +2017,14 @@ class EchoPlaybackService : MediaLibraryService() {
                     karaokeSession?.complete(true)
                 }
                 val ended = playbackState == Player.STATE_ENDED
+                if (ended && phraseLoop != null) {
+                    // Final lyric may coincide with EOF, before the scheduled callback runs.
+                    if (sleepTimerMode != "track") {
+                        schedulePhraseBoundary()
+                        return
+                    }
+                    clearPhraseLoop(rebuildQueue = false)
+                }
                 if (ended) {
                     val curEndIdx = player.currentMediaItemIndex.coerceAtLeast(0)
                     val activeEndEntry = queuedTracks.getOrNull(curEndIdx) ?: queuedTracks.firstOrNull()
@@ -2449,6 +2471,8 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        phraseLoop = null
+        mainHandler.removeCallbacks(phraseBoundary)
         listeningJournal.interrupt()
         PlaybackFlightRecorder.record(applicationContext, "SERVICE_DESTROY", "seq=$currentTrackSeq")
         resetTrackVariantStateForNewTrack()
@@ -4089,7 +4113,8 @@ class EchoPlaybackService : MediaLibraryService() {
 
     private fun applyUpcomingQueuePlan() {
         if (!isPlayerReady() || queuedTracks.isEmpty()) return
-        val upcoming = queuedTracks.drop(1)
+        // Keep the logical queue intact but prevent automatic gapless advancement.
+        val upcoming = if (phraseLoop != null) emptyList() else queuedTracks.drop(1)
         val curIdx = exoPlayer.currentMediaItemIndex.coerceAtLeast(0)
         val useDualDeck = isDualDeckOverlapMode() &&
             exoPlayer.repeatMode != Player.REPEAT_MODE_ONE &&
@@ -4349,6 +4374,7 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     fun stopPlayback() = mainHandler.post {
+        clearPhraseLoop(rebuildQueue = false)
         resetTrackVariantStateForNewTrack()
         cancelFade()
         cancelRetry()
@@ -4527,8 +4553,70 @@ class EchoPlaybackService : MediaLibraryService() {
         }
     }
 
+    private var phraseLoop: PhraseLoop? = null
+
+    // Karaoke uses the same ExoPlayer timeline for both stems. Schedule against media
+    // time and recheck after buffering, speed changes, seeks and screen-off playback.
+    private val phraseBoundary = object : Runnable {
+        override fun run() {
+            val loop = phraseLoop ?: return
+            val player = exoPlayer
+            if (player.playbackState != Player.STATE_ENDED && !player.isPlaying) return
+            val delay = loop.nextCheckMs(player.currentPosition, player.playbackParameters.speed,
+                player.playbackState == Player.STATE_ENDED)
+            when {
+                delay > 0 -> mainHandler.postDelayed(this, delay)
+                sleepTimerMode == "track" -> clearPhraseLoop()
+                else -> seekOnMain(loop.start)
+            }
+        }
+    }
+
+    private fun schedulePhraseBoundary() {
+        if (phraseLoop == null) return
+        mainHandler.removeCallbacks(phraseBoundary)
+        mainHandler.post(phraseBoundary)
+    }
+
+    private fun clearPhraseLoop(rebuildQueue: Boolean = true) {
+        val loop = phraseLoop ?: return
+        phraseLoop = null
+        mainHandler.removeCallbacks(phraseBoundary)
+        currentBaseSpeed = loop.originalSpeed
+        if (isPlayerReady()) {
+            exoPlayer.playbackParameters = PlaybackParameters(currentBaseSpeed)
+            if (rebuildQueue) applyUpcomingQueuePlan()
+        }
+        bridgeListener?.onPhraseLoopEnded(loop.id)
+    }
+
+    fun setPhraseLoop(seq: Int, id: Int, start: Long, end: Long, restart: Boolean, reply: (Boolean) -> Unit) = mainHandler.post {
+        if (!isPlayerReady() || seq != currentTrackSeq || id <= 0) {
+            reply(false)
+        } else if (end == 0L) {
+            if (phraseLoop?.id == id) clearPhraseLoop()
+            reply(true)
+        } else if (start < 0L || end - start < 300L || (!restart && phraseLoop?.id != id) ||
+            (exoPlayer.duration > 0 && start >= exoPlayer.duration) || !exoPlayer.isCurrentMediaItemSeekable) {
+            reply(false)
+        } else {
+            val previous = phraseLoop
+            phraseLoop = PhraseLoop(id, start, end, previous?.originalSpeed ?: currentBaseSpeed)
+            if (previous == null) applyUpcomingQueuePlan()
+            if (restart || exoPlayer.currentPosition !in start until end) seekOnMain(start)
+            schedulePhraseBoundary()
+            reply(true)
+        }
+    }
+
     fun seekTo(positionMs: Long) = mainHandler.post {
-        if (!isPlayerReady()) return@post
+        val loop = phraseLoop
+        if (loop != null && positionMs !in loop.start until loop.end) clearPhraseLoop()
+        seekOnMain(positionMs)
+    }
+
+    private fun seekOnMain(positionMs: Long) {
+        if (!isPlayerReady()) return
         val safePos = positionMs.coerceAtLeast(0L)
         lastPlayingPositionMs = safePos
         pendingNativeSeekTargetMs = safePos
@@ -4560,6 +4648,7 @@ class EchoPlaybackService : MediaLibraryService() {
         currentBaseSpeed = speed.coerceIn(0.5f, 2.0f)
         if (isPlayerReady()) {
             exoPlayer.playbackParameters = PlaybackParameters(currentBaseSpeed)
+            schedulePhraseBoundary()
         }
     }
 
@@ -4649,6 +4738,9 @@ class EchoPlaybackService : MediaLibraryService() {
     fun setVolumeLeveling(enabled: Boolean) = mainHandler.post {
         setLoudnessConfig(enabled, volumeTargetLufs)
     }
+
+    fun readIpodSpectrum(): DoubleArray? =
+        if (isPlayerReady()) activeDeck.dsp.ipodSpectrum.read() else null
 
     fun getLoudnessSnapshot(): PureToneDspAudioProcessor.LoudnessSnapshot {
         return if (isPlayerReady()) {

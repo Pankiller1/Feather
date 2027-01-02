@@ -11,6 +11,7 @@ export function startWheelGesture(
   bounds: Bounds,
   press: (key: WheelKey) => void,
   turn: (steps: number, angle: number | null) => void,
+  seek?: () => void,
 ) {
   const cx = bounds.left + bounds.width / 2;
   const cy = bounds.top + bounds.height / 2;
@@ -21,12 +22,14 @@ export function startWheelGesture(
   let held = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  const volumeKey = key === 'up' || key === 'down';
   function repeat() {
     held = true;
-    press(key);
-    timer = setTimeout(repeat, 130);
+    if (volumeKey) press(key);
+    else seek?.();
+    timer = setTimeout(repeat, volumeKey ? 130 : 400);
   }
-  if (key === 'up' || key === 'down') timer = setTimeout(repeat, 440);
+  if (volumeKey || seek) timer = setTimeout(repeat, 440);
 
   function move(e: Pointer) {
     if (!moved && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < 6) return;

@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, provide, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, provide, reactive, ref, shallowRef, watch } from 'vue';
+import { warmHomeFavorites } from '@/services/playback/homeFavorites';
+import { kugouApi } from '@/services/kugou/kugouEngine';
 import { useStatsStore } from '@/stores/stats';
 import { isAndroidRuntime } from '@/platform/runtime';
+import { echoLocale } from '@/desktop/echo/presentation';
+import { usePhoneEchoArchive } from '@/desktop/echo/archive';
+import { useMonthlyReplayStore } from '@/stores/monthlyReplay';
 import { usePhoneReplay } from '@/stores/phoneReplay';
 import { Icon } from '@iconify/vue';
-import home from '@iconify/icons-tabler/home-2';
-import user from '@iconify/icons-tabler/user';
+import { home, homeSelected, user, userSelected } from './symbols';
 import PhoneOutput from './PhoneOutput.vue';
 import PhoneHome from './PhoneHome.vue';
 import PhoneMine from './PhoneMine.vue';
@@ -31,17 +35,22 @@ import { useAccountsStore } from '@/stores/accounts';
 import { usePlaylistsStore } from '@/stores/playlists';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
-import type { PlaylistSummary } from '@/types/music';
+import type { ArtistSummary, PlaylistSummary } from '@/types/music';
 import PhoneQueue from './PhoneQueue.vue';
 import PhoneSearch from './PhoneSearch.vue';
 import PhonePlayer from './PhonePlayer.vue';
+import moon from '@iconify/icons-tabler/moon';
+import timing from '@iconify/icons-tabler/clock-edit';
+import PhonePlaybackTools from './PhonePlaybackTools.vue';
+import { offsetLabel } from '@/utils/phraseLoop';
 import PhoneQuality from './PhoneQuality.vue';
 import PhoneKaraoke from './PhoneKaraoke.vue';
 import { activeChoice, phoneMotion } from './choice';
 import PhoneSettings from './PhoneSettings.vue';
 import PhoneSongInfo from './PhoneSongInfo.vue';
+import { openSongPage, type SongPage } from './songActions';
 import SongPicture from './SongPicture.vue';
-import { albumArtwork, songArtwork, type SongArtwork } from './songArtwork';
+import { artistArtwork, albumArtwork, songArtwork, type SongArtwork } from './songArtwork';
 import right from '@iconify/icons-tabler/chevron-right';
 
 const props = defineProps<{ version: string; statsReady: boolean }>();
@@ -55,7 +64,9 @@ const current = computed(() => player.currentSong);
 const discovery = useDiscoveryStore();
 const { featured } = discovery;
 const tab = ref<'home' | 'mine'>('home');
-const page = ref<'search' | 'featured'>();
+const page = ref<'search' | 'featured' | 'echo'>();
+const PhoneEchoCards = defineAsyncComponent(() => import('./PhoneEchoCards.vue'));
+const echoCards = ref<InstanceType<typeof PhoneEchoCards>>();
 const active = shallowRef<PlaylistSummary | 'daily'>();
 const preferences = ref<InstanceType<typeof PhoneSettings>>();
 const library = ref<InstanceType<typeof PhoneMine>>();
@@ -65,10 +76,14 @@ const motion = ref(localStorage.getItem('feather.phone.motion') !== 'off');
 const dismissChoice = shallowRef<() => void>();
 provide(activeChoice, dismissChoice);
 provide(phoneMotion, motion);
+provide(echoLocale, 'zh-CN');
 watch(motion, enabled => localStorage.setItem('feather.phone.motion', enabled ? 'on' : 'off'));
-const panel = ref<'queue' | 'output' | 'quality' | 'order' | 'account' | 'settings' | 'karaoke' | 'more' | 'artist' | 'album'>();
+const panel = ref<'queue' | 'output' | 'quality' | 'order' | 'settings' | 'karaoke' | 'timer' | 'offset' | 'more' | 'artist' | 'album'>();
+const liveLyrics = computed(() => (panel.value === 'karaoke' || panel.value === 'offset') && ui.nowPlayingOpen &&
+  ui.nowPlayingMode === 'lyrics' && !ui.addToPlaylistSongs && !ui.loginModalOpen);
+const mixHeight = ref(0);
 const drawerTitles = {
-  output:'音频输出', quality:'播放音质', account:'酷狗音乐', order:'点歌', karaoke:'K 歌', queue:'播放队列',
+  output:'音频输出', quality:'音质与听感', timer:'定时停止', offset:'本曲歌词时间', order:'点歌', karaoke:'K 歌', queue:'播放队列',
 };
 const drawer = computed(() => {
   const key = panel.value;
@@ -76,13 +91,39 @@ const drawer = computed(() => {
 });
 const info = ref<InstanceType<typeof PhoneSongInfo>>();
 const artwork = shallowRef<SongArtwork>();
-const nestedAlbum = shallowRef<SongArtwork>();
+// Keep each artist/album mounted while browsing deeper, including above the song picker.
+type InfoPage = { key:number; kind:SongPage; artwork:SongArtwork };
+const pages = shallowRef<InfoPage[]>([]);
+const profiles = new Map<number, InstanceType<typeof PhoneSongInfo>>();
+function profileRef(key:number, el:unknown) {
+  if (el) profiles.set(key, el as InstanceType<typeof PhoneSongInfo>);
+  else profiles.delete(key);
+}
+const topPage = computed(() => pages.value.at(-1));
+let pageKey = 0;
+function pushInfo(kind:SongPage, data:SongArtwork) {
+  pages.value = [...pages.value, { kind, artwork:data, key:++pageKey }];
+}
+function popInfo(key:number) {
+  if (topPage.value?.key === key) pages.value = pages.value.slice(0,-1);
+}
+provide(openSongPage, (song, kind) => {
+  if (panel.value) pushInfo(kind, songArtwork(song));
+  else {
+    artwork.value = songArtwork(song);
+    panel.value = kind;
+  }
+});
+function openArtist(row: ArtistSummary) {
+  artwork.value = artistArtwork(row);
+  panel.value = 'artist';
+}
 function openSavedAlbum(row: PlaylistSummary) {
   if (!row.collectedAlbumId) return;
   artwork.value = albumArtwork({ id:row.collectedAlbumId, name:row.name, artist:row.creator || '', coverUrl:row.coverUrl });
   panel.value = 'album';
 }
-watch(panel, () => { nestedAlbum.value = undefined; });
+watch(panel, () => { pages.value = []; });
 const menuAnchor = shallowRef<HTMLElement>();
 const menu = ref<HTMLElement>();
 function openSongInfo(button: HTMLElement) {
@@ -118,14 +159,16 @@ watch(menu, (box, _, cleanup) => {
 }, { flush:'post' });
 const lead = computed(() => artwork.value?.artists[0]);
 const detail = ref<InstanceType<typeof PhoneDetail>>();
+const fullPlayer = ref<InstanceType<typeof PhonePlayer>>();
 const darkBar = computed(() => {
+  if (topPage.value) return true;
   if (panel.value === 'artist' || panel.value === 'album') return !info.value?.picking || !!info.value?.palette?.dark;
   if (panel.value === 'settings') return false;
-  return ui.nowPlayingOpen || !!(active.value && detail.value?.palette?.dark);
+  if (ui.nowPlayingOpen && fullPlayer.value?.ipod) return settings.isDark;
+  return !!echoCards.value?.reading || ui.nowPlayingOpen || !!(active.value && detail.value?.palette?.dark);
 });
 watch([darkBar, () => settings.isDark], ([dark]) => settings.applyThemeClass(dark), { immediate: true, flush: 'post' });
 const mix = reactive(useContinuousKaraoke(player));
-const fullPlayer = ref<InstanceType<typeof PhonePlayer>>();
 const miniCover = ref<HTMLElement>();
 const miniProgress = computed(() => Math.min(1, Math.max(0, player.currentTimeMs / (player.durationMs || Infinity))));
 const miniature = ref<HTMLElement>();
@@ -189,9 +232,21 @@ function guardMini(e: MouseEvent) {
   blockTap = false;
 }
 watch([current, panel, () => ui.nowPlayingOpen], resetMini);
+// WebView can keep :focus-visible after a tap. Include menus teleported to body.
+function usePointerFocus() {
+  document.documentElement.classList.remove('phone-keyboard');
+}
+function useKeyboardFocus() {
+  document.documentElement.classList.add('phone-keyboard');
+}
+document.addEventListener('pointerdown', usePointerFocus, true);
+document.addEventListener('keydown', useKeyboardFocus, true);
 window.addEventListener('blur', resetMini);
 onBeforeUnmount(() => {
   resetMini();
+  document.removeEventListener('pointerdown', usePointerFocus, true);
+  document.removeEventListener('keydown', useKeyboardFocus, true);
+  usePointerFocus();
   window.removeEventListener('blur', resetMini);
 });
 function enterPlayer(el: Element) {
@@ -204,6 +259,20 @@ function leavePlayer(el: Element, done: () => void) {
 
 const uid = computed(() => accounts.isLoggedIn ? accounts.activeAccount?.userid || '' : '');
 const replay = usePhoneReplay();
+const archive = usePhoneEchoArchive();
+const clock = useMonthlyReplayStore();
+let rollover: ReturnType<typeof setTimeout>;
+function refreshMonth() {
+  clearTimeout(rollover);
+  clock.refresh();
+  const now = clock.now;
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  rollover = setTimeout(refreshMonth, midnight.getTime() - now.getTime());
+}
+refreshMonth();
+watch(() => props.statsReady, ready => {
+  if (ready) void archive.hydrate();
+}, { immediate:true });
 const stats = useStatsStore();
 async function collectListening() {
   if (props.statsReady && isAndroidRuntime()) {
@@ -215,24 +284,34 @@ const collectTimer = setInterval(() => {
 }, 15000);
 watch(() => player.isPlaying, playing => { if (!playing) void collectListening(); });
 watch(() => props.statsReady, ready => { if (ready) void collectListening(); }, { immediate: true });
+watch(page, value => { if (value === 'echo') void collectListening(); });
 watch(() => props.statsReady && uid.value, user => {
   if (user) void replay.start();
   else replay.stop();
 }, { immediate: true });
 function resumeSync() {
-  if (!document.hidden) void collectListening().then(() => replay.sync());
+  if (document.hidden) return;
+  refreshMonth();
+  void collectListening().then(() => replay.sync());
 }
 document.addEventListener('visibilitychange', resumeSync);
 onBeforeUnmount(() => {
   clearInterval(collectTimer);
+  clearTimeout(rollover);
   document.removeEventListener('visibilitychange', resumeSync);
   replay.stop();
 });
-watch(uid, id => {
+watch(uid, (id, _, cleanup) => {
+  if (panel.value === 'artist' || panel.value === 'album' || panel.value === 'order') panel.value = undefined;
   active.value = undefined;
   page.value = undefined;
   discovery.start(id);
-  if (id) void lists.fetchPlaylists(true);
+  if (!id) return;
+  let activeAccount = true;
+  cleanup(() => { activeAccount = false; });
+  const initial = player.cloudFavoriteSongs;
+  void lists.fetchPlaylists(true).then(rows =>
+    warmHomeFavorites(rows, kugouApi, player, initial, () => activeAccount && uid.value === id));
 }, { immediate: true });
 
 let anchor: HTMLElement | null;
@@ -267,9 +346,10 @@ function scroll(event: Event) {
   if (el === visiblePage()) updateDock(el);
 }
 watch([tab, page, active], () => updateDock(), { flush: 'post' });
-watch(current, song => {
+watch(current, (song, previous) => {
+  if (song?.id !== previous?.id && (panel.value === 'more' || panel.value === 'offset')) panel.value = undefined;
   if (!song) {
-    if (panel.value !== 'account' && panel.value !== 'settings') panel.value = undefined;
+    if (panel.value !== 'settings') panel.value = undefined;
     ui.nowPlayingOpen = false;
   }
 });
@@ -284,17 +364,23 @@ function back() {
   if (accounts.pendingChallenge) { accounts.resolveVerification(false); return true; }
   if (ui.addToPlaylistSongs || ui.loginModalOpen) return false;
   if (dismissChoice.value) { dismissChoice.value(); return true; }
-  if (nestedAlbum.value) { nestedAlbum.value = undefined; return true; }
+  if (topPage.value) {
+    const key = topPage.value.key;
+    if (!profiles.get(key)?.back()) popInfo(key);
+    return true;
+  }
   if (panel.value === 'queue' && queuePanel.value?.back()) return true;
   if (panel.value === 'order') panel.value = 'queue';
   else if (panel.value === 'artist' && info.value?.back()) return true;
   else if (panel.value === 'settings' && preferences.value?.back()) return true;
   else if (panel.value) panel.value = undefined;
   else if (ui.nowPlayingOpen) {
-    if (ui.nowPlayingMode === 'lyrics') ui.nowPlayingMode = 'cover';
+    if (fullPlayer.value?.ipod) fullPlayer.value.switchIpod(false);
+    else if (ui.nowPlayingMode === 'lyrics') ui.nowPlayingMode = 'cover';
     else if (fullPlayer.value) fullPlayer.value.close();
     else ui.nowPlayingOpen = false;
-  } else if (active.value) active.value = undefined;
+  } else if (active.value) { if (!detail.value?.back()) active.value = undefined; }
+  else if (page.value === 'echo' && echoCards.value?.back()) return true;
   else if (page.value) page.value = undefined;
   else if (tab.value === 'mine') {
     if (!library.value?.back()) tab.value = 'home';
@@ -305,16 +391,18 @@ defineExpose({ back });
 </script>
 
 <template>
-  <main ref="shell" :inert="!!dismissChoice || !!ui.addToPlaylistSongs || ui.loginModalOpen || !!accounts.pendingChallenge" class="phone" :style="{ '--foot': active && detail?.palette?.style['--bg-canvas'] || undefined }" :class="{ populated: current, reduce: !motion }" @scroll.capture="scroll"
+  <main ref="shell" :inert="!!dismissChoice || !!ui.addToPlaylistSongs || ui.loginModalOpen || !!accounts.pendingChallenge" class="phone" :style="{ ...glass, '--foot': active && detail?.palette?.style['--bg-canvas'] || undefined }" :class="{ populated: current, reduce: !motion, frost: settings.liquidGlassPreset === 'frosted' }" @scroll.capture="scroll"
     @pointerdown.capture="blockTap = false" @click.capture="guardMini">
     <div class="base" :inert="!!(active || page || panel || ui.nowPlayingOpen)">
       <PhoneHome v-show="tab === 'home'" @search="page = 'search'"
         @featured="page = 'featured'" @daily="source => open('daily',source)" @open="open" />
-      <PhoneMine @album="openSavedAlbum" v-show="tab === 'mine'" ref="library" :key="uid" @account="panel = 'account'"
-        @open="open" @settings="panel = 'settings'" />
+      <PhoneMine @album="openSavedAlbum" v-show="tab === 'mine'" ref="library" :key="uid" :visible="tab === 'mine'" @artist="openArtist"
+        @open="open" @echo="page = 'echo'" @settings="panel = 'settings'" />
     </div>
     <Transition name="push">
-      <section v-if="page" class="phone-page subpage" :inert="!!(active || panel || ui.nowPlayingOpen)">
+      <PhoneEchoCards v-if="page === 'echo'" ref="echoCards" :ready="statsReady && archive.ready" :motion="motion" :inert="!!(panel || ui.nowPlayingOpen)"
+        @close="page = undefined" />
+      <section v-else-if="page" class="phone-page subpage" :inert="!!(active || panel || ui.nowPlayingOpen)">
         <PhoneSearch v-if="page === 'search'" @close="page = undefined" @open="open" />
         <template v-else>
           <header>
@@ -332,7 +420,7 @@ defineExpose({ back });
     <Transition name="expand" @enter="el => moveList(el)" @leave="el => moveList(el,true)">
       <PhoneDetail ref="detail" v-if="active" :playlist="active" @close="active = undefined" :inert="!!(panel || ui.nowPlayingOpen)" />
     </Transition>
-    <div class="dock" :style="glass" :class="{ compact, frosted: settings.liquidGlassPreset === 'frosted' }" :inert="!!(ui.nowPlayingOpen || panel)">
+    <div class="dock" :class="{ compact, frosted: settings.liquidGlassPreset === 'frosted' }" :inert="!!(ui.nowPlayingOpen || panel || page === 'echo')">
       <div v-if="current" ref="miniature" class="mini" @pointerdown="pressMini" @pointermove="moveMini"
         @pointerup="finishMini" @pointercancel="resetMini" @lostpointercapture="e => { if (pointer === e.pointerId) resetMini(); }"
         @contextmenu.prevent>
@@ -348,21 +436,21 @@ defineExpose({ back });
         <button class="mini-mic" aria-label="K 歌" :aria-pressed="mix.enabled" @click="panel = 'karaoke'"><Icon :icon="mic" /></button>
       </div>
       <nav aria-label="主导航" :class="{ 'mine-active':tab === 'mine' }">
-        <button aria-label="首页" :aria-pressed="tab === 'home'" @click="navigate('home')"><Icon :icon="home" /><span>首页</span></button>
-        <button aria-label="我的" :aria-pressed="tab === 'mine'" @click="navigate('mine')"><Icon :icon="user" /><span>我的</span></button>
+        <button aria-label="首页" :aria-pressed="tab === 'home'" @click="navigate('home')"><Icon :icon="tab === 'home' ? homeSelected : home" /><span>首页</span></button>
+        <button aria-label="我的" :aria-pressed="tab === 'mine'" @click="navigate('mine')"><Icon :icon="tab === 'mine' ? userSelected : user" /><span>我的</span></button>
       </nav>
     </div>
     <Transition :css="false" @enter="enterPlayer" @leave="leavePlayer">
       <PhonePlayer ref="fullPlayer" v-if="current && ui.nowPlayingOpen" :singing="mix.enabled" :motion="motion" :covered="!!panel || !!ui.addToPlaylistSongs" @more="openSongInfo" @output="panel = 'output'"
-        :mini-cover="miniCover" @sing="panel = 'karaoke'" @queue="panel = 'queue'" @quality="panel = 'quality'" />
+        :live-lyrics="liveLyrics" :mix-height="mixHeight" :mini-cover="miniCover" @sing="panel = 'karaoke'" @queue="panel = 'queue'" @quality="panel = 'quality'" />
     </Transition>
     <Transition name="panel">
       <PhoneSettings :version="version" ref="preferences" v-model:motion="motion" v-if="panel === 'settings'" @close="panel = undefined" />
       <PhoneSongInfo v-else-if="artwork && (panel === 'artist' || panel === 'album')" ref="info"
-        :kind="panel" :artwork="artwork" @close="panel = undefined" :inert="!!nestedAlbum"
-        @album="nestedAlbum = albumArtwork($event)" />
+        :kind="panel" :artwork="artwork" @follow="library?.follow($event)" @close="panel = undefined" :inert="!!topPage"
+        @album="pushInfo('album', albumArtwork($event))" />
       <div v-else-if="panel === 'more' && artwork" class="menu-layer" @click.self="panel = undefined" @keydown.esc="panel = undefined">
-        <div ref="menu" role="dialog" tabindex="-1" aria-label="歌曲信息" class="song-links" :style="glass"
+        <div ref="menu" role="dialog" tabindex="-1" aria-label="歌曲信息与播放工具" class="song-links"
           :class="{ frosted:settings.liquidGlassPreset === 'frosted' }">
             <button @click="panel = 'artist'">
               <SongPicture class="portrait" :image="lead?.entry.avatar" :alternative="lead?.entry.alternative"
@@ -373,31 +461,35 @@ defineExpose({ back });
               <SongPicture :image="artwork.album.image" :alternative="artwork.song.coverUrl" :name="artwork.album.name" />
               <span class="name"><b>查看专辑</b><small>{{ artwork.album.name }}</small></span><Icon :icon="right" />
             </button>
+            <button class="tool" @click="panel = 'timer'">
+              <Icon :icon="moon" />定时停止<small>{{ player.sleepTimerBadge || '未开启' }}</small><Icon :icon="right" />
+            </button>
+            <button class="tool" :disabled="!player.songOffsetKey" @click="ui.nowPlayingMode = 'lyrics'; panel = 'offset'">
+              <Icon :icon="timing" />歌词时间<small>{{ offsetLabel(player.songOffset) }}</small><Icon :icon="right" />
+            </button>
         </div>
       </div>
     </Transition>
     <Transition name="lg-modal" appear>
-      <PhoneSheet v-if="drawer" :title="drawerTitles[drawer]" :queue="drawer === 'queue'" :order="drawer === 'order'"
+      <PhoneSheet v-if="drawer" :inert="!!topPage" :live-lyrics="liveLyrics" @height="mixHeight = $event" :title="drawerTitles[drawer]" :queue="drawer === 'queue'" :order="drawer === 'order'"
         class="shade" @close="panel = undefined">
         <template #action>
           <button v-if="panel === 'queue'" class="order" @click="panel = 'order'">点歌</button>
         </template>
         <PhoneOutput v-if="panel === 'output'" />
+        <PhonePlaybackTools v-else-if="panel === 'timer' || panel === 'offset'" :tool="panel" @close="panel = undefined" />
         <PhoneQuality v-else-if="panel === 'quality'" @close="panel = undefined" />
         <PhoneKaraoke v-else-if="panel === 'karaoke'" :mix="mix" />
-        <div v-else-if="panel === 'account'" class="profile">
-          <b>{{ accounts.activeAccount?.nickname }}</b>
-          <button @click="panel = undefined; ui.loginModalOpen = true">登录其他账号</button>
-          <button v-if="accounts.activeAccount" @click="accounts.removeAccount(accounts.activeAccount.userid); panel = undefined">退出当前账号</button>
-        </div>
         <PhoneSearch v-else-if="panel === 'order'" picker @close="panel = 'queue'" />
         <PhoneQueue v-else ref="queuePanel" @select="selectQueue" />
       </PhoneSheet>
     </Transition>
-    <Transition name="panel">
-      <PhoneSongInfo v-if="nestedAlbum" kind="album" :artwork="nestedAlbum"
-        @close="nestedAlbum = undefined" @playing="panel = undefined" />
-    </Transition>
+    <TransitionGroup name="panel">
+      <PhoneSongInfo v-for="entry in pages" :key="entry.key" :kind="entry.kind" :artwork="entry.artwork"
+        :ref="el => profileRef(entry.key, el)"
+        :inert="entry !== topPage" @follow="library?.follow($event)" @album="pushInfo('album', albumArtwork($event))"
+        @close="popInfo(entry.key)" @playing="panel = undefined" />
+    </TransitionGroup>
   </main>
 </template>
 
@@ -418,9 +510,12 @@ defineExpose({ back });
 .phone :deep(.section-title > svg) { color:var(--text-secondary); font-size:18px; }
 .phone :deep(.phone-note) { display:block; text-align:center; font-size:14px; width:100%; padding:20px 0; color:var(--text-secondary); }
 .phone :deep(.phone-page *::-webkit-scrollbar),.phone :deep(.phone-page::-webkit-scrollbar) { display:none; }
-.subpage { background:var(--bg-canvas); box-shadow:0 0 0 100vw var(--bg-canvas); }
+.subpage { isolation:isolate; background:var(--bg-canvas); box-shadow:0 0 0 100vw var(--bg-canvas); }
 .phone::after,.base::before { content:''; position:absolute; inset:auto 0 0; height:calc(var(--safe-bottom) + 28px); background:linear-gradient(to top,var(--foot,var(--bg-canvas)) var(--safe-bottom),transparent); pointer-events:none; z-index:1; }
 .base::before { inset:0 0 auto; height:var(--safe-top); background:var(--bg-canvas); }
+@supports (backdrop-filter:blur(1px)) {
+  .base::before { background:transparent; backdrop-filter:blur(12px); }
+}
 .base { isolation:isolate; }
 .phone { --ink:var(--accent); }
 @supports (color:color-mix(in srgb,red,blue)) {
@@ -448,7 +543,7 @@ h2 { font-weight:680; font-size:20px; letter-spacing:-.6px; }
 .name small { font-size:13px; margin-top:4px; color:var(--text-secondary); }
 
 .dock { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--safe-bottom) + 11px); width:calc(100% - 28px); max-width:520px; height:0; z-index:2; transition:opacity .2s; }
-.phone:has(.phone-page input:focus) .dock { opacity:0; visibility:hidden; }
+.phone:has(.phone-page input:focus,.detail header input:focus) .dock { opacity:0; visibility:hidden; }
 .dock { --side:56px; --gap:8px; --space:calc(var(--side) + var(--gap)); }
 .mini,nav::before { position:absolute; border:1px solid var(--hairline); background:var(--bg-card); background:color-mix(in srgb, var(--bg-canvas) 95%, transparent); box-shadow:var(--pill-shadow),0 2px 12px #1412230a; border-radius:36px; }
 .mini,.mini button { touch-action:none; user-select:none; -webkit-touch-callout:none; }
@@ -518,12 +613,12 @@ nav span { font-size:14px; font-weight:620; width:36px; white-space:nowrap; text
 .song-links button:focus-visible { outline:none; background:rgba(var(--accent-rgb),.14); border-radius:16px; }
 .song-links button { display:flex; align-items:center; width:100%; height:72px; gap:14px; text-align:left; }
 .song-links button + button { border-top:1px solid var(--hairline); }
+.song-links .tool { height:55px; gap:8px; font-size:15px; font-weight:550; }
+.tool svg:first-child { width:40px; font-size:21px; }
+.tool small { margin-left:auto; color:var(--text-secondary); font-size:13px; font-weight:450; font-variant-numeric:tabular-nums; }
 .song-links .picture { flex:none; width:48px; height:48px; font-size:19px; border-radius:10px; }
 .song-links .portrait { border-radius:50%; }
 .song-links svg:last-child { font-size:17px; color:var(--text-tertiary); }
-.profile { display:grid; gap:18px; padding-bottom:14px; }
-.profile button { height:43px; border-radius:14px; background:var(--bg-subtle); }
-
 .phone.reduce :deep(*) { animation:none !important; transition:none !important; }
 @media (prefers-reduced-motion:reduce) {
   .phone :deep(*) { animation:none !important; transition:none !important; }

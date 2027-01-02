@@ -707,10 +707,11 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     if (firstCover) {
       recordPlaylistCoversFromSongs(cacheKey, validSongs);
     }
-    // Don't copy the source playlist's file IDs or timestamps into favorites.
-    const entries = playlist.isFavorite
-      ? validSongs.map(s => ({ ...s, fileId: undefined, addedAt: Math.floor(now / 1000) }))
-      : validSongs;
+    // File IDs identify membership in the source playlist, never the destination.
+    const entries = validSongs.map(s => ({
+      ...s, fileId: undefined,
+      ...(playlist.isFavorite ? { addedAt: Math.floor(now / 1000) } : {}),
+    }));
     await prependSongsToPlaylistSnapshot(cacheKey, entries);
     if (!isActive(account)) return 0;
     if (playlist.isFavorite) {
@@ -751,7 +752,10 @@ export const usePlaylistsStore = defineStore('playlists', () => {
 
     for (let i = 0; i < fileIds.length; i += 50) {
       const chunk = fileIds.slice(i, i + 50);
-      await kugouApi.removeTracksFromPlaylist(targetListId, chunk);
+      const result = await kugouApi.removeTracksFromPlaylist(targetListId, chunk);
+      if (!result || result.status >= 400 || Number(result.body?.status ?? 1) === 0) {
+        throw new Error('移出歌曲失败');
+      }
       if (!isActive(account)) return 0;
     }
 

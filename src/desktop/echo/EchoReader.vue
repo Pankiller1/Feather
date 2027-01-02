@@ -6,7 +6,6 @@ import next from '@iconify/icons-tabler/chevron-right';
 import x from '@iconify/icons-tabler/x';
 import back from '@iconify/icons-tabler/arrow-back-up';
 import EchoLeaf from './EchoLeaf.vue';
-import DesktopReplayPeriod from '../components/DesktopReplayPeriod.vue';
 import { travelFrames, turnFrames } from './motion';
 import { useEchoText, pad } from './presentation';
 import type { EchoEdition } from './report';
@@ -15,7 +14,7 @@ import { theme } from './art';
 
 const props = defineProps<{
   edition: EchoEdition; sample: boolean; catalog: ReturnType<typeof useReplayCatalog>;
-  cover: string; origin: HTMLElement; start: number; nested: boolean;
+  cover: string; origin: HTMLElement; start: number; nested: boolean; phone?: boolean; motion?: boolean;
 }>();
 const emit = defineEmits<{ close: []; month: [id: string]; back: [] }>();
 const { t, tr, title, name } = useEchoText();
@@ -31,7 +30,7 @@ let queuedClose = false;
 let disposed = false;
 let touch: { x: number; y: number } | undefined;
 let wheelTime = 0;
-const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches || !deck.value?.animate;
+const reduced = () => (props.phone && !props.motion) || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !deck.value?.animate;
 
 async function move(closingDeck: boolean, duration: number, spin: boolean) {
   if (!deck.value || !overlay.value || reduced()) return;
@@ -56,7 +55,7 @@ async function fold(target: number, rewind = false, cadence = 0) {
   const animations: Animation[] = [];
   for (const [i,layer] of turns.value.entries()) {
     const sheet = deck.value.querySelector<HTMLElement>('[data-sheet="'+layer+'"]')!;
-    const opts: KeyframeAnimationOptions = {duration:rewind?300:760, delay:i*cadence, fill:'both'};
+    const opts: KeyframeAnimationOptions = {duration:rewind?300:props.phone?490:760, delay:i*cadence, fill:'both'};
     animations.push(sheet.animate(frames.map(({offset, transform, zIndex}) =>
       ({offset, transform, zIndex:zIndex==='2'?String(20-i):'0'})),opts));
     const light = frames.map(f => ({offset:f.offset,opacity:f.light}));
@@ -85,6 +84,12 @@ async function close() {
   if (busy.value) { queuedClose = true; return; }
   closing = true;
   busy.value = true;
+  if (props.phone) {
+    if (props.nested) return emit('back');
+    await move(true,240,false);
+    if (!disposed) emit('close');
+    return;
+  }
   if (props.nested) props.origin.scrollIntoView({block:'nearest',behavior:'instant'});
   const depth = index.value;
   const cadence = Math.min(155,Math.max(112,Math.round(630/Math.max(1,depth))));
@@ -92,7 +97,9 @@ async function close() {
   await Promise.all([move(true,duration,!depth), depth ? fold(0,true,cadence) : null]);
   if (!disposed) emit('close');
 }
+defineExpose({ close });
 function key(e: KeyboardEvent) {
+  if (props.phone && overlay.value?.closest('[inert]')) return;
   if (e.altKey || e.metaKey || e.ctrlKey) return;
   if (e.key==='Tab') {
     const buttons = Array.from(overlay.value!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')).filter(b=>!b.closest('[inert]'));
@@ -133,19 +140,19 @@ function tap(e: MouseEvent) {
 onMounted(async () => {
   document.addEventListener('keydown',key,true);
   overlay.value?.focus({preventScroll:true});
-  if (!props.nested && !props.start) await move(false,770,true);
+  if (!props.nested && !props.start) await move(false,props.phone?300:770,!props.phone);
   idle();
 });
 onBeforeUnmount(() => {
   disposed=true;
   document.removeEventListener('keydown',key,true);
-  overlay.value?.getAnimations({subtree:true}).forEach(a=>a.cancel());
+  overlay.value?.getAnimations?.({subtree:true}).forEach(a=>a.cancel());
 });
 </script>
 
 <template>
-  <Teleport to="body">
-    <div ref="overlay" class="echo-viewer" :class="{moving:busy}" role="dialog" aria-modal="true" :aria-label="name(edition.id)" tabindex="-1"
+  <Teleport to="body" :disabled="phone">
+    <div ref="overlay" class="echo-viewer" :class="{moving:busy,handset:phone}" role="dialog" aria-modal="true" :aria-label="name(edition.id)" tabindex="-1"
       :style="{'--echo-paper':palette.paper,'--echo-bg':palette.bg,'--echo-ink':palette.ink,'--echo-accent':palette.accent}"
       @wheel="wheel">
       <div class="shade" @click="close"></div>
@@ -156,7 +163,7 @@ onBeforeUnmount(() => {
       <div class="stage">
         <button class="round" type="button" :disabled="busy || !index" :aria-label="tr('上一页','上一頁','Previous page')" @click="turn(index-1)"><Icon :icon="previous" /></button>
         <div ref="deck" class="deck" :class="{still:!busy, reverse:turns[0]<index}" @click="tap"
-          @touchstart.passive="touch={x:$event.touches[0].clientX,y:$event.touches[0].clientY}" @touchend="swipe">
+          @touchcancel="touch=undefined" @touchstart.passive="touch=$event.touches.length===1?{x:$event.touches[0].clientX,y:$event.touches[0].clientY}:undefined" @touchend="swipe">
           <div v-for="layer in [index,...turns]" :key="layer" :data-sheet="layer" class="sheet"
             :inert="busy || layer!==index" :aria-hidden="layer!==index" :class="{departing:layer!==index}">
             <div class="print">
@@ -168,7 +175,7 @@ onBeforeUnmount(() => {
         </div>
         <button class="round" type="button" :disabled="busy || index===last" :aria-label="tr('下一页','下一頁','Next page')" @click="turn(index+1)"><Icon :icon="next" /></button>
       </div>
-      <DesktopReplayPeriod v-if="index===last && !sample && !busy" :edition="edition" :catalog="catalog" :cover="cover" />
+      <slot v-if="index===last && !sample && !busy" />
       <nav :aria-label="name(edition.id)" :class="{above:index===last && !sample}">
         <span v-if="sample">{{ tr('示例','範例','Demo') }}</span>
         <span aria-live="polite">{{ pad(index+1) }} / {{ pad(last+1) }}</span>
@@ -208,4 +215,22 @@ nav button i { width:6px; height:6px; border-radius:8px; background:#ffffff66; }
 nav button[aria-current] i { width:14px; background:white; }
 .round:enabled:hover,.return:hover,nav button:hover i { background:#ffffff55; }
 @media (max-width:660px) { .return { left:8px; font-size:0; padding:8px; gap:0; } .return svg { font-size:20px; } .exit { right:8px; } }
+.handset { position:absolute; padding:var(--safe-top) 0 var(--safe-bottom); }
+.handset .shade { background:#181920; backdrop-filter:none; }
+.handset .sheet { contain:paint; }
+.handset .stage>.round { display:none; }
+.handset .deck { width:min(calc(100vw - 28px),calc((100vh - var(--safe-top) - var(--safe-bottom) - 130px) * .5625)); }
+.handset .exit,.handset .return { top:calc(var(--safe-top) + 9px); }
+.handset .exit { right:14px; }
+.handset nav { bottom:var(--safe-bottom); height:58px; }
+.handset nav.above { top:var(--safe-top); bottom:auto; }
+.handset nav button { width:min(5vw,20px); height:40px; }
+.handset nav.above button { width:min(3.6vw,18px); }
+.handset nav span { padding-right:6px; }
+@media (orientation:landscape) {
+  .handset .deck { width:calc((100vh - var(--safe-top) - var(--safe-bottom) - 76px) * .5625); }
+  .handset .stage { margin-bottom:50px; }
+  .handset nav { height:50px; }
+  .handset nav.above { display:none; }
+}
 </style>

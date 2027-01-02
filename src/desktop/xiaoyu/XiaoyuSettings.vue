@@ -18,6 +18,7 @@ const sizeOptions = computed(() => [
 ].map((label, i) => ({ id: String(sizes[i]), label })));
 const options = computed(() => [
   ['alwaysOnTop', tr('始终置顶', '永遠置頂', 'Always on top')],
+  ['announce', tr('飞羽报幕', '飛羽報幕', 'Feather announcements')],
   ['quiet', tr('安静模式', '安靜模式', 'Quiet mode')],
   ['clickThrough', tr('鼠标穿透', '滑鼠穿透', 'Click-through')],
   ['autoHide', tr('全屏或沉浸时隐藏', '全螢幕或沉浸時隱藏', 'Hide in fullscreen or on stage')],
@@ -58,7 +59,8 @@ async function reset() {
           <button type="button" role="switch" class="dt-switch" :class="{ 'is-on': pet[id] }"
             :aria-checked="pet[id]" :aria-label="label" @click="pet[id] = !pet[id]"><span class="dt-switch-thumb" /></button>
         </div>
-        <p v-if="pet.quiet">{{ tr('安静时只保留轻微动作，不会自己跳动。', '安靜時只保留輕微動作，不會自己跳動。', 'Quiet mode keeps movements small and disables spontaneous hops.') }}</p>
+        <p v-if="pet.announce && !pet.quiet">{{ tr('切歌时，小羽会拔下一根羽毛，展示歌名和歌手。默认显示 3 秒，长文字滚动时会自动延长。', '切歌時，小羽會拔下一根羽毛，顯示歌名和歌手。預設顯示 3 秒，長文字捲動時會自動延長。', 'When the track changes, Xiaoyu plucks a feather to show the title and artist for 3 seconds, or longer when the text scrolls.') }}</p>
+        <p v-if="pet.quiet">{{ tr('安静时只保留轻微动作，暂停跳动和报幕。', '安靜時只保留輕微動作，暫停跳動和報幕。', 'Quiet mode keeps movements small and disables hops and announcements.') }}</p>
       </div>
     </template>
   </div>

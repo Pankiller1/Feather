@@ -1,6 +1,6 @@
 // Called after build-dmg.sh has identified exactly one fresh Tauri image.
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readdirSync, realpathSync, renameSync, unlinkSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,14 +8,18 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const target = join(root, 'src-tauri/target');
 const output = join(target, 'release/bundle/dmg');
 const source = resolve(process.argv[2]);
-const destination = join(root, 'Feather.dmg');
+const { version } = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8'));
+if (!/^\d[\w.+-]*$/.test(version) || !source.startsWith(join(output, 'Feather_' + version + '_'))) {
+  throw new Error('Feather DMG 版本不匹配，保留旧包。');
+}
+const destination = join(root, `Feather-${version}.dmg`);
 
 if (dirname(source) !== output || realpathSync(source) !== source || !lstatSync(source).isFile() ||
     !/\/Feather_[0-9][^/]*\.dmg$/.test(source)) {
   throw new Error('无法确认 Feather DMG 来源，保留旧包。');
 }
 if (lstatSync(destination, { throwIfNoEntry: false })?.isFile() === false) {
-  throw new Error('根目录 Feather.dmg 不是普通文件，停止替换。');
+  throw new Error('目标 DMG 不是普通文件，停止替换。');
 }
 execFileSync('hdiutil', ['verify', source], { stdio: 'inherit' });
 

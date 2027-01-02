@@ -23,6 +23,8 @@ struct Anchor {
 pub struct Config {
     enabled: bool,
     hidden: bool,
+    #[serde(default)]
+    announce: bool,
     always_on_top: bool,
     click_through: bool,
     size: u16,
@@ -95,6 +97,11 @@ pub async fn echo_sys_xiaoyu_configure(
 ) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Main window required".into());
+    }
+    if !config.enabled || !config.announce {
+        if let Some(overlay) = app.get_webview_window(FEATHER) {
+            let _ = overlay.destroy();
+        }
     }
     let existing = app.get_webview_window(LABEL);
     if !config.enabled {
@@ -171,6 +178,14 @@ pub async fn echo_sys_xiaoyu_configure(
         .map_err(|e| e.to_string())?;
     win.set_ignore_cursor_events(config.click_through)
         .map_err(|e| e.to_string())?;
+    if config.announce {
+        // A failed overlay must never prevent the companion from opening.
+        if let Ok(overlay) = feather_window(&app, config.always_on_top) {
+            if config.hidden || (old.width - w).abs() > 1. {
+                let _ = overlay.hide();
+            }
+        }
+    }
     if config.hidden {
         win.hide()
     } else if new || !win.is_visible().unwrap_or(false) {
@@ -179,6 +194,86 @@ pub async fn echo_sys_xiaoyu_configure(
         Ok(())
     }
     .map_err(|e| e.to_string())
+}
+
+const FEATHER: &str = "xiaoyu-feather";
+const WIDTH: f64 = 304.;
+const HEIGHT: f64 = 332.;
+
+fn feather_window(app: &AppHandle, top: bool) -> tauri::Result<WebviewWindow> {
+    if let Some(win) = app.get_webview_window(FEATHER) {
+        win.set_always_on_top(top)?;
+        return Ok(win);
+    }
+    let win = WebviewWindowBuilder::new(
+        app,
+        FEATHER,
+        WebviewUrl::App("index.html?window=xiaoyu-feather".into()),
+    )
+    .title("Feather · 飞羽报幕")
+    .inner_size(WIDTH, HEIGHT)
+    .decorations(false)
+    .resizable(false)
+    .transparent(true)
+    .background_color(tauri::window::Color(0, 0, 0, 0))
+    .shadow(false)
+    .skip_taskbar(true)
+    .always_on_top(top)
+    .focused(false)
+    .focusable(false)
+    .visible(false)
+    .disable_drag_drop_handler()
+    .build()?;
+    win.set_ignore_cursor_events(true)?;
+    Ok(win)
+}
+
+// Keep the wing origin in overlay coordinates even when the screen edge
+// pushes the feather sideways or the available space is below the pet.
+fn flight_rect((x, y, w, h): Rect, (mx, my, mw, _): Rect) -> (f64, f64, f64, f64, bool) {
+    let below = y - my < 104.;
+    let left = (x + w * 166. / 360. - WIDTH / 2.).clamp(mx, (mx + mw - WIDTH).max(mx));
+    let top = if below {
+        y + h + 104. - HEIGHT
+    } else {
+        y - 104.
+    };
+    (left, top, x + w * 0.80 - left, y + h * 0.58 - top, below)
+}
+
+#[tauri::command]
+pub fn echo_sys_xiaoyu_feather(
+    app: AppHandle,
+    window: WebviewWindow,
+    show: bool,
+) -> Result<(f64, f64, bool), String> {
+    if window.label() != LABEL {
+        return Err("Companion required".into());
+    }
+    let overlay = app.get_webview_window(FEATHER).ok_or("No feather")?;
+    if !show || !window.is_visible().unwrap_or(false) {
+        overlay.hide().map_err(|e| e.to_string())?;
+        return Ok((0., 0., false));
+    }
+    let monitor = window
+        .current_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or("No display")?;
+    let scale = monitor.scale_factor();
+    let p = window
+        .outer_position()
+        .map_err(|e| e.to_string())?
+        .to_logical::<f64>(scale);
+    let s = window
+        .inner_size()
+        .map_err(|e| e.to_string())?
+        .to_logical::<f64>(scale);
+    let (left, top, x, y, below) = flight_rect((p.x, p.y, s.width, s.height), work_area(&monitor));
+    overlay
+        .set_position(LogicalPosition::new(left, top))
+        .map_err(|e| e.to_string())?;
+    overlay.show().map_err(|e| e.to_string())?;
+    Ok((x, y, below))
 }
 
 #[tauri::command]
@@ -230,6 +325,9 @@ pub fn echo_sys_xiaoyu_drag(
 
 #[tauri::command]
 pub async fn echo_sys_xiaoyu_reset(app: AppHandle) -> Result<(), String> {
+    if let Some(overlay) = app.get_webview_window(FEATHER) {
+        let _ = overlay.hide();
+    }
     app.state::<Arc<StorageState>>().kv_delete(KEY)?;
     if let Some(win) = app.get_webview_window(LABEL) {
         let scale = win.scale_factor().map_err(|e| e.to_string())?;
@@ -285,6 +383,19 @@ pub async fn echo_sys_xiaoyu_fullscreen(app: AppHandle) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn flight_stays_on_display_and_starts_at_wing() {
+        let screen = (-1440., 24., 1440., 876.);
+        let (left, top, x, y, below) = flight_rect((-1440., 24., 192., 160.), screen);
+        assert!(below);
+        assert_eq!(left, -1440.);
+        assert_eq!(left + x, -1440. + 192. * 0.8);
+        assert!((top + y - (24. + 160. * 0.58)).abs() < 0.01);
+        let (left, top, _, _, below) = flight_rect((-192., 740., 192., 160.), screen);
+        assert!(!below);
+        assert_eq!(left + WIDTH, 0.);
+        assert_eq!(top, 636.);
+    }
     #[test]
     fn size_changes_keep_the_feet_on_the_same_perch() {
         let screen = (0., 28., 1512., 890.);

@@ -199,8 +199,8 @@ describe('MELUNE v2.8.3-beta.3 — Flagship Cloud Disk + Android TV 10-Foot Shel
     const cargo = fs.readFileSync(path.join(ROOT, 'src-tauri/Cargo.toml'), 'utf8');
 
     expect(FALLBACK_APP_VERSION).toBe(pkg.version);
-    expect(gradle).toContain('versionCode 86');
-    expect(gradle).toContain('versionName "1.3.1"');
+    expect(gradle).toContain('versionCode 87');
+    expect(gradle).toContain('versionName "1.3.2"');
     expect(tauri.version).toBe(pkg.version);
     expect(cargo).toContain(`version = "${pkg.version}"`);
     expect(compareSemver('2.8.3-beta.3', '2.8.3-beta.2')).toBeGreaterThan(0);

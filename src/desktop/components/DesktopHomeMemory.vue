@@ -4,7 +4,7 @@ import { Icon } from '@iconify/vue';
 import iconHistory from '@iconify/icons-tabler/history';
 import iconPlay from '@iconify/icons-tabler/player-play-filled';
 import { useDesktopText } from '../desktopText';
-import type { HomeMemory } from '../homeRecommendations';
+import type { HomeMemory } from '@/utils/homeRecommendations';
 import DesktopSmartImage from './DesktopSmartImage.vue';
 
 const props = defineProps<{ memory: HomeMemory }>();

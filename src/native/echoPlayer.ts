@@ -331,6 +331,7 @@ export interface EchoPlayerPluginInterface {
   clearSleepTimer(): Promise<void>;
   getSleepTimerState(): Promise<{ mode: string; remainingMs: number }>;
   stop(): Promise<void>;
+  setPhraseLoop(options: { trackSeq: number; id: number; startMs: number; endMs: number; restart: boolean }): Promise<void>;
   seek(options: { positionMs: number }): Promise<void>;
   setVolume(options: { volume: number }): Promise<void>;
   setSpeed(options: { speed: number }): Promise<void>;
@@ -403,6 +404,7 @@ export interface EchoPlayerPluginInterface {
   isTrackCached(options: { cacheKey: string }): Promise<{ cached: boolean }>;
   removeCachedTrack(options: { cacheKey: string }): Promise<{ removed: boolean }>;
   clearAudioCache(): Promise<{ cleared: boolean }>;
+  readIpodSpectrum(): Promise<{ bands: number[] }>;
   getState(): Promise<PlayerStateSnapshot>;
   getPlaybackDiagnostics(): Promise<PlaybackDiagnosticsReport>;
   clearPlaybackDiagnostics(): Promise<{ cleared: boolean }>;
@@ -427,6 +429,7 @@ export interface EchoPlayerPluginInterface {
     eventName: 'loudnessStats',
     listener: (ev: LoudnessStatsEvent) => void,
   ): Promise<PluginListenerHandle>;
+  addListener(eventName: 'phraseLoopEnded', listener: (ev: { id: number }) => void): Promise<PluginListenerHandle>;
   addListener(
     eventName: 'sleepTimerEnded',
     listener: (ev: { mode: string }) => void,
@@ -662,6 +665,9 @@ export const androidKaraokeBridge = {
 };
 
 export const echoPlayer = {
+  async readIpodSpectrum() {
+    return (await EchoPlayerNative.readIpodSpectrum()).bands;
+  },
   async load(options: Parameters<EchoPlayerPluginInterface['load']>[0]) {
     if (isDesktopRuntime()) {
       return withBridgeTimeout(tauriPlayerBridge.load(options), 12000, '播放器加载超时，请重试');
@@ -749,6 +755,13 @@ export const echoPlayer = {
     if (isDesktopRuntime()) return tauriPlayerBridge.stop();
     if (Capacitor.isNativePlatform()) return EchoPlayerNative.stop();
     return getWebFallback().stop();
+  },
+  async setPhraseLoop(trackSeq: number, id: number, startMs = 0, endMs = 0, restart = false) {
+    return EchoPlayerNative.setPhraseLoop({ trackSeq, id, startMs, endMs, restart });
+  },
+  async onPhraseLoopEnded(cb: (ev: { id: number }) => void) {
+    const h = await EchoPlayerNative.addListener('phraseLoopEnded', cb);
+    return () => void h.remove();
   },
   async seek(positionMs: number) {
     if (isDesktopRuntime()) return tauriPlayerBridge.seek(positionMs);

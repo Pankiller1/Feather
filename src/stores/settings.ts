@@ -140,6 +140,8 @@ export interface PersistedSettings {
   coverLyricsFontSize?: LyricFontSize;
   showLockScreenLyrics: boolean;
   colorOsLyrics: boolean;
+  phoneShowArtists: boolean;
+  phoneShowAlbums: boolean;
   phoneLyricIdleSeconds: number;
   bluetoothCarLyrics?: boolean;
   defaultPlaylistSort?: PlaylistSortMode;
@@ -237,6 +239,8 @@ const DEFAULTS: PersistedSettings = {
   coverLyricsFontSize: 'large',
   showLockScreenLyrics: false,
   colorOsLyrics: true,
+  phoneShowArtists: true,
+  phoneShowAlbums: true,
   phoneLyricIdleSeconds: 5,
   bluetoothCarLyrics: false,
   defaultPlaylistSort: 'default',
@@ -578,6 +582,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const coverLyricsFontSize = ref<LyricFontSize>(DEFAULTS.coverLyricsFontSize ?? 'large');
   const showLockScreenLyrics = ref<boolean>(DEFAULTS.showLockScreenLyrics);
   const colorOsLyrics = ref<boolean>(DEFAULTS.colorOsLyrics);
+  const phoneShowArtists = ref(DEFAULTS.phoneShowArtists);
+  const phoneShowAlbums = ref(DEFAULTS.phoneShowAlbums);
   const phoneLyricIdleSeconds = ref<number>(DEFAULTS.phoneLyricIdleSeconds);
   const bluetoothCarLyrics = ref<boolean>(DEFAULTS.bluetoothCarLyrics ?? false);
   const defaultPlaylistSort = ref<PlaylistSortMode>(DEFAULTS.defaultPlaylistSort ?? 'default');
@@ -990,6 +996,8 @@ export const useSettingsStore = defineStore('settings', () => {
         : (DEFAULTS.coverLyricsFontSize ?? 'large');
     showLockScreenLyrics.value = saved.showLockScreenLyrics ?? DEFAULTS.showLockScreenLyrics;
     colorOsLyrics.value = saved.colorOsLyrics ?? DEFAULTS.colorOsLyrics;
+    if (typeof saved.phoneShowArtists === 'boolean') phoneShowArtists.value = saved.phoneShowArtists;
+    if (typeof saved.phoneShowAlbums === 'boolean') phoneShowAlbums.value = saved.phoneShowAlbums;
     if (typeof saved.phoneLyricIdleSeconds === 'number' && [0, 3, 5, 8, 10, 15, 30].includes(saved.phoneLyricIdleSeconds)) phoneLyricIdleSeconds.value = saved.phoneLyricIdleSeconds;
     bluetoothCarLyrics.value = typeof saved.bluetoothCarLyrics === 'boolean' ? saved.bluetoothCarLyrics : false;
     defaultPlaylistSort.value = sanitizeDefaultPlaylistSort(saved.defaultPlaylistSort);
@@ -1166,6 +1174,8 @@ export const useSettingsStore = defineStore('settings', () => {
       coverLyricsFontSize,
       showLockScreenLyrics,
       colorOsLyrics,
+      phoneShowArtists,
+      phoneShowAlbums,
       phoneLyricIdleSeconds,
       bluetoothCarLyrics,
       defaultPlaylistSort,
@@ -1305,6 +1315,8 @@ export const useSettingsStore = defineStore('settings', () => {
       coverLyricsFontSize: coverLyricsFontSize.value,
       showLockScreenLyrics: showLockScreenLyrics.value,
       colorOsLyrics: colorOsLyrics.value,
+      phoneShowArtists: phoneShowArtists.value,
+      phoneShowAlbums: phoneShowAlbums.value,
       phoneLyricIdleSeconds: phoneLyricIdleSeconds.value,
       bluetoothCarLyrics: bluetoothCarLyrics.value,
       defaultPlaylistSort: sanitizeDefaultPlaylistSort(defaultPlaylistSort.value),
@@ -1426,6 +1438,8 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     if (typeof saved.showLockScreenLyrics === 'boolean') showLockScreenLyrics.value = saved.showLockScreenLyrics;
     if (typeof saved.colorOsLyrics === 'boolean') colorOsLyrics.value = saved.colorOsLyrics;
+    if (typeof saved.phoneShowArtists === 'boolean') phoneShowArtists.value = saved.phoneShowArtists;
+    if (typeof saved.phoneShowAlbums === 'boolean') phoneShowAlbums.value = saved.phoneShowAlbums;
     if (typeof saved.phoneLyricIdleSeconds === 'number' && [0, 3, 5, 8, 10, 15, 30].includes(saved.phoneLyricIdleSeconds)) phoneLyricIdleSeconds.value = saved.phoneLyricIdleSeconds;
     if (typeof saved.bluetoothCarLyrics === 'boolean') bluetoothCarLyrics.value = saved.bluetoothCarLyrics;
     if (saved.defaultPlaylistSort !== undefined) {
@@ -1755,6 +1769,8 @@ export const useSettingsStore = defineStore('settings', () => {
     coverLyricsFontSize,
     showLockScreenLyrics,
     colorOsLyrics,
+    phoneShowArtists,
+    phoneShowAlbums,
     phoneLyricIdleSeconds,
     bluetoothCarLyrics,
     defaultPlaylistSort,

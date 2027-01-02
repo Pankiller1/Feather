@@ -58,14 +58,14 @@ Android 和桌面端共用 `crates/feather-karaoke-core`。Gradle 会通过 NDK 
 sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
 rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
 cargo test --locked --manifest-path crates/feather-karaoke-core/Cargo.toml
-pnpm cap:sync
+pnpm apk:debug
 cd android
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:testDebugUnitTest
 # 已连接测试设备或模拟器时，可运行本地双轨样本的解码、跳转和混音测试
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-在开发服务器打开 `/?platform=android` 可预览手机布局。原生播放、旋转屏幕及双轨混音需要在 Android 上验证。调试安装包位于 `android/app/build/outputs/apk/debug/app-debug.apk`。
+在开发服务器打开 `/?platform=android` 可预览手机布局。原生播放、旋转屏幕及双轨混音需要在 Android 上验证。`pnpm apk:debug` 和 `pnpm apk:release` 将验证通过的安装包放在项目根目录 `Feather-<版本号>.apk`，两种构建共用同一个文件名。
 
 ### macOS / Windows (Tauri v2) 本地调试与测试
 ```bash

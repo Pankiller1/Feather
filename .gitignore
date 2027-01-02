@@ -18,6 +18,7 @@ android/app/release/
 *.aab
 src-tauri/target/
 /Feather.dmg
+/Feather-*.dmg
 src-tauri/gen/schemas/
 
 # Local agent instructions

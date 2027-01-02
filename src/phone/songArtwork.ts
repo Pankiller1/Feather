@@ -1,7 +1,7 @@
 import { shallowReactive } from 'vue';
 import { fixCoverUrl, kugouApi } from '@/services/kugou/kugouEngine';
 import { extractArtistRefsFromSong, resolveAlbumFromSong } from '@/services/playback/artistNavigation';
-import type { AlbumSummary, ArtistDetail, Song, SongArtistRef } from '@/types/music';
+import type { AlbumSummary, ArtistSummary, ArtistDetail, Song, SongArtistRef } from '@/types/music';
 
 export function artworkSources(url?: string, second?: string) {
   const urls = [url, second].filter((s): s is string => !!s).map(s => fixCoverUrl(s));
@@ -69,4 +69,13 @@ export function albumArtwork(item: AlbumSummary) {
     resolve:async () => ({ albumId:item.id, albumName:item.name, albumCover:item.coverUrl }),
   };
 }
-export type SongArtwork = ReturnType<typeof songArtwork> | ReturnType<typeof albumArtwork>;
+export function artistArtwork(item: ArtistSummary) {
+  const artist = portrait(item);
+  artist.entry.alternative = item.avatar;
+  return {
+    song:{ artist:item.name, coverUrl:item.avatar }, artists:[artist],
+    album:shallowReactive({ name:'', image:'' }),
+    resolve:async () => null,
+  };
+}
+export type SongArtwork = ReturnType<typeof artistArtwork> | ReturnType<typeof songArtwork> | ReturnType<typeof albumArtwork>;

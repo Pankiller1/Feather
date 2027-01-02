@@ -4,7 +4,7 @@ export type AudioQuality = '128' | '320' | 'flac' | 'high';
 
 export type PlayMode = 'sequence' | 'shuffle' | 'repeat-one' | 'fm';
 
-export type SleepTimerMode = 'off' | '15' | '30' | '60' | 'track';
+export type SleepTimerMode = 'off' | `${number}` | 'track';
 
 export type PlaylistSortMode = 'default' | 'newest' | 'oldest' | 'title' | 'artist';
 
@@ -330,6 +330,7 @@ export interface AlbumDetail extends AlbumSummary {
 }
 
 export interface SongClimaxRange {
+  durationOnly?: boolean;
   startMs: number;
   endMs: number;
 }

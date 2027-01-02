@@ -19,7 +19,6 @@ import {
   readPlaylistSnapshot,
   readPlaylistSortPref,
   resolveFavoriteQuickPlaySongs,
-  shouldSyncPlaylistSnapshot,
   sortPlaylistSongs,
   writeDailyRecommendSnapshot,
 } from '@/services/playback/playlistSnapshotCache';
@@ -31,7 +30,8 @@ import { useNetworkStore } from '@/stores/network';
 import { useI18n } from '@/i18n';
 import { useDesktopStore } from '../desktopState';
 import { useDesktopText } from '../desktopText';
-import { useHomeRecommendations } from '../useHomeRecommendations';
+import { warmHomeFavorites } from '@/services/playback/homeFavorites';
+import { useHomeRecommendations } from '@/composables/useHomeRecommendations';
 import DesktopCoverCard from '../components/DesktopCoverCard.vue';
 import DesktopHomeMemory from '../components/DesktopHomeMemory.vue';
 import { useIntelligence } from '../ai/service';
@@ -283,31 +283,7 @@ async function loadHomeData(force = false) {
 
     void backfillMissingPlaylistCovers(pls);
 
-    const fav = pls.find((p) => p.isFavorite);
-    if (fav && fav.listId) {
-      // Bare list IDs can repeat across accounts.
-      const snap = fav.globalCollectionId ? await readPlaylistSnapshot(fav.globalCollectionId) : null;
-      if (!current() || player.cloudFavoriteSongs !== favoritesAtStart) return;
-      if (snap?.songs.length) {
-        void player.syncFavoritesFromPlaylist(fav.listId, snap.songs, fav.globalCollectionId);
-      }
-      // Don't replace a complete large list with only its first page.
-      if (!snap?.songs.length || (Math.max(snap.songs.length, fav.trackCount) <= 300 && shouldSyncPlaylistSnapshot(snap, fav))) {
-        const previous = player.cloudFavoriteSongs;
-        catalog
-          .getPlaylistTracksPaged({
-            globalCollectionId: fav.globalCollectionId,
-            listId: fav.listId,
-            page: 1,
-            pagesize: 300,
-          })
-          .then((res) => {
-            if (!current() || player.cloudFavoriteSongs !== previous || !res.songs.length) return;
-            void player.syncFavoritesFromPlaylist(fav.listId!, res.songs, fav.globalCollectionId);
-          })
-          .catch(() => {});
-      }
-    }
+    await warmHomeFavorites(pls, catalog, player, favoritesAtStart, current);
   } finally {
     if (current()) refreshing.value = false;
   }

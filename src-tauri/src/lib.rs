@@ -493,6 +493,9 @@ pub(crate) fn exit_app_cleanly(app: &AppHandle) {
     if let Some(tw) = app.get_webview_window("tray-menu") {
         let _ = tw.destroy();
     }
+    if let Some(feather) = app.get_webview_window("xiaoyu-feather") {
+        let _ = feather.destroy();
+    }
     if let Some(pet) = app.get_webview_window("xiaoyu") {
         let _ = pet.destroy();
     }
@@ -2228,6 +2231,7 @@ pub fn run() {
             echo_sys_desktop_lyrics_state,
             echo_sys_desktop_lyrics_sync,
             xiaoyu::echo_sys_xiaoyu_configure,
+            xiaoyu::echo_sys_xiaoyu_feather,
             xiaoyu::echo_sys_xiaoyu_drag,
             xiaoyu::echo_sys_xiaoyu_reset,
             xiaoyu::echo_sys_xiaoyu_fullscreen,

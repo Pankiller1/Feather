@@ -523,6 +523,8 @@ export interface CanvasRenderParams {
   scrollY: number;
   activeIndex: number;
   hoverIndex?: number;
+  phrase?: { first: number; last: number } | null;
+  selecting?: boolean;
   scrollVelocity?: number;
   animatePoem?: boolean;
   theme?: 'dark' | 'light';
@@ -625,6 +627,16 @@ export function renderLyricCanvas(params: CanvasRenderParams): void {
     const isHovered = i === hoverIndex;
     const rawAlpha = i < alphas.length ? alphas[i] : getTargetLineAlpha(i, activeIndex, false);
     let baseAlpha = isHovered ? Math.max(rawAlpha, 0.88) : isLight ? Math.max(0.28, rawAlpha) : rawAlpha;
+    if (params.phrase) {
+      const selected = i >= params.phrase.first && i <= params.phrase.last;
+      if (selected) {
+        const pad = Math.max(4, metrics.padX - 10);
+        drawRoundedRectPath(ctx, pad, screenY - 4, viewportWidth - 2 * pad, line.height + 8, 12);
+        ctx.fillStyle = params.selecting ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.07)';
+        ctx.fill();
+        baseAlpha = params.selecting ? 1 : Math.max(.74, baseAlpha);
+      } else baseAlpha = Math.min(baseAlpha, .28);
+    }
     if (metrics.poem) {
       ctx.save();
       const middle = screenY + line.height * 0.5;
@@ -655,7 +667,7 @@ export function renderLyricCanvas(params: CanvasRenderParams): void {
         continue;
       }
     }
-    const useKaraoke = renderMode === 'karaoke' && isActive && line.hasWords;
+    const useKaraoke = !params.selecting && renderMode === 'karaoke' && isActive && line.hasWords;
 
     // Subtle Apple macOS hover highlight pill + seek timestamp hint
     if (isHovered && !metrics.poem) {

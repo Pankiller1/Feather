@@ -4,7 +4,8 @@ import { createRenderer, createSSRApp, nextTick } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { useDailyDislike } from '@/composables/useDailyDislike';
 import DesktopHomeMemory from '@/desktop/components/DesktopHomeMemory.vue';
-import { useHomeRecommendations } from '@/desktop/useHomeRecommendations';
+import { useHomeRecommendations } from '@/composables/useHomeRecommendations';
+import { warmHomeFavorites } from '@/services/playback/homeFavorites';
 import { echoSystem } from '@/native/echoSystem';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import { readPlaylistSnapshot, writePlaylistSnapshot } from '@/services/playback/playlistSnapshotCache';
@@ -35,7 +36,7 @@ async function settle() {
   await nextTick();
 }
 
-function setup() {
+function setup(includeMemory = true) {
   const accounts = useAccountsStore();
   accounts.accounts = ['a', 'b'].map(userid => ({ userid, token: 'mock' } as AccountProfile));
   accounts.activeUserId = 'a';
@@ -45,7 +46,7 @@ function setup() {
   let picks!: ReturnType<typeof useHomeRecommendations>;
   const app = renderer.createApp({
     setup() {
-      picks = useHomeRecommendations();
+      picks = useHomeRecommendations(includeMemory);
       return () => null;
     },
   });
@@ -69,7 +70,46 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('Desktop home recommendations', () => {
+describe('Shared home recommendations', () => {
+  it('loads phone picks before the library opens and rotates to the Android listening archive', async () => {
+    const { stats, player, picks } = setup(false);
+    await stats.hydrate('a','kugou',true);
+    const list = { id:'fav', listId:'1', globalCollectionId:'fav', name:'喜欢', isFavorite:true, trackCount:1, coverUrl:'' };
+    vi.spyOn(kugouApi,'getPlaylistTracksPaged').mockResolvedValue({
+      songs:[song(2)], total:1, hasMore:false, pageSizeReturned:1,
+    });
+    await warmHomeFavorites([list], kugouApi, player, player.cloudFavoriteSongs, () => true);
+    await settle();
+    expect(picks.memory.value).toBeNull();
+    expect(picks.seed.value?.song).toEqual(song(2));
+    stats.recordSongPlay(song(4));
+    stats.recordSongPlay(song(4));
+    await settle();
+    await picks.loadGroup(true);
+    expect(picks.seed.value).toEqual({ song:expect.objectContaining({ mixSongId:4 }), weekly:2 });
+    expect(picks.recommendations.value).toEqual([song(24)]);
+  });
+
+  it('does not let a late home request undo a favorite edit or populate another account', async () => {
+    const { player } = setup(false);
+    const list = { id:'fav', listId:'1', globalCollectionId:'', name:'喜欢', isFavorite:true, trackCount:1, coverUrl:'' };
+    let done!: () => void;
+    vi.spyOn(kugouApi,'getPlaylistTracksPaged').mockImplementation(() => new Promise(resolve => {
+      done = () => resolve({ songs:[song(2)], total:1, hasMore:false, pageSizeReturned:1 });
+    }));
+    let current = true;
+    await warmHomeFavorites([list], kugouApi, player, player.cloudFavoriteSongs, () => current);
+    player.cloudFavoriteSongs = [song(3)];
+    done();
+    await settle();
+    expect(player.cloudFavoriteSongs).toEqual([song(3)]);
+    await warmHomeFavorites([list], kugouApi, player, player.cloudFavoriteSongs, () => current);
+    current = false;
+    done();
+    await settle();
+    expect(player.cloudFavoriteSongs).toEqual([song(3)]);
+  });
+
   it('waits for the matching archive, rotates without starting playback and honors hidden tracks', async () => {
     const { stats, player, api, picks } = setup();
     const play = vi.spyOn(player, 'playQueue').mockResolvedValue();

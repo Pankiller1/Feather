@@ -7,12 +7,9 @@ import { resolveCanvasLyricMetrics } from '@/utils/lyricCanvasEngine';
 import { useSettingsStore, type AppIcon, type TransitionModeId } from '@/stores/settings';
 import { usePlayerStore } from '@/stores/player';
 import type { SleepTimerMode } from '@/types/music';
-import right from '@iconify/icons-tabler/chevron-right';
-import audio from '@iconify/icons-tabler/adjustments-horizontal';
-import paint from '@iconify/icons-tabler/paint';
-import lyrics from '@iconify/icons-tabler/align-left';
-import db from '@iconify/icons-tabler/database';
-import devices from '@iconify/icons-tabler/devices';
+import { right, audio, lyrics, sync, storage, userSelected } from './symbols';
+import paint from '@iconify/icons-tabler/palette';
+import PhoneSheet from './PhoneSheet.vue';
 import scan from '@iconify/icons-tabler/qrcode';
 import { usePhoneReplay } from '@/stores/phoneReplay';
 import { useAccountsStore } from '@/stores/accounts';
@@ -52,15 +49,20 @@ const transitions: [TransitionModeId, string][] = [
   ['off', '关闭'], ['gapless', '无缝'], ['fade', '淡入淡出'], ['natural', '自然'], ['rhythm', '智能'],
 ];
 const timers: [SleepTimerMode, string][] = [
-  ['off', '关闭'], ['track', '本曲后'], ['15', '15 分钟'], ['30', '30 分钟'], ['60', '60 分钟'],
+  ['off', '关闭'], ['track', '本曲后'], ['15', '15 分钟'], ['30', '30 分钟'], ['45', '45 分钟'], ['60', '60 分钟'],
 ];
+const timerChoices = computed(() => {
+  const mode = player.sleepTimerMode;
+  const rows = timers.map(([value,label]) => ({ value, label }));
+  if (!rows.some(row => row.value === mode)) rows.push({ value: mode, label: mode + ' 分钟' });
+  return rows;
+});
 const choices = {
   quality:[
     { value:'128', label:'标准 128 kbps' }, { value:'320', label:'高品 320 kbps' },
     { value:'flac', label:'无损 FLAC' }, { value:'high', label:'母带 Hi-Res' },
   ],
   speed:[0.5, 0.75, 1, 1.25, 1.5, 2].map(value => ({ value, label:value + '×' })),
-  timer:timers.map(([value,label]) => ({ value, label })),
   appearance:[
     { value:'system', label:'跟随系统' }, { value:'light', label:'浅色' }, { value:'dark', label:'深色' },
   ],
@@ -101,6 +103,8 @@ function setMode(mode: TransitionModeId) {
 
 const used = ref('读取中…');
 const accounts = useAccountsStore();
+const me = computed(() => accounts.isLoggedIn ? accounts.activeAccount : null);
+const accountOpen = ref(false);
 const replay = usePhoneReplay();
 const pairingCode = ref('');
 const forgetPeer = ref('');
@@ -139,18 +143,19 @@ const transitionLabel = computed(() => {
   return settings.transitionMode === 'fade' ? label : label + '衔接';
 });
 const menu = computed(() => [
-  { key:'audio', title:'播放与音质', hint: transitionLabel.value + ' · ' + player.playbackSpeed + '× 播放', icon:audio, color:'#7165da' },
-  { key:'theme', title:'外观与动效', hint: { system:'跟随系统', light:'浅色', dark:'深色' }[settings.appearance] + ' · ' + (frosted.value ? '柔和磨砂' : '液态玻璃'), icon:paint, color:'#e58248' },
+  { key:'audio', title:'播放与音质', hint: transitionLabel.value + ' · ' + player.playbackSpeed + '× 播放', icon:audio, color:'#766cce' },
+  { key:'theme', title:'外观与动效', hint: { system:'跟随系统', light:'浅色', dark:'深色' }[settings.appearance] + ' · ' + (frosted.value ? '柔和磨砂' : '液态玻璃'), icon:paint, color:'#dc875b' },
   { key:'lyrics', title:'歌词与显示', hint: (settings.lyricRenderMode === 'karaoke' ? '逐字' : '逐行') + '高亮 · ' + (settings.showTranslation ? '显示翻译' : '隐藏翻译'), icon:lyrics, color:'#299d87' },
-  { key:'sync', title:'账号与同步', hint:'每日 VIP · Replay 听歌档案', icon:devices, color:'#4485dc' },
-  { key:'cache', title:'存储与缓存', hint: '音频缓存 · ' + used.value, icon:db, color:'#758298' },
+  { key:'sync', title:'账号与同步', hint:'每日 VIP · Replay 听歌档案', icon:sync, color:'#4485dc' },
+  { key:'cache', title:'存储与缓存', hint: '音频缓存 · ' + used.value, icon:storage, color:'#758298' },
   { key:'about', title:'关于 Feather', hint: 'Android · ' + props.version, icon:null, color:'transparent' },
 ] as const);
 const sub = ref<typeof menu.value[number]['key']>();
 const clearing = ref(false);
 const confirm = ref(false);
 function goBack() {
-  if (forgetPeer.value) forgetPeer.value = '';
+  if (accountOpen.value) accountOpen.value = false;
+  else if (forgetPeer.value) forgetPeer.value = '';
   else if (confirm.value) confirm.value = false;
   else if (sub.value) sub.value = undefined;
   else return false;
@@ -175,17 +180,26 @@ async function clearCache() {
 </script>
 
 <template>
-  <section class="preferences" :class="{ frosted, night:settings.isDark }" role="dialog" aria-label="设置" aria-modal="true">
-    <header>
-      <button aria-label="返回" @click="goBack() || emit('close')"><Icon :icon="back" /></button>
+  <section class="preferences" role="dialog" aria-label="设置" aria-modal="true">
+    <header :inert="accountOpen">
+      <button class="round-tool" aria-label="返回" @click="goBack() || emit('close')"><Icon :icon="back" /></button>
       <h1 :class="{ main:!sub }">{{ menu.find(m => m.key === sub)?.title || '设置' }}</h1>
     </header>
-    <div :key="sub || 'main'" class="scroll" :class="{ secondary:sub }">
+    <div :key="sub || 'main'" class="scroll" :inert="accountOpen" :class="{ secondary:sub }">
       <div class="content">
         <template v-if="!sub">
+          <button class="identity page-glass" @click="me ? accountOpen = true : ui.loginModalOpen = true">
+            <span class="avatar"><img v-if="me?.avatar" :src="me.avatar" alt="" /><Icon v-else :icon="userSelected" /></span>
+            <span class="person">
+              <b>{{ me?.nickname || (me ? '酷狗音乐' : '登录酷狗音乐') }}</b>
+              <small>{{ me ? '管理账号' : '同步喜欢的歌曲和歌单' }}</small>
+            </span>
+            <strong v-if="me?.isVip">VIP</strong>
+            <Icon :icon="right" />
+          </button>
           <template v-for="(group,i) in [menu.slice(0,3),menu.slice(3)]" :key="i">
             <h2>{{ i ? '应用管理' : '播放体验' }}</h2>
-            <section class="group">
+            <section class="group page-glass">
               <button v-for="item in group" :key="item.key" :data-setting="item.key" @click="sub = item.key">
                 <span v-if="item.icon" class="symbol" :style="{ backgroundColor:item.color }"><Icon :icon="item.icon" /></span>
                 <PureToneMark v-else :size="40" />
@@ -197,12 +211,12 @@ async function clearCache() {
         </template>
         <template v-else-if="sub === 'sync'">
           <h2>酷狗音乐</h2>
-          <section>
+          <section class="page-glass">
             <label>每日自动领取 VIP<input type="checkbox" v-model="settings.autoKugouVip" /></label>
           </section>
           <p role="status">{{ vip }}。领取资格以酷狗返回结果为准。</p>
           <h2>Replay 听歌档案</h2>
-          <section class="sync">
+          <section class="sync page-glass">
             <template v-if="accounts.isLoggedIn">
               <div v-for="pc in replay.computers" :key="pc.peer" class="computer">
                 <span>{{ pc.name }} · {{ pc.peer.slice(-4).toUpperCase() }}
@@ -229,7 +243,7 @@ async function clearCache() {
         </template>
         <template v-else-if="sub === 'audio'">
           <h2>歌曲衔接</h2>
-          <section>
+          <section class="page-glass">
             <div class="modes">
               <button v-for="[id,title] in transitions" :key="id" :aria-pressed="settings.transitionMode === id"
                 @click="setMode(id)">{{ title }}</button>
@@ -250,7 +264,7 @@ async function clearCache() {
           </section>
           <p v-if="mixing">K 歌期间暂停歌曲间的交叉淡入淡出。</p>
           <h2>音频与播放</h2>
-          <section>
+          <section class="page-glass">
             <PhoneChoice title="优先音质" :options="choices.quality" v-model="settings.quality" :disabled="mixing" />
             <label>音量均衡<input type="checkbox" v-model="settings.volumeLeveling" /></label>
             <label v-if="settings.volumeLeveling" class="slider">
@@ -258,26 +272,31 @@ async function clearCache() {
               <input v-model.number="settings.volumeTargetLufs" type="range" min="-24" max="-8" step="1" :style="fill(settings.volumeTargetLufs,-24,-8)" />
             </label>
             <PhoneChoice title="播放速度" :options="choices.speed" :model-value="player.playbackSpeed" @update:model-value="player.setPlaybackSpeed($event)" />
-            <PhoneChoice title="定时停止" :options="choices.timer" :model-value="player.sleepTimerMode" @update:model-value="player.setSleepTimer($event)" />
+            <PhoneChoice title="定时停止" :options="timerChoices" :model-value="player.sleepTimerMode" @update:model-value="player.setSleepTimer($event)" />
           </section>
         </template>
         <template v-else-if="sub === 'theme'">
           <h2>外观</h2>
-          <section>
+          <section class="page-glass">
             <PhoneChoice title="界面模式" :options="choices.appearance" v-model="settings.appearance" />
             <PhoneChoice title="主题色" :options="choices.accent" v-model="settings.accentMode" />
             <label>界面动效<input v-model="motion" type="checkbox" /></label>
           </section>
-          <h2>播放栏材质</h2>
-          <section class="materials" aria-label="播放栏材质">
+          <h2>界面材质</h2>
+          <section class="materials page-glass" aria-label="界面材质">
             <button v-for="item in materials" :key="item.id" :class="item.id"
               :aria-pressed="frosted === (item.id === 'frosted')" @click="settings.liquidGlassPreset = item.id">
               <span class="sample" aria-hidden="true"><i /></span>
               {{ item.label }}
             </button>
           </section>
+          <h2>「我的」页面</h2>
+          <section class="page-glass">
+            <label>显示喜欢的歌手<input type="checkbox" v-model="settings.phoneShowArtists" /></label>
+            <label>显示收藏的专辑<input type="checkbox" v-model="settings.phoneShowAlbums" /></label>
+          </section>
           <h2>应用图标</h2>
-          <section class="icons" aria-label="应用图标">
+          <section class="icons page-glass" aria-label="应用图标">
             <button v-for="icon in icons" :key="icon.id" :aria-pressed="settings.appIcon === icon.id"
               :disabled="switchingIcon" @click="setIcon(icon.id)">
               <img :src="icon.image" alt="" width="58" height="58" />
@@ -287,14 +306,14 @@ async function clearCache() {
         </template>
         <template v-else-if="sub === 'lyrics'">
           <h2>歌词样式</h2>
-          <section>
+          <section class="page-glass">
             <PhoneChoice title="歌词大小" :options="choices.size" v-model="settings.lyricFontSize" />
             <PhoneChoice title="高亮方式" :options="choices.highlight" v-model="settings.lyricRenderMode" />
             <label>显示音译 / 罗马音<input type="checkbox" v-model="settings.showRomanization" /></label>
             <label>显示翻译<input type="checkbox" v-model="settings.showTranslation" /></label>
           </section>
           <h2>播放页</h2>
-          <section>
+          <section class="page-glass">
             <PhoneChoice title="自动隐藏播放控件" :options="choices.hide" v-model="settings.phoneLyricIdleSeconds" />
             <PhoneChoice title="播放时保持亮屏" :options="choices.keep" v-model="settings.keepScreenOnMode" />
             <div v-if="offsetKey" class="offset">本曲歌词时间
@@ -304,7 +323,7 @@ async function clearCache() {
             </div>
           </section>
           <h2>系统歌词</h2>
-          <section>
+          <section class="page-glass">
             <label>ColorOS 流体云歌词<input type="checkbox" v-model="settings.colorOsLyrics" /></label>
             <label>锁屏歌词<input type="checkbox" v-model="settings.showLockScreenLyrics" /></label>
           </section>
@@ -312,12 +331,12 @@ async function clearCache() {
         </template>
         <template v-else-if="sub === 'cache'">
           <h2>音频缓存</h2>
-          <section>
+          <section class="page-glass">
             <label>已占用 <output>{{ used }}</output></label>
             <PhoneChoice title="缓存上限" :options="choices.cache" v-model="settings.audioCacheMaxMb" />
           </section>
-          <button v-if="!confirm" class="clear" :disabled="clearing" @click="confirm = true">{{ clearing ? '正在清理…' : '清理音频缓存' }}</button>
-          <div v-else class="confirm">
+          <button v-if="!confirm" class="clear page-glass" :disabled="clearing" @click="confirm = true">{{ clearing ? '正在清理…' : '清理音频缓存' }}</button>
+          <div v-else class="confirm page-glass">
             <p>清理后再次播放需要重新加载，歌单和设置会保留。</p>
             <button @click="confirm = false">取消</button><button @click="clearCache">确认清理</button>
           </div>
@@ -327,6 +346,15 @@ async function clearCache() {
         </div>
       </div>
     </div>
+    <Transition name="lg-modal" appear>
+      <PhoneSheet v-if="accountOpen" title="酷狗音乐" class="account-sheet" @close="accountOpen = false">
+        <div class="profile">
+          <b>{{ me?.nickname }}</b>
+          <button @click="accountOpen = false; ui.loginModalOpen = true">登录其他账号</button>
+          <button v-if="me" @click="accounts.removeAccount(me.userid); accountOpen = false">退出当前账号</button>
+        </div>
+      </PhoneSheet>
+    </Transition>
   </section>
 </template>
 
@@ -342,25 +370,25 @@ async function clearCache() {
 .computer small { display:block; margin-top:4px; font-size:12px; color:var(--text-secondary); }
 .computer button,[role=alert] { color:var(--tone-danger-fg); font-size:13px; }
 .preferences {
-  --rim:rgba(255,255,255,.92);
-  --shade:0 8px 26px #1a24420b, 0 2px 4px #1a244206;
-  --surface:rgba(255,255,255,.74);
   --gutter:clamp(14px,4.6vw,21px);
   position:absolute; inset:0; z-index:6; display:flex; flex-direction:column; color:var(--text-primary);
-  background:radial-gradient(ellipse 99% 49% at 95% -6%,rgba(var(--accent-rgb),.17),transparent),
+  background:radial-gradient(ellipse 99% 49% at 95% -6%,rgba(var(--accent-rgb),var(--page-light)),transparent),
     radial-gradient(ellipse 82% 58% at -14% 18%,#8a9ee820,transparent),var(--bg-grouped);
 }
-.preferences.night {
-  --surface:rgba(39,40,50,.76); --rim:rgba(255,255,255,.09);
-  --shade:0 8px 24px #0002,0 1px 4px #0001;
-}
-.preferences.frosted { --surface:var(--bg-card); --shade:0 3px 12px #11142c0a; }
 header,.content { width:100%; max-width:620px; margin-inline:auto; padding-inline:var(--edge); }
 header { position:relative; flex:none; padding-block:calc(12px + var(--safe-top)) 12px; display:flex; align-items:center; gap:15px; }
-header button,.content > section,.clear,.confirm {
-  background:var(--surface); border:1px solid var(--rim); box-shadow:var(--shade);
-}
-header button { flex:none; width:44px; height:44px; display:grid; place-items:center; font-size:23px; z-index:1; border-radius:50%; }
+.identity { width:100%; padding:15px var(--gutter); display:flex; align-items:center; gap:14px; border-radius:23px; text-align:left; margin-top:8px; }
+.avatar { width:54px; height:54px; flex:none; border-radius:50%; background:rgba(var(--accent-rgb),.12); color:var(--ink); display:grid; place-items:center; overflow:hidden; font-size:29px; }
+.avatar img { width:100%; height:100%; object-fit:cover; }
+.person { min-width:0; flex:1; }
+.person b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:19px; }
+.person small,.identity > svg { color:var(--text-secondary); }
+.person small { display:block; margin-top:3px; font-size:13px; }
+.identity strong { padding:3px 8px; border-radius:9px; background:linear-gradient(120deg,#ffe7be,#edc785); color:#704218; font-size:12px; }
+.account-sheet { z-index:2; }
+.profile { display:grid; gap:14px; padding-bottom:14px; }
+.profile button { height:46px; border-radius:14px; background:var(--bg-subtle); }
+.profile button:last-child { color:var(--tone-danger-fg); }
 h1 { position:absolute; inset-inline:64px; text-align:center; font-size:18px; font-weight:650; }
 h1.main { position:static; font-size:28px; font-weight:720; letter-spacing:-.6px; }
 .scroll { flex:1; overflow-y:auto; overscroll-behavior:contain; padding-bottom:var(--safe-bottom); }
@@ -374,8 +402,8 @@ h2:first-child { margin-top:10px; }
 .content > .group { padding:0; }
 .group button { position:relative; display:flex; width:100%; align-items:center; text-align:left; min-height:clamp(70px,9.7vh,82px); gap:14px; padding:12px var(--gutter); transition:background-color .18s; }
 .group button + button::before { content:""; position:absolute; top:0; left:calc(var(--gutter) + 54px); right:var(--gutter); height:1px; background:var(--hairline); }
-.symbol { flex:none; width:40px; height:40px; border-radius:13px; display:grid; place-items:center; font-size:23px; color:white;
-  background-image:linear-gradient(150deg,#ffffff40,transparent 55%,#00000012);
+.symbol { flex:none; width:40px; height:40px; border-radius:14px; display:grid; place-items:center; font-size:23px; color:white;
+  background-image:linear-gradient(148deg,#ffffff52,transparent 50%,#21274b1c);
   box-shadow:inset 0 1px 1px #ffffff57,inset 0 -1px 1px #00000015,0 3px 6px #19182b14; }
 .copy { min-width:0; }
 .group b { font-weight:610; font-size:16px; }
@@ -386,7 +414,7 @@ h2:first-child { margin-top:10px; }
 .group button:active > :first-child, header button:active,.modes button:active { transform:scale(.93); }
 label,.offset { display:flex; align-items:center; min-height:55px; font-size:15px; font-weight:500; }
 .content section > :is(label,.offset,.choice) + :is(label,.offset,.choice) { border-top:1px solid var(--hairline); }
-input[type=checkbox] { position:relative; appearance:none; flex:none; width:46px; height:28px; border-radius:18px; background:#85859160; margin-left:auto; transition:background .2s; box-shadow:inset 0 1px 2px #0001; }
+input[type=checkbox] { position:relative; appearance:none; flex:none; width:46px; height:28px; border-radius:18px; background:#85859150; margin-left:auto; transition:background .2s; box-shadow:inset 0 1px 2px #0001; }
 input[type=checkbox]:checked { background:var(--accent); }
 input[type=checkbox]::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; background:white; border-radius:50%; box-shadow:0 1px 4px #0003; transition:transform .24s var(--spring); }
 input[type=checkbox]:checked::after { transform:translateX(18px); }
@@ -401,7 +429,7 @@ input[type=range]:active::-webkit-slider-thumb { transform:scale(1.12); }
 .modes { display:flex; margin:13px -6px 4px; padding:3px; border-radius:15px; background:var(--bg-subtle); }
 .modes button { flex:1; min-height:40px; font-size:14px; border-radius:12px; white-space:nowrap; }
 .modes button:nth-child(3) { flex:1.6; }
-.modes button[aria-pressed=true] { background:var(--seg-thumb-bg); box-shadow:0 2px 6px #0002; font-weight:630; }
+.modes button[aria-pressed=true] { background:var(--control-material); box-shadow:var(--control-shadow); font-weight:630; }
 .offset button { min-width:40px; height:44px; color:var(--ink); }
 .offset button:first-child { margin-left:auto; }
 .offset button:nth-child(2) { width:65px; font-size:14px; font-variant-numeric:tabular-nums; }

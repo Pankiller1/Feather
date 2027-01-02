@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { orderedTracks, phoneSortMode, playlistBaseOrder, selectSort } from '@/phone/playlistSort';
 import { normalizePlaylistTrack } from '@/services/kugou/kugouEngine';
-import { albumArtwork } from '@/phone/songArtwork';
+import { createPinia } from 'pinia';
+import { useSettingsStore } from '@/stores/settings';
+import { albumArtwork, artistArtwork } from '@/phone/songArtwork';
 import { mergeCloudPlaylistsWithPendingGuards } from '@/stores/playlists';
 import type { PlaylistSummary, Song } from '@/types/music';
 
@@ -71,5 +73,25 @@ describe('phone album navigation and cloud reconciliation', () => {
     expect(mergeCloudPlaylistsWithPendingGuards([own,synced], {
       created:[], deleted:[{id:'555',listId:'555',expiresAt:900}], counts:{},
     }, 110)).toEqual([own]);
+  });
+});
+
+
+describe('phone library sections', () => {
+  it('defaults to both sections and restores separate visibility choices', async () => {
+    const settings = useSettingsStore(createPinia());
+    expect(settings.exportSnapshot()).toMatchObject({ phoneShowArtists:true, phoneShowAlbums:true });
+    settings.phoneShowAlbums = false;
+    const restored = useSettingsStore(createPinia());
+    await restored.importSnapshot(settings.exportSnapshot());
+    expect(restored.exportSnapshot()).toMatchObject({ phoneShowArtists:true, phoneShowAlbums:false });
+    await restored.importSnapshot({ phoneShowArtists:false });
+    expect(restored.exportSnapshot()).toMatchObject({ phoneShowArtists:false, phoneShowAlbums:false });
+  });
+
+  it('opens a followed artist directly by catalog ID even with a shared stage name', () => {
+    const target = artistArtwork({ id:'42', name:'Star', avatar:'artist.jpg', songCount:1, albumCount:2, fansCount:3 });
+    expect(target.artists).toHaveLength(1);
+    expect(target.artists[0].entry).toMatchObject({ id:'42', name:'Star', alternative:'artist.jpg' });
   });
 });

@@ -14,6 +14,7 @@ import { buildEdition, captureMonth, shelfGroups, monthActivity, type EchoMonths
 import { coverImage } from '../echo/art';
 import { sampleMonths } from '../echo/sample';
 import { useEchoText, pad } from '../echo/presentation';
+import DesktopReplayPeriod from '../components/DesktopReplayPeriod.vue';
 import EchoReader from '../echo/EchoReader.vue';
 
 const archive = useEchoArchive();
@@ -154,7 +155,9 @@ watch([()=>clock.requestedMonth,()=>archive.ready,()=>archive.sealed], async ([i
       </p>
     </div>
     <EchoReader v-if="opened" :key="opened.edition.id" v-bind="opened" :sample="sample" :catalog="catalog" :nested="!!parent"
-      @month="open($event,true)" @back="back" @close="close" />
+      @month="open($event,true)" @back="back" @close="close">
+      <DesktopReplayPeriod :edition="opened.edition" :catalog="catalog" :cover="opened.cover" />
+    </EchoReader>
   </div>
 </template>
 

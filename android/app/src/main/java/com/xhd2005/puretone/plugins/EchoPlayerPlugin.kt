@@ -416,6 +416,20 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
     }
 
     @PluginMethod
+    fun setPhraseLoop(call: PluginCall) {
+        val service = EchoPlaybackService.activeService ?: return call.reject("Playback unavailable")
+        service.setPhraseLoop(call.getInt("trackSeq") ?: -1, call.getInt("id") ?: 0,
+            call.getInt("startMs")?.toLong() ?: 0L, call.getInt("endMs")?.toLong() ?: 0L,
+            call.getBoolean("restart") == true) { ok ->
+            if (ok) call.resolve() else call.reject("Phrase unavailable")
+        }
+    }
+
+    override fun onPhraseLoopEnded(id: Int) {
+        notifyListeners("phraseLoopEnded", JSObject().put("id", id))
+    }
+
+    @PluginMethod
     fun seek(call: PluginCall) {
         val positionMs = call.getInt("positionMs")?.toLong() ?: call.getDouble("positionMs")?.toLong() ?: 0L
         EchoPlaybackService.activeService?.seekTo(positionMs)
@@ -1122,6 +1136,13 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
             }
             call.resolve(JSObject().put("tracks", arr))
         }
+    }
+
+    @PluginMethod
+    fun readIpodSpectrum(call: PluginCall) {
+        val bands = JSArray()
+        EchoPlaybackService.activeService?.readIpodSpectrum()?.forEach { bands.put(it) }
+        call.resolve(JSObject().put("bands", bands))
     }
 
     @PluginMethod

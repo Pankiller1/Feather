@@ -9,12 +9,15 @@ import { captureMonth, readMonths, type EchoMonths } from './report';
 
 // A year is assembled from its sealed months. Keeping a single copy also lets an
 // explicitly accepted late sync update the monthly and annual editions together.
-export const useEchoArchive = defineStore('echoArchive', () => {
+export const useEchoArchive = defineStore('echoArchive', () => createArchive(false));
+export const usePhoneEchoArchive = defineStore('phoneEchoArchive', () => createArchive(true));
+
+function createArchive(phone: boolean) {
   const stats = useStatsStore();
   const clock = useMonthlyReplayStore();
   const sealed = shallowRef<EchoMonths>({});
   const owner = shallowRef<MusicScope>();
-  const storageKey = () => 'echo.cards.v1' + stats.archiveScope;
+  const storageKey = () => (phone ? 'echo.phone.cards.v1' : 'echo.cards.v1') + stats.archiveScope;
   let key = '';
   const ready = computed(() => !!owner.value && owner.value === getMusicScope() && key === storageKey());
   const failed = ref(false);
@@ -42,11 +45,12 @@ export const useEchoArchive = defineStore('echoArchive', () => {
     const next = { ...sealed.value };
     let changed = false;
     const newer: string[] = [];
-    for (const [id, bucket] of Object.entries(stats.monthly)) {
+    for (const [id, bucket] of Object.entries(phone ? stats.ownMonthly : stats.monthly)) {
       if (!isMonthKey(id) || id >= clock.current || !(bucket.plays || bucket.seconds)) continue;
       const old = next[id];
-      if (!old) {
-        next[id] = captureMonth(id, bucket, stats.replayTracks, stats.songs);
+      if (!old || (phone && (bucket.plays > old.plays || bucket.seconds > old.seconds + .01))) {
+        next[id] = phone ? captureMonth(id, bucket, stats.listenedTracks, stats.ownSongs)
+          : captureMonth(id, bucket, stats.replayTracks, stats.songs);
         changed = true;
       } else if (bucket.plays >= old.plays && bucket.seconds >= old.seconds &&
                  (bucket.plays > old.plays || bucket.seconds > old.seconds + 0.01)) {
@@ -58,7 +62,7 @@ export const useEchoArchive = defineStore('echoArchive', () => {
   }
 
   // Track play/merge boundaries, never rescan the track catalog on progress ticks.
-  watch([() => clock.current, () => stats.songs], reconcile);
+  watch([() => clock.current, () => phone ? stats.ownMonthly : stats.songs], reconcile);
   async function hydrate() {
     const revision = ++generation;
     const session = getMusicScope();
@@ -77,7 +81,7 @@ export const useEchoArchive = defineStore('echoArchive', () => {
   }
 
   function update(id: string) {
-    if (!ready.value || !updates.value.includes(id) || !stats.monthly[id]) return;
+    if (phone || !ready.value || !updates.value.includes(id) || !stats.monthly[id]) return;
     const next = { ...sealed.value, [id]: captureMonth(id, stats.monthly[id], stats.replayTracks, stats.songs) };
     updates.value = updates.value.filter(m => m !== id);
     return save(next);
@@ -86,4 +90,4 @@ export const useEchoArchive = defineStore('echoArchive', () => {
     if (ready.value) return save(sealed.value);
   }
   return { ready, sealed, updates, failed, hydrate, update, retry };
-});
+}

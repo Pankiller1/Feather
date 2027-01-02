@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue';
 import heart from '@iconify/icons-tabler/heart-filled';
-import right from '@iconify/icons-tabler/chevron-right';
+import { right } from './symbols';
 import PlaylistCover from '@/components/PlaylistCover.vue';
 import { getPlaylistCacheKey } from '@/services/playback/playlistCoverResolver';
 import type { PlaylistSummary } from '@/types/music';
@@ -32,7 +32,7 @@ function open(event: MouseEvent, list: PlaylistSummary) {
 <style scoped>
 .collections { display:grid; }
 button { display:block; min-width:0; text-align:left; }
-.tile { display:block; width:100%; aspect-ratio:1; border-radius:16px; overflow:hidden; box-shadow:0 3px 12px #10112a0b; transition:transform .22s; }
+.tile { display:block; width:100%; aspect-ratio:1; border-radius:16px; overflow:hidden; box-shadow:0 3px 12px #10112a12; transition:transform .22s; }
 button:active .tile { transform:scale(.94); }
 .caption { display:block; min-width:0; margin-top:9px; }
 b { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:14px; line-height:1.42; font-weight:560; }

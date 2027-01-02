@@ -11,7 +11,7 @@ import { useDesktopStore } from '../desktopState';
 import { useDesktopText } from '../desktopText';
 import { provideScrubPreview } from '../useScrubPreview';
 import {
-  bedtimeAt, commandEvent, coverTint, daylightAt, isVocalLine, reactionEvent, sizes,
+  announcementEvent, bedtimeAt, commandEvent, coverTint, daylightAt, isVocalLine, reactionEvent, sizes,
   songPartAt, statusEvent, type CompanionStatus, type PetCommand,
 } from './companion';
 import { useSongReactions } from './useSongReactions';
@@ -72,7 +72,24 @@ export function useXiaoyu() {
   function publish() {
     if (enabled.value) void send?.('xiaoyu', statusEvent, status.value).catch(() => {});
   }
+  function announceCurrent() {
+    const song = player.currentSong;
+    if (active.value && settings.xiaoyu.announce && song?.title) {
+      void send?.('xiaoyu', announcementEvent, { title: song.title, artist: song.artist }).catch(() => {});
+      return true;
+    }
+    return false;
+  }
+  // An explicit first selection has no previous track. Restoring a queue
+  // or turning on the pet during playback must remain silent.
+  player.$onAction(({ name, args }) => {
+    if (name === 'playQueue' && args[3]?.autoPlay === false) return;
+    if ((name === 'playSong' || name === 'playQueue') && !player.currentSong && active.value) {
+      queueMicrotask(() => { if (!disposed) announceCurrent(); });
+    }
+  });
   useSongReactions(() => active.value, kind => {
+    if (kind === 'switch' && announceCurrent()) return;
     void send?.('xiaoyu', reactionEvent, kind).catch(() => {});
   });
   async function command(action: PetCommand) {
@@ -122,6 +139,7 @@ export function useXiaoyu() {
   // Serialize native creation/teardown so a fast off/on cannot race a build.
   let pending = Promise.resolve();
   watch(() => enabled.value && {
+    announce: settings.xiaoyu.announce && !settings.xiaoyu.quiet,
     enabled: true, hidden: hidden.value, size: settings.xiaoyu.size,
     clickThrough: settings.xiaoyu.clickThrough, alwaysOnTop: settings.xiaoyu.alwaysOnTop,
   }, (next) => {

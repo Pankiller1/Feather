@@ -18,9 +18,10 @@ describe('Xiaoyu desktop companion', () => {
     const defaults = petSettings();
     expect(defaults.enabled).toBe(false);
     expect(defaults.clickThrough).toBe(false);
+    expect(defaults.announce).toBe(true);
     expect(defaults.autoHide).toBe(true);
     expect(petSettings({ size: 500, enabled: 1, quiet: 'yes' } as never)).toEqual(defaults);
-    const custom = { ...defaults, enabled: true, size: 252 as const, quiet: true, clickThrough: true };
+    const custom = { ...defaults, announce: false, enabled: true, size: 252 as const, quiet: true, clickThrough: true };
     const settings = useSettingsStore(createPinia());
     settings.xiaoyu = custom;
     expect(petSettings(settings.exportSnapshot().xiaoyu)).toEqual(custom);
@@ -37,6 +38,7 @@ describe('Xiaoyu desktop companion', () => {
     expect(html).toContain('关闭鼠标穿透');
     expect(html).toContain('重置位置');
     expect(html).toContain('始终置顶');
+    expect(html).toContain('飞羽报幕');
   });
 
   it('uses the current vocal interval and ignores gaps and instrumentals', () => {
