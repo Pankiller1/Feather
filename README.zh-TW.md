@@ -26,18 +26,18 @@ Feather 是一款開源音樂播放器。macOS 和 Windows 桌面版支援酷狗
 ## 下載
 
 <p align="center">
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_aarch64.dmg"><img src="https://img.shields.io/badge/下載-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="下載 macOS DMG"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_x64-setup.exe"><img src="https://img.shields.io/badge/下載-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="下載 Windows EXE"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_universal.apk"><img src="https://img.shields.io/badge/下載-Android%20APK-26734D?style=for-the-badge&logo=android" alt="下載 Android APK"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_aarch64.dmg"><img src="https://img.shields.io/badge/下載-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="下載 macOS DMG"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_x64-setup.exe"><img src="https://img.shields.io/badge/下載-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="下載 Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_universal.apk"><img src="https://img.shields.io/badge/下載-Android%20APK-26734D?style=for-the-badge&logo=android" alt="下載 Android APK"></a>
 </p>
 
 | 平台 | 安裝檔 | 安裝方式 |
 | --- | --- | --- |
-| macOS 12 或更新版本 · Apple Silicon | [DMG 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | 開啟映像檔，將 Feather 拖入「應用程式」。應用程式採用臨時簽章，未經 Apple 公證。 |
-| Windows x64 | [EXE 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | 執行安裝檔並依照指示完成安裝。安裝檔未簽章，Windows 可能提示發行者不明。 |
-| Android 6.0+ | [APK 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_universal.apk) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | 開啟 APK，依系統提示安裝。若舊版簽章不同，請先備份資料，再移除舊版。 |
+| macOS 12 或更新版本 · Apple Silicon | [DMG 1.3.2](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/SHA256SUMS.txt) | 開啟映像檔，將 Feather 拖入「應用程式」。應用程式採用臨時簽章，未經 Apple 公證。 |
+| Windows x64 | [EXE 1.3.2](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/SHA256SUMS.txt) | 執行安裝檔並依照指示完成安裝。安裝檔未簽章，Windows 可能提示發行者不明。 |
+| Android 6.0+ | [APK 1.3.2](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_universal.apk) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/SHA256SUMS.txt) | 開啟 APK，依系統提示安裝。若舊版簽章不同，請先備份資料，再移除舊版。 |
 
-[1.3.1 版本說明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.1) · [所有版本](https://github.com/Pankiller1/Feather/releases)
+[1.3.2 版本說明](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.2) · [所有版本](https://github.com/Pankiller1/Feather/releases)
 
 在桌面版的「設定 → 關於 Feather」中可查看並複製版本資訊。點選「檢查更新」可查詢適用於目前系統與架構的正式版，並前往 GitHub Releases 下載安裝檔。
 
@@ -50,6 +50,8 @@ Feather 是一款開源音樂播放器。macOS 和 Windows 桌面版支援酷狗
 
 在大封面上左右滑動切歌，下拉收起播放器。輕觸封面查看歌詞，可調整控制項自動隱藏時間，或在播放時保持螢幕開啟。
 
+- **選句循環**　長按歌詞，拖曳選取連續 1 至 4 句，放開後循環播放。練習時可切換 0.5、0.75 或 1 倍速。
+- **iPod 播放器**　在播放頁切換至 iPod 模式，使用轉盤控制播放，並在專輯封面與即時頻譜之間切換。
 - **播放佇列**　依歌曲、歌手或專輯搜尋，長按右側把手拖曳排序，查看剩餘時間，或將目前佇列儲存為播放清單。
 - **曲庫**　在首頁、「我的」和播放清單詳細頁下拉重新整理。依歌名或藝人排序後，可用字母索引快速找到中文和外文歌曲。
 - **音質與輸出**　在播放頁選擇音質、查看目前輸出裝置及調整音量。可用選項取決於歌曲權限和系統支援。
@@ -98,6 +100,8 @@ Feather 是一款開源音樂播放器。macOS 和 Windows 桌面版支援酷狗
 ### 桌寵小羽
 
 在「設定 → 個人化」中開啟「在桌面顯示小羽」。小羽會隨慢歌輕搖、隨快歌踩拍，並在切換歌曲、收藏歌曲或拖曳進度列時呈現不同的表情和動作。
+
+開啟「飛羽報幕」後，切歌時小羽會用羽毛顯示歌名與歌手。預設顯示 3 秒，長標題捲動時自動延長。
 
 按兩下小羽可播放或暫停，捲動滑鼠滾輪可調整音量，長按拖曳可移動位置。設定中可調整大小、置頂、開啟安靜模式或滑鼠穿透，也可設定在全螢幕或沉浸舞台中自動隱藏。
 
@@ -190,13 +194,13 @@ pnpm install --frozen-lockfile
 npx @tauri-apps/cli@2 dev
 ```
 
-結束開發模式後，在儲存庫根目錄執行對應平台的封裝命令。macOS 的映像檔驗證通過後，專案根目錄只保留最新的 `Feather.dmg`。
+結束開發模式後，在儲存庫根目錄執行對應平台的封裝命令。DMG 和 APK 驗證通過後移至專案根目錄，每種格式只保留最新封裝的一份。
 
 | 平台 | 建置指令 | 產物 |
 | --- | --- | --- |
-| macOS | `pnpm desktop:dmg` | `Feather.dmg`, `src-tauri/target/release/bundle/macos/Feather.app` |
+| macOS | `pnpm desktop:dmg` | `Feather-<版本號>.dmg`, `src-tauri/target/release/bundle/macos/Feather.app` |
 | Windows x64 | `npx @tauri-apps/cli@2 build --bundles nsis --ci` | `src-tauri/target/release/bundle/nsis/*-setup.exe` |
-| Android ([JDK 21 · SDK 35 · NDK 27](CONTRIBUTING.md)) | `pnpm apk:debug` | `android/app/build/outputs/apk/debug/app-debug.apk` |
+| Android ([JDK 21 · SDK 35 · NDK 27](CONTRIBUTING.md)) | `pnpm apk:debug` / `pnpm apk:release` | `Feather-<版本號>.apk` |
 
 程式碼檢查與測試
 

@@ -1,5 +1,14 @@
 # Feather 桌面端更新日志
 
+## feather-v1.3.2 · 2027-01-02
+
+### 桌面端
+
+- **飞羽报幕**　在「设置 → 个性化」中开启后，每次切歌时，小羽会用羽毛展示歌名和歌手。默认显示 3 秒，长标题滚动时自动延长。安静模式下不显示报幕。
+- 桌面端与 Android 共用 iPod 播放器和首页歌曲推荐逻辑。
+
+[下载 DMG、EXE、APK 和校验文件](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.2)
+
 ## feather-v1.3.1 · 2027-01-01
 
 ### 桌面回响卡片

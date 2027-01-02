@@ -26,18 +26,18 @@ Feather is an open-source music player. The macOS and Windows apps use Tauri, Vu
 ## Download
 
 <p align="center">
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
-  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_universal.apk"><img src="https://img.shields.io/badge/Download-Android%20APK-26734D?style=for-the-badge&logo=android" alt="Download Android APK"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_aarch64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-000000?style=for-the-badge&logo=apple" alt="Download the macOS DMG"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20EXE-0078D4?style=for-the-badge&logo=windows" alt="Download the Windows EXE"></a>
+  <a href="https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_universal.apk"><img src="https://img.shields.io/badge/Download-Android%20APK-26734D?style=for-the-badge&logo=android" alt="Download Android APK"></a>
 </p>
 
 | Platform | Installer | How to install |
 | --- | --- | --- |
-| macOS 12 or later · Apple silicon | [DMG 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
-| Windows x64 | [EXE 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
-| Android 6.0+ | [APK 1.3.1](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/Feather_1.3.1_universal.apk) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.1/SHA256SUMS.txt) | Open the APK and follow the prompts. If an older build has a different signature, back up your data before uninstalling it. |
+| macOS 12 or later · Apple silicon | [DMG 1.3.2](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_aarch64.dmg) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/SHA256SUMS.txt) | Open the disk image and drag Feather to Applications. The app uses an ad hoc signature and has not been notarized by Apple. |
+| Windows x64 | [EXE 1.3.2](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_x64-setup.exe) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/SHA256SUMS.txt) | Run the installer and follow the prompts. The installer is unsigned, so Windows may list the publisher as unknown. |
+| Android 6.0+ | [APK 1.3.2](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/Feather_1.3.2_universal.apk) · [SHA-256](https://github.com/Pankiller1/Feather/releases/download/feather-v1.3.2/SHA256SUMS.txt) | Open the APK and follow the prompts. If an older build has a different signature, back up your data before uninstalling it. |
 
-[1.3.1 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.1) · [All releases](https://github.com/Pankiller1/Feather/releases)
+[1.3.2 release notes](https://github.com/Pankiller1/Feather/releases/tag/feather-v1.3.2) · [All releases](https://github.com/Pankiller1/Feather/releases)
 
 On desktop, open **Settings → About Feather** to view or copy version details. Select **Check for Updates** to find a stable release for your operating system and processor, then download the installer from GitHub Releases.
 
@@ -50,6 +50,8 @@ On desktop, open **Settings → About Feather** to view or copy version details.
 
 Swipe across the cover to change tracks, pull down to collapse the player or tap to see lyrics. Set how long playback controls stay visible or keep the screen awake while listening.
 
+- **Lyric loops** — Press and hold a lyric line, drag to select up to four consecutive lines, then release to loop the passage. Practice at 0.5×, 0.75× or normal speed.
+- **iPod player** — Switch to iPod mode to control playback with the wheel and toggle between cover art and a live spectrum display.
 - **Queue** — Search by song, artist or album. Hold a handle to reorder tracks, check the remaining time or save the queue as a playlist.
 - **Library** — Pull to refresh Home, My Music or a playlist. Sort by title or artist and use the alphabetical index to jump through Chinese and international tracks.
 - **Audio** — Choose a playback quality, check the active output and adjust device volume in the player. Options depend on track access and device support.
@@ -98,6 +100,8 @@ On the home page, **Because you like** recommends related songs based on recent 
 ### Xiaoyu, the desktop companion
 
 Enable **Show Xiaoyu on the desktop** in **Settings → Personalization**. Xiaoyu sways to slower songs, taps along to faster tracks and reacts when you change tracks, favorite a song or drag the progress bar.
+
+Enable **Feather announcements** to have Xiaoyu display the title and artist on a feather when the track changes. The announcement stays visible for three seconds, or longer if the text needs to scroll.
 
 Double-click Xiaoyu to play or pause, scroll to adjust the volume, or press and hold to drag Xiaoyu across the desktop. You can change the size, keep Xiaoyu on top, enable quiet mode or click-through, and hide Xiaoyu automatically in fullscreen or on stage.
 
@@ -190,13 +194,13 @@ pnpm install --frozen-lockfile
 npx @tauri-apps/cli@2 dev
 ```
 
-After stopping the dev server, run the packaging command for your platform from the repository root. Once verified, the macOS build leaves only the newest `Feather.dmg` in the project root.
+After stopping the dev server, run the packaging command for your platform from the repository root. The scripts move verified DMG and APK files to the project root and keep only the latest build of each format.
 
 | Platform | Build command | Output |
 | --- | --- | --- |
-| macOS | `pnpm desktop:dmg` | `Feather.dmg`, `src-tauri/target/release/bundle/macos/Feather.app` |
+| macOS | `pnpm desktop:dmg` | `Feather-<version>.dmg`, `src-tauri/target/release/bundle/macos/Feather.app` |
 | Windows x64 | `npx @tauri-apps/cli@2 build --bundles nsis --ci` | `src-tauri/target/release/bundle/nsis/*-setup.exe` |
-| Android ([JDK 21 · SDK 35 · NDK 27](CONTRIBUTING.md)) | `pnpm apk:debug` | `android/app/build/outputs/apk/debug/app-debug.apk` |
+| Android ([JDK 21 · SDK 35 · NDK 27](CONTRIBUTING.md)) | `pnpm apk:debug` / `pnpm apk:release` | `Feather-<version>.apk` |
 
 Run the checks after making changes:
 
